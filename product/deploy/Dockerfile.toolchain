@@ -1,0 +1,7 @@
+# Match the repository's existing ARC build baseline; reassess the toolchain
+# alongside the product cryptographic dependencies before adding them.
+FROM rust:1.89.0-bookworm@sha256:948f9b08a66e7fe01b03a98ef1c7568292e07ec2e4fe90d88c07bb14563c84ff
+
+RUN rustup component add --toolchain 1.89.0 rustfmt clippy
+
+WORKDIR /workspace
