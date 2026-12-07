@@ -97,6 +97,23 @@ pub mod local {
         fn new() -> Self {
             Self::with_origin(None)
         }
+        pub fn with_quota(quota: u64) -> Self {
+            Self::create(None, quota)
+        }
+        pub fn stop_issuer(&mut self) {
+            self.issuer.stop();
+            for path in ["public/issuer.sock", "private/admission.sock"] {
+                let _ = fs::remove_file(self.issuer.root.join(path));
+            }
+        }
+        pub fn continuity(&mut self) -> Value {
+            let alive = self
+                .gateway
+                .as_mut()
+                .is_some_and(|child| child.try_wait().unwrap().is_none());
+            let mut connection = replay::connect(&self.redis).unwrap();
+            json!({"gateway_alive":alive,"gateway_pid":self.gateway.as_ref().map(Child::id),"redis_run_id":replay::run_id(&mut connection).unwrap()})
+        }
         pub fn root(&self) -> &Path {
             &self.issuer.root
         }
@@ -104,7 +121,10 @@ pub mod local {
             &self.issuer.policy
         }
         pub fn with_origin(mut setup: Option<&mut OriginSetup<'_>>) -> Self {
-            let issuer = support::Harness::new(true);
+            Self::create(setup.take(), 5)
+        }
+        fn create(mut setup: Option<&mut OriginSetup<'_>>, quota: u64) -> Self {
+            let issuer = support::Harness::with_quota(true, quota);
             let redis = PathBuf::from(
                 std::env::var("TOKENFORGE_TEST_REDIS_SOCKET").expect("isolated test Redis socket"),
             );

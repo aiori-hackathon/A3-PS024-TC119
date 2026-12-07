@@ -48,6 +48,10 @@ establish deployed TLS or whole-product lifecycle readiness.
 Implementation progress is recorded in [parts.md](parts.md), with decisions and
 their reasons in [decision.md](decision.md).
 
+[Issuer recovery evidence](docs/ISSUER_RECOVERY.md) covers actual process-kill
+checkpoints, exact retry and terminal storage/time refusal. Its private fault
+examples require a separate explicit build; they are not runtime services.
+
 ## Build and check on Windows with Docker Desktop
 
 Run these commands from the repository root with Linux containers enabled:

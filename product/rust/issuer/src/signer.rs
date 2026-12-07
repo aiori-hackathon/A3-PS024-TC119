@@ -55,14 +55,22 @@ impl Signer {
         let responses = request
             .blinded_requests_b64url
             .iter()
-            .map(|encoded| {
+            .enumerate()
+            .map(|(index, encoded)| {
                 let request = protocol::unb64(encoded, 259)?;
                 // The library uses randomized internal blinding plus a public RSA
                 // self-check. The mathematical blind response is deterministic.
+                crate::checkpoints::reach(crate::checkpoints::Point::SignStarted, index + 1, None)?;
                 let signature = self
                     .secret
                     .blind_sign(&request[3..])
                     .map_err(|_| LedgerError::Storage)?;
+                #[cfg(feature = "fault-injection")]
+                crate::checkpoints::reach(
+                    crate::checkpoints::Point::SignCompleted,
+                    index + 1,
+                    Some(&protocol::hash(signature.as_ref())),
+                )?;
                 Ok(protocol::b64(signature.as_ref()))
             })
             .collect::<Result<Vec<_>>>()?;
@@ -75,6 +83,12 @@ impl Signer {
             responses_b64url: responses,
         };
         protocol::validate_issue_response(&response, request, policy)?;
+        #[cfg(feature = "fault-injection")]
+        crate::checkpoints::reach(
+            crate::checkpoints::Point::BatchSigned,
+            0,
+            Some(&protocol::hash(&protocol::encode(&response)?)),
+        )?;
         Ok(response)
     }
 }
@@ -123,7 +137,11 @@ impl Issuer {
     }
     fn time(&mut self, clock: &impl Fn() -> Result<u64>) -> Result<u64> {
         match clock() {
-            Ok(now) => Ok(now),
+            Ok(now) => {
+                #[cfg(feature = "fault-injection")]
+                let now = crate::checkpoints::clock(now);
+                Ok(now)
+            }
             Err(_) => {
                 self.ledger.fault();
                 Err(LedgerError::UnsafeClock)

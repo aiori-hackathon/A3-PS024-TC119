@@ -37,6 +37,10 @@ pub enum LedgerError {
 }
 impl From<rusqlite::Error> for LedgerError {
     fn from(error: rusqlite::Error) -> Self {
+        #[cfg(feature = "fault-injection")]
+        if error.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull) {
+            let _ = crate::checkpoints::reach(crate::checkpoints::Point::SqliteFull, 0, None);
+        }
         match error.sqlite_error_code() {
             Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked) => {
                 Self::Busy
@@ -300,6 +304,7 @@ impl Ledger {
             if state!="REGISTERED" {return Err(LedgerError::Storage);}
             conn.execute("INSERT INTO issuance_operations(operation_id,grant_id,operation_digest,requests_json,state,response_json) VALUES(?1,?2,?3,?4,'RESERVED',NULL)",params![request.descriptor.operation_id,request.grant_id,digest,batch])?;
             if conn.execute("UPDATE grants SET state='RESERVED' WHERE grant_id=?1 AND state='REGISTERED'",[&request.grant_id])?!=1 {return Err(LedgerError::Storage);}
+            crate::checkpoints::reach(crate::checkpoints::Point::BeforeReservationCommit,0,None)?;
             Ok(ReserveOutcome::Reserved)
         })
     }
@@ -309,7 +314,12 @@ impl Ledger {
         request: &IssueRequest,
         now: u64,
     ) -> Result<Option<IssueResponse>> {
-        self.reserve(request, now)?;
+        let reserved = self.reserve(request, now)?;
+        if reserved == ReserveOutcome::Reserved {
+            crate::checkpoints::reach(crate::checkpoints::Point::ReservationCommitted, 0, None)?;
+            #[cfg(feature = "fault-injection")]
+            crate::checkpoints::limit_pages(&self.conn)?;
+        }
         // Exclusive issuer ownership keeps this read adjacent to reservation;
         // no second write transaction/fsync is needed for a result lookup.
         let result = (|| {
@@ -354,8 +364,16 @@ impl Ledger {
             if conn.execute("UPDATE issuance_operations SET response_json=?1,state='COMPLETED' WHERE grant_id=?2 AND state='RESERVED'", params![wire, request.grant_id])? != 1 {
                 return Err(LedgerError::Storage);
             }
+            crate::checkpoints::reach(crate::checkpoints::Point::BeforeResponseCommit,0,None)?;
             Ok(())
-        })
+        })?;
+        if let Err(error) =
+            crate::checkpoints::reach(crate::checkpoints::Point::ResponseCommitted, 0, None)
+        {
+            self.fault();
+            return Err(error);
+        }
+        Ok(())
     }
     pub(crate) fn fault(&mut self) {
         self.failed = true;

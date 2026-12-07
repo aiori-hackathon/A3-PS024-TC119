@@ -22,6 +22,9 @@ pub struct Harness {
 }
 impl Harness {
     pub fn new(start: bool) -> Self {
+        Self::with_quota(start, 5)
+    }
+    pub fn with_quota(start: bool, quota: u64) -> Self {
         let isolation = ISOLATION.lock().unwrap();
         let mut random = [0; 16];
         getrandom::fill(&mut random).unwrap();
@@ -37,6 +40,7 @@ impl Harness {
         // and restart checks within this harness retain that same identity.
         policy.service_id = format!("test-{}", p::hex(&random));
         policy.generation_id = p::hex(&random);
+        policy.quota = quota;
         let public = fs::read(root.join("secrets/issuer-public.spki")).unwrap();
         policy.issuer_key_spki_b64url = p::b64(&public);
         policy.issuer_key_id = p::hash(&public);
@@ -63,6 +67,11 @@ impl Harness {
         harness
     }
     pub fn binary() -> PathBuf {
+        if let Some(directory) = std::env::var_os("TOKENFORGE_TEST_BIN_DIR") {
+            let directory = PathBuf::from(directory);
+            assert!(directory.is_absolute(), "absolute test binary directory");
+            return directory.join("tokenforge-issuer");
+        }
         // Tests live in debug/deps, example harness lives in debug/examples.
         std::env::current_exe()
             .unwrap()

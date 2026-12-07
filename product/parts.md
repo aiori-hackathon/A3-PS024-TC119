@@ -13,8 +13,8 @@ claim. Parts 1–4 below summarize already completed commits retrospectively.
 | 4 | Durable admission/quota ledger, stable ACK, exact reservation and single-writer storage | `4139410` |
 | 5 | Rust issuer, signing coordinator and permissioned local HTTP service | `8db03c7` |
 | 6 | Rust verification gateway | `0c79ae2` |
-| 7 | Browser SDK and working example journey | Completed in this commit; verification below |
-| 8 | Issuer fault/recovery campaign | Pending |
+| 7 | Browser SDK and working example journey | `06b9099` |
+| 8 | Issuer fault/recovery campaign | Completed in this commit; verification below |
 | 9 | Activation, rotation, revocation and fencing | Pending |
 | 10 | Security hardening and adversarial coverage | Pending |
 | 11 | Aggregate metrics and operational evidence | Pending |
@@ -301,3 +301,60 @@ remain later work. The local component intentionally reports readiness as 503.
 Deployed trusted TLS/CORS,
 full activation/fencing, persistence across page reload, complete crash/hostile
 load and performance acceptance remain later work.
+
+## Part 8 — implementation
+
+- Added explicit feature-gated test checkpoints around reservation, private-call
+  boundaries, whole-result signing/commit and HTTP success release. Default
+  issuer builds have no hook installer or runtime failure-control interface.
+- Added a separate fault-worker build and private supervisor that actually
+  SIGKILLs issuer processes, waits for exit and restarts the same ledger/key while
+  the original gateway/Redis remain live.
+- Added one-/three-item crash matrix, repeated result-commit boundary, changed
+  retry refusal, stable ACK/cache checks and independent TS finalization plus
+  real gateway/resource delivery after recovery.
+- Added issuer-side expiry/retirement injection, real SQLite page-limit full,
+  pre-commit error and post-commit acknowledgement uncertainty conditions.
+- Kept result/allocation history and added conservative fault latching for the
+  post-commit acknowledgement error branch; no memory fallback or refund.
+- Added atomic aggregate report output with source-state metadata and no raw
+  credentials/signatures, plus [recovery documentation](docs/ISSUER_RECOVERY.md).
+- Recorded exact boundaries/tradeoffs in [decision.md](decision.md).
+
+## Part 8 — verification, 7 December 2026
+
+- The explicit feature build passed formatting, deny-warning Clippy and both
+  fault-example builds in its separate target directory.
+- **22 real issuer SIGKILL/truncated-delivery cases and five terminal cases
+  passed, with 671 assertions.** One-/three-item batches covered every declared
+  checkpoint; the before-result-commit boundary repeated three times per size.
+- All recovered responses finalized and verified with the retained TS clients;
+  **44 actual tokens reached the independent origin**, agreeing with allocation
+  and operation evidence. Original gateway child and Redis incarnation remained
+  unchanged within every recovery case.
+- Changed operation IDs could not take over grants. ACKs stayed identical, each
+  grant retained one logical operation/allocation, and committed-result retries
+  made zero additional private calls. Observed pre-crash result/signature
+  comparisons matched after recomputation where available.
+- Expiry and issuer retirement after signing released no successful response.
+  Pre-commit error rolled back; post-commit acknowledgement error preserved the
+  completed batch but latched closed. Both retained allocation.
+- The 64-item page-limit case observed actual SQLite `SQLITE_FULL`, no successful
+  result and a persistent fault. Storage-fault retries did not sign/refill, and
+  restart refused the faulted ledger rather than clearing it.
+- Normal **feature-disabled** workspace formatting, Clippy, builds, startup
+  refusal and Rust tests passed: two app auth, three gateway configuration,
+  11 ledger, six issuer-service and six protocol groups. The intentional ledger
+  process helper remains exercised by its owning tests.
+- Normal 24-check issuer and 54-check gateway integrations also passed, followed
+  by a final recovery campaign/report against the finalized source.
+- Cached Rust audit: 157 dependencies, zero vulnerabilities/warnings. Existing
+  toolchain, dependencies and Redis image were reused; only a separate fault
+  target was compiled. No host disk filling or clock modification was performed.
+- Aggregate report: ignored `product/evidence/issuer-recovery.json`, with actual
+  execution time, source hash and dirty-development-tree metadata. It contains
+  no request/token/voucher/private-key or response-fingerprint material.
+
+These tests do not establish
+physical power-loss/fsync behavior, complete gateway fencing/revocation or safe
+same-generation gateway/Redis restart. Those limits remain explicit.

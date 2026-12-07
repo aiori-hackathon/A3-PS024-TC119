@@ -1,6 +1,7 @@
 //! Durable issuer, signer and permissioned local HTTP component adapter.
 //! Callers must authenticate admission and verify live runtime generation
 //! authority separately; an open database is not gateway readiness.
+pub mod checkpoints;
 mod ledger;
 #[cfg(unix)]
 pub mod server;

@@ -127,6 +127,21 @@ acceptance evidence.
 | Test edge preflight responses directly and label browser interception limits | Request fulfillment bypasses native preflight traffic, so absent OPTIONS observations were a harness limitation | Exact backend CORS policy is checked, but native deployed CORS remains a release gate |
 | Bound the SDK's nonce-time estimate to one second of future skew | An actual browser run refused a valid nonce because its local clock lagged the gateway; diagnostic timing delayed the response and initially concealed the issue | Larger skew is refused; the frozen proof bytes and strict gateway/Redis authorization time checks remain unchanged |
 
+## Part 8 — issuer crash recovery — 7 December 2026
+
+| Decision | Why | Tradeoff or boundary |
+| --- | --- | --- |
+| Require an explicit fault-injection feature and separate build directory | Exercise real internal boundaries without adding a remote/environment-controlled production failure switch | Test artifacts/installers must stay out of runtime images; default builds remain the release path |
+| Kill actual issuer children while retaining gateway/Redis and client blinding state | An isolated library reopen would not prove the supported same-generation continuation conditions | This tests issuer-only crashes; gateway/Redis/host restart remains a separate retirement/fencing problem |
+| Observe SQL state, client completion and independent origin arrivals | Client success or a counter from the killed process alone is insufficient evidence | Controlled metadata observations are not proof of physical storage behavior |
+| Recompute only the exact reserved batch with the same key | Recover lost work without giving another allowance or changing the owner's authorized request | Private operations may repeat physically; one-sign-call-across-crashes is not claimed |
+| Compare private test fingerprints without publishing them | Prove pre-commit recomputation/cached results match without logging response material or per-item identifiers | Reports carry booleans/counts; fingerprints remain private test memory |
+| Distinguish call entry, batch interruption and partial client delivery | Avoid claiming a kill inside RSA arithmetic or at an exact on-wire byte position | The controlled guarantees are checkpoint boundaries and incomplete client delivery |
+| Use SQLite's real page limit plus explicit pre/post-commit errors | Exercise database-full and conservative uncertainty handling without filling the laptop's disk or adding unsafe VFS code | These are not physical disk-full, failed-device-fsync or power-loss tests |
+| Latch closed if post-commit acknowledgement becomes uncertain | A stored response must not turn a reported storage fault into silent continued readiness | Preserve the whole result/allocation; trusted lifecycle recovery is still required |
+| Inject issuer expiry/retirement after signing with separate fresh fixtures | Verify refusal before result release and preserve already allocated quota | This is not a complete emergency gateway fence; fresh fixtures are not production resets |
+| Write a bounded aggregate report with source-state metadata only after success | Make the campaign reviewable without raw credentials or a stale implicit PASS | Dirty development evidence is distinct from a clean release run and formal audit |
+
 Implementation and verification summaries for every completed part are in
 [parts.md](parts.md). Versioned contracts and component documents remain the
 technical authority for exact interfaces and security boundaries.

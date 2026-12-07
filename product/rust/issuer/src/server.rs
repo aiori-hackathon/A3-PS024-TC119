@@ -196,8 +196,26 @@ async fn handle(
     })
     .await;
     Ok(match work {
-        Ok(Ok(bytes)) => reply(200, bytes),
-        Ok(Err(reason)) => failure(reason, private),
+        Ok(Ok(bytes)) => {
+            if !private
+                && crate::checkpoints::reach(
+                    crate::checkpoints::Point::BeforeSuccessHeaders,
+                    0,
+                    None,
+                )
+                .is_err()
+            {
+                return Ok(error("DEPENDENCY_UNCERTAIN"));
+            }
+            reply(200, bytes)
+        }
+        Ok(Err(reason)) => {
+            if !private {
+                let _ =
+                    crate::checkpoints::reach(crate::checkpoints::Point::OperationRefused, 0, None);
+            }
+            failure(reason, private)
+        }
         Err(_) => error("DEPENDENCY_UNCERTAIN"),
     })
 }
