@@ -4,6 +4,72 @@ This log records choices in the standalone holder product, with their reasons
 and limits. It supplements the versioned protocol and technical documentation.
 Dates refer to the work record, not a claimed production release.
 
+Parts 1–4 were added retrospectively from their commits and recorded checks on
+7 December 2026. Their boundaries describe what existed at each part's end;
+later implementation does not turn an earlier feasibility check into product
+acceptance evidence.
+
+## Part 1 — isolated Rust workspace — `f89ee4c`
+
+| Decision | Why | Tradeoff or boundary |
+| --- | --- | --- |
+| Put the finals implementation under a separate `product/` tree | Preserve the working regional submission, IP baseline, ARC and existing contracts while building the holder product | Two implementations coexist; product v2 needs its own integration and deployment |
+| Use one Cargo workspace for protocol, issuer, gateway, admin and example app | Share versioned protocol code and build settings without duplicating service contracts | Shared dependencies and contract changes must be checked across the workspace |
+| Use digest-pinned Rust 1.89.0 in Linux Docker | Build reproducibly on the Windows laptop without requiring host Rust/C++ installation; match the existing Rust baseline | Docker Desktop and an initial toolchain download are required; suitability still needed the Part 2 dependency gate |
+| Start without external Rust dependencies or active listeners | Establish a small, verifiable foundation before choosing cryptography and authorization behavior | Part 1 provided scaffolding only, not a functional security service |
+| Make incomplete commands return exit code 78 without side effects | An unfinished service must not look ready or silently create security state | Only help/version worked at this stage |
+| Run later workspace checks offline and ignore generated artifacts | Separate reproducible source/lockfiles from disposable build cache and runtime data | A fresh cache still needs an explicit dependency download |
+| Reuse one finals branch with Krish as sole developer | Keep implementation history reviewable and avoid altering the accepted `main` baseline during development | Integration into `main` remains a separate authorized step |
+
+## Part 2 — cryptographic and browser feasibility — `89218f5`
+
+| Decision | Why | Tradeoff or boundary |
+| --- | --- | --- |
+| Select released `blind-rsa-signatures` 0.19.0 with resolved `rsa` 0.10.0 | Integrate an existing implementation behind exact Type 2 framing; verify the published artifact and patched dependency path | Library/source inspection and interoperation are not an independent side-channel audit |
+| Preserve RSA-2048, exponent 65537, SHA-384/PSS and exact PSS SPKI identity | Maintain the existing RFC Type 2 profile and interoperability, including its 259/256/354-byte request/response/token sizes | A generic RSA-encryption SPKI for the same key is not an interchangeable key identifier |
+| Replace the initial P-256 0.13.2 candidate with 0.14.0 | The earlier candidate pulled crypto-bigint 0.5.5 and failed the recorded advisory audit; the final tree resolved 0.7.12 | No vulnerability ignore was added; future dependency audits are still required |
+| Keep the client in browser-safe TypeScript/WebCrypto with the pinned Cloudflare library | Prove real blinding/finalization and browser key/signature behavior before committing to the Rust backend path | No Rust/WASM client rewrite; SDK, browser lifecycle and deployed HTTPS were not implemented here |
+| Generate a fresh nonextractable P-256 key per token in the product design | Avoid a reusable holder key becoming a stable cross-token identifier while resisting ordinary private-key export | Same-origin malicious code can still invoke signing; token/key/request correlation is not universally eliminated |
+| Use a local ephemeral-key stdin/stdout feasibility binary | Exercise real cryptography without exposing an unauthenticated signing service | Test signer and tooling must be excluded from runtime images |
+| Copy reference-library inputs to standalone byte arrays | Some decoders assume zero ArrayBuffer offset; pooled Node Buffers can violate that assumption | Adapter copies add small overhead but avoid incorrect decoding; browser WebCrypto also needs owned buffer types |
+| Accept valid high-S and low-S P1363 signatures | Preserve interoperability with the browser/reference verifier | Signature bytes cannot serve as replay identity; Part 3 binds spending to the token instead |
+| Use the installed browser and locked build dependencies | Verify actual secure-context/WebCrypto behavior without another browser download | Loopback Chrome success does not establish Firefox, deployed TLS, CORS or persistent-wallet support |
+| Treat audit and deterministic-repeat results as bounded evidence | Known-advisory scans and repeated blind-sign outputs answer specific feasibility questions | They do not prove an attack-free system, crash recovery or a Rust latency improvement |
+
+## Part 3 — frozen holder-v2 contracts — `521c036`
+
+| Decision | Why | Tradeoff or boundary |
+| --- | --- | --- |
+| Version the product separately as TF-HOLDER-2.0.0 | Join Rust/browser consumers without mutating regional-v1 contracts or inventing a new RFC token type | Holder binding is an application profile; interoperability requires matching its framing and domains |
+| Generate schemas and Rust/TS models from one source | Prevent field/type drift across consumers and make regeneration checkable | Structural generation does not replace semantic validation or authorization |
+| Require bounded canonical ASCII JSON and unpadded base64url | Make commitments deterministic and reject duplicate fields, alternate spellings and ambiguous encodings | Strict clients must use the contract encoder; body/depth limits are explicit |
+| Bind the real quota epoch, full issuer identity, policy, ordered batch, voucher commitment and operation before admission | Prevent a stolen voucher or changed retry selecting another batch; keep quota identity independent of holder keys and restarts | The actual ledger and authenticated application boundary still had to enforce the frozen rules |
+| Keep standard token bytes unchanged; derive holder context through the RFC challenge | Bind the custom application context without adding nonstandard fields to Type 2 tokens | Expiry and holder policy need gateway enforcement; the token alone does not supply those semantics |
+| Separate unsigned proof context from its holder signature and use authenticated fresh nonces | Specify exactly which token, key, request, resource and policy the holder authorizes | A valid structure or MAC input alone is not successful holder verification or a replay claim |
+| Derive spend identity from policy plus the token's authenticator input | New nonces or equivalent signature encodings must not create another spend identity | Atomic enforcement remains the gateway/Redis responsibility |
+| Use independent synthetic fixtures, with deliberately invalid signatures | Check cross-language bytes and validation without distributing real private keys or pretending shape validation verifies crypto | Golden-message success is not end-to-end authorization evidence |
+| Freeze strict canonical HTTPS origins and one configured empty-body GET resource | Avoid caller-selected destinations and make request/context binding unambiguous | No IPv6, arbitrary proxy targets or general HTTP methods in this release |
+| Keep application session credentials out of issuer/gateway SDK fetches | Avoid adding stable admission identity to anonymous redemption requests | Authenticated admission remains a separate application callback; transport IP visibility remains |
+| Bind admin requests/replies with operation and expected generation/policy | Specify correlation and compare-and-swap behavior before lifecycle code | Message validation cannot establish worker fencing, readiness or authority |
+
+## Part 4 — durable admission and quota ledger — `4139410`
+
+| Decision | Why | Tradeoff or boundary |
+| --- | --- | --- |
+| Use bundled SQLite 3.54.1, with a 3.51.3 runtime minimum, WAL and FULL synchronization | Provide durable single-host allocation and avoid the documented older WAL-reset issue | Local storage must honor synchronization; this is not HA or a power-loss proof |
+| Separate explicit creation from normal open | Missing history must never be interpreted as permission to initialize a fresh allowance | Partial provisioning and uncertain storage require operator investigation |
+| Key quota by service, stable authenticated principal and real epoch | Restart, a new holder key, voucher or deployment generation must not refill the same user's window | Authentication and principal derivation belong to the trusted application, not the browser |
+| Allocate at registration and reserve against that allocation at issuance | Enforce the cap once while preserving exact-operation progress | Abandonment or retirement does not refund capacity |
+| Persist the descriptor and identical registration ACK | Recover a lost registration reply without changing the authorized batch or charging quota again | Changed bindings conflict; a grant ID alone is not a credential |
+| Store the voucher commitment rather than its plaintext | Verify the client's retained secret without retaining a reusable raw voucher in the database | Commitments, principals and blinded batches still require private storage and retention policy |
+| Compare immutable prebinding before reserving | A thief with the voucher must not pin a substituted batch and consume the owner's grant | Stolen authenticated application sessions remain an admission-layer risk |
+| Hold a single-writer OS lock in a private canonical directory | Prevent accidental concurrent issuer authority and reject unsafe paths/permissions | Advisory locking assumes trusted local processes; it is not protection from root or snapshot rollback |
+| Validate schema, policy, integrity, foreign keys and accounting on open | Refuse incompatible or inconsistent persisted state instead of guessing a recovery | Startup checks can reduce availability; they do not authenticate arbitrary disk contents |
+| Persist observed clock high-water marks and a fault latch | Detected regression or storage uncertainty must not silently reopen issuance | Unobserved clock excursions and dishonest storage remain outside the guarantee |
+| Make retirement durable without releasing allocation | Preserve budget consumption when an issuer generation stops | Issuer retirement alone is not a completed gateway fence; activation was not implemented here |
+| Bound grants and database pages, refusing capacity exhaustion | Avoid unbounded application state while retaining anti-reissue history | The page cap does not cap total WAL/filesystem use; pruning and deployment disk limits remain later work |
+| Test reopening across two containers on a synthetic named volume | Demonstrate persistence beyond one process and stable ACK/reservation/quota | Normal close/reopen does not test kill-at-every-commit, real power loss or signed-result recovery |
+
 ## Part 5 — Rust issuer and signing service — 7 December 2026
 
 | Decision | Why | Tradeoff or boundary |
@@ -24,6 +90,6 @@ Dates refer to the work record, not a claimed production release.
 | Isolate test process creation from unrelated live test ledgers | Linux fork temporarily inherits file-lock descriptions until exec; a diagnostic reproduced transient `AlreadyOpen` errors, while 30 runs excluding process creation passed | Product locks remain nonblocking and fail closed; ordinary ledger tests and the explicit registration race retain concurrency |
 | Keep zeroize at the previously locked 1.9.2 release | Adding an explicit temporary-secret-buffer dependency should not downgrade the workspace's existing crypto support dependency | Version remains exactly pinned and audited with the full lockfile |
 
-Earlier parts established the isolated workspace, crypto feasibility, frozen
-holder-v2 contracts and durable ledger. Their commit/evidence summaries are in
-[parts.md](parts.md); their detailed contracts remain the technical authority.
+Implementation and verification summaries for every completed part are in
+[parts.md](parts.md). Versioned contracts and component documents remain the
+technical authority for exact interfaces and security boundaries.
