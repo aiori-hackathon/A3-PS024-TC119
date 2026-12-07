@@ -1,0 +1,10 @@
+import {createRequire} from 'node:module';
+import {mkdir,copyFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+const web=new URL('../web/',import.meta.url),require=createRequire(new URL('package.json',web));
+const {build}=require('esbuild');
+const dist=new URL('dist/',web);await mkdir(dist,{recursive:true});
+await build({entryPoints:[fileURLToPath(new URL('example/main.ts',web))],outfile:fileURLToPath(new URL('app.js',dist)),bundle:true,format:'esm',platform:'browser',target:'es2022',minify:true,legalComments:'eof'});
+await build({entryPoints:[fileURLToPath(new URL('src/sdk.ts',web))],outfile:fileURLToPath(new URL('sdk.js',dist)),bundle:true,format:'esm',platform:'browser',target:'es2022',minify:true,legalComments:'eof'});
+for(const name of ['index.html','style.css'])await copyFile(new URL('example/'+name,web),new URL(name,dist));
+console.log('Browser SDK and example assets built; no Node runtime is required by the application.');

@@ -11,5 +11,5 @@
     "resolveJsonModule": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["feasibility/**/*.ts", "src/**/*.ts"]
+  "include": ["feasibility/**/*.ts", "src/**/*.ts", "example/**/*.ts"]
 }

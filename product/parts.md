@@ -12,8 +12,8 @@ claim. Parts 1–4 below summarize already completed commits retrospectively.
 | 3 | Frozen holder-v2 schemas, generated Rust/TS models, validation and golden fixtures | `521c036` |
 | 4 | Durable admission/quota ledger, stable ACK, exact reservation and single-writer storage | `4139410` |
 | 5 | Rust issuer, signing coordinator and permissioned local HTTP service | `8db03c7` |
-| 6 | Rust verification gateway | Completed in this commit; verification below |
-| 7 | Browser SDK and working example journey | Pending |
+| 6 | Rust verification gateway | `0c79ae2` |
+| 7 | Browser SDK and working example journey | Completed in this commit; verification below |
 | 8 | Issuer fault/recovery campaign | Pending |
 | 9 | Activation, rotation, revocation and fencing | Pending |
 | 10 | Security hardening and adversarial coverage | Pending |
@@ -247,3 +247,57 @@ Full product
 activation/fencing, exact committed-claim ACK-loss injection, deployed TLS/CORS,
 actual SDK/browser journey and the complete hostile-load/time/crash campaigns
 remain later work. The local component intentionally reports readiness as 503.
+
+## Part 7 — implementation
+
+- Added browser-safe `createClient`, acquisition, tab-local wallet, state reporting,
+  exact retained issuance retries, per-token WebCrypto keys and holder redemption.
+- Added bounded credential-free issuer/gateway fetches, policy pinning, full-batch
+  finalization, in-flight exclusion/disposal and conservative redemption uncertainty.
+- Built a compact example frontend with sign-in, allowance/retry, protected read,
+  window/balance/status, sign-out and the explicit tab-loss warning.
+- Implemented Rust application sessions, private hashed access-code inventory,
+  alias-to-principal mapping, CSRF checks and server-derived admission registration.
+- Added strict host routing/CORS to existing issuer/gateway sockets, prebuilt
+  assets/CSP and a separately permissioned real protected origin/evidence endpoint.
+- Added app auth tests and a real browser transport harness joining actual Rust
+  app/issuer/gateway with real Redis. No host certificate trust changes, public
+  reset or Node runtime were introduced.
+- Added [SDK/app documentation](docs/BROWSER_APPLICATION.md) and recorded the
+  choices/tradeoffs in [decision.md](decision.md).
+
+## Part 7 — verification, 7 December 2026
+
+- Formatting, deny-warning Clippy, workspace/example-harness builds, startup
+  refusal, TypeScript typecheck and browser bundle generation passed.
+- Two application auth tests, three gateway configuration tests, 11 ledger tests,
+  six issuer-service tests and six protocol groups passed. The intentional ledger
+  subprocess helper remains exercised by the owning tests.
+- **28 actual Chrome browser assertions passed** against the Rust application,
+  issuer, gateway and real Redis through the labelled transport bridge.
+- Lost registration ACK and signed-batch responses were injected after real
+  backend success. Retried descriptor and issue-envelope hashes remained equal;
+  the same five distinct nonextractable holder keys completed the wallet.
+- The browser received the actual protected resource; lost resource delivery
+  reduced the wallet without an automatic redemption retry. Independent origin
+  evidence recorded three requests from that principal, including the lost response.
+- Reload and a separate browser profile/alias code could not refill quota.
+  A different preassigned principal received its own allowance/resource, bringing
+  the independent origin count to four. Logout cleared the native session cookie.
+- Verified Secure/HttpOnly/Strict host-only cookies, credential-free holder
+  requests, CSRF refusal, browser-supplied principal rejection, private-origin
+  public-route denial and exact credential-free edge preflight policy.
+- Fixed observed browser/gateway nonce clock skew using a bounded client time
+  estimate; six boundary checks passed. Strict server expiry/claim checks and
+  frozen proof bytes were unchanged. Diagnostic response delays are not in the
+  final test and cannot conceal the original failure.
+- Re-ran the **54-check gateway security suite**, which passed after shared
+  harness changes. The actual browser reported zero uncaught JavaScript errors.
+- Inspected the rendered frontend. Rust cached audit covered 157 dependencies
+  with zero vulnerabilities/warnings; npm audit reported zero vulnerabilities,
+  including development dependencies. No new dependency/image/browser downloads
+  or host certificate trust changes were required for this part.
+
+Deployed trusted TLS/CORS,
+full activation/fencing, persistence across page reload, complete crash/hostile
+load and performance acceptance remain later work.

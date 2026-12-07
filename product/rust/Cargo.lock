@@ -1213,6 +1213,20 @@ version = "0.1.0"
 [[package]]
 name = "tokenforge-example-app"
 version = "0.1.0"
+dependencies = [
+ "getrandom",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "redis",
+ "serde",
+ "serde_json",
+ "subtle",
+ "tokenforge-gateway",
+ "tokenforge-issuer",
+ "tokenforge-protocol",
+ "tokio",
+]
 
 [[package]]
 name = "tokenforge-gateway"

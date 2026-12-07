@@ -5,5 +5,21 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[dependencies]
+tokenforge-protocol = { path = "../protocol" }
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.145"
+getrandom = "=0.4.3"
+subtle = "=2.6.1"
+hyper = { version = "=1.13.0", features = ["server", "client", "http1"] }
+hyper-util = { version = "=0.1.21", features = ["tokio"] }
+http-body-util = "=0.1.5"
+tokio = { version = "=1.54.1", features = ["rt-multi-thread", "net", "time", "sync", "macros", "signal"] }
+
+[dev-dependencies]
+redis = { version = "=1.8.4", default-features = false }
+tokenforge-issuer = { path = "../issuer" }
+tokenforge-gateway = { path = "../gateway" }
+
 [lints]
 workspace = true

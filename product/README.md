@@ -14,8 +14,11 @@ The gateway now performs real holder verification, atomic Redis claims and
 fixed-origin forwarding in its own permissioned local HTTP mode. See
 [gateway commands, authority and checks](docs/GATEWAY_SERVICE.md). It requires
 an independently staged component guard and also reports readiness unavailable.
-Admin and example application still support only `--help` and `--version`;
-other invocations return exit code 78. Bare issuer/gateway startup refuses work:
+The Rust example application now serves the browser SDK/frontend, authenticates
+preassigned principals, privately registers grants and serves the protected
+origin on a separate socket. See [the browser/app guide](docs/BROWSER_APPLICATION.md).
+Admin still supports only `--help` and `--version`; other invocations return
+exit code 78. Bare issuer/gateway/application startup refuses work:
 provisioning and local service startup require explicit commands.
 The separate `interop` feasibility tool uses pinned cryptographic dependencies;
 it is not a deployed issuer or gateway.
@@ -37,9 +40,10 @@ authentication or replay authorization. The separate
 registration acknowledgements and reservation without double allocation.
 Private admission is available only through its separate permissioned socket.
 
-The browser SDK/frontend will be TypeScript. The deployed product will not need
-a Node service. Node is used here only for development checks. The real SDK and
-frontend follow in Part 7; existing browser code is feasibility tooling.
+The browser SDK/frontend is TypeScript with native WebCrypto and the pinned
+Privacy Pass library. Rust serves prebuilt assets; there is no Node runtime
+service. Node remains build/test tooling. Local browser integration does not
+establish deployed TLS or whole-product lifecycle readiness.
 
 Implementation progress is recorded in [parts.md](parts.md), with decisions and
 their reasons in [decision.md](decision.md).
@@ -51,9 +55,12 @@ Run these commands from the repository root with Linux containers enabled:
 ```powershell
 docker --context desktop-linux build --tag tokenforge-product-toolchain:rust-1.89.0 --file product/deploy/Dockerfile.toolchain product/deploy
 node product/scripts/prepare-interop.mjs
+npm.cmd --prefix product/web ci --ignore-scripts
+node product/scripts/build-web.mjs
 node product/scripts/check-workspace.mjs
 node product/scripts/check-issuer.mjs
 node product/scripts/check-gateway.mjs
+node product/scripts/check-browser-journey.mjs
 node product/scripts/check-ledger-persistence.mjs
 ```
 

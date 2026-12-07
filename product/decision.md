@@ -109,6 +109,24 @@ acceptance evidence.
 | Verify with actual Rust child processes, real Redis, TS signatures and an independent origin counter | Client success alone cannot establish whether a rejected/replayed request reached the resource | Local integration is not deployed TLS/browser acceptance, a power-loss test or a performance benchmark |
 | Report actual race admission and timeout execution outcomes | Four-worker backpressure and an unexecuted timed-out claim must not be presented as twenty successful claim checks or post-commit ACK loss | Exact ACK-loss injection and complete lifecycle testing remain required later |
 
+## Part 7 — browser SDK and Rust application — 7 December 2026
+
+| Decision | Why | Tradeoff or boundary |
+| --- | --- | --- |
+| Keep SDK in TypeScript with native WebCrypto and the pinned Privacy Pass client | Reuse the proven browser crypto path while Rust owns the servers | No WASM rewrite, Node runtime or persistent wallet is introduced |
+| Pin/compare approved policy and retain the original pending acquisition | Lost ACKs/responses must not cause reblinding, new grants or changed batches | Same-tab retry only; reload can lose an already charged allowance |
+| Publish a wallet only after whole-batch finalization; track finalized items | Avoid partial local success or a second finalize call after progress | Cryptographic failure is terminal rather than replaced with a fresh issuance |
+| Remove a wallet entry before sending redemption and never auto-retry it | Response loss cannot safely prove the token was unspent | Conservative delivery uncertainty can lose a token; no refund is claimed |
+| Use finite reusable CSPRNG access codes mapped to stable private principals | Provide an actual authentication example without a public arbitrary-principal enrollment endpoint | These are sign-in credentials, not one-time vouchers; code theft and production identity/Sybil policy remain application concerns |
+| Let alias codes share a principal and keep sessions separate from quota | Another login/profile/app restart must not create another allowance | Sessions are in memory and restart requires login; durable quota stays in the issuer ledger |
+| Use host-only Secure/HttpOnly/Strict cookies plus Origin and CSRF checks | Keep admission authenticated while isolating session credentials from token redemption | HTTPS and same-origin application security are deployment assumptions; XSS can still invoke holder signing |
+| Put narrow host-based routing/CORS in the Rust example edge | Join real browser origins without changing anonymous issuer/gateway semantics or adding a Node proxy | This edge is trusted with TLS-side request visibility; it forwards only fixed public routes and never private admission/origin |
+| Separate public assets/app admission from the protected origin socket | Prevent browsing directly to the resource and bypassing claims | Correct private mount permissions are required; a privileged host attacker remains outside this boundary |
+| Bundle assets ahead of startup with a restrictive CSP and text-only rendering | Deliver a usable frontend with no CDN/runtime build or HTML injection of protected content | Asset build provenance and full TLS packaging are later release checks |
+| Use a real browser with a controlled transport bridge for this stage | Exercise actual SDK, cookies, Rust admission and real protected delivery without modifying host certificate trust | This is not a deployed certificate/TLS/DNS/CORS acceptance claim; that gate remains open |
+| Test edge preflight responses directly and label browser interception limits | Request fulfillment bypasses native preflight traffic, so absent OPTIONS observations were a harness limitation | Exact backend CORS policy is checked, but native deployed CORS remains a release gate |
+| Bound the SDK's nonce-time estimate to one second of future skew | An actual browser run refused a valid nonce because its local clock lagged the gateway; diagnostic timing delayed the response and initially concealed the issue | Larger skew is refused; the frozen proof bytes and strict gateway/Redis authorization time checks remain unchanged |
+
 Implementation and verification summaries for every completed part are in
 [parts.md](parts.md). Versioned contracts and component documents remain the
 technical authority for exact interfaces and security boundaries.

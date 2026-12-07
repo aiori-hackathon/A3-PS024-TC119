@@ -3,7 +3,7 @@
 #[path = "../../issuer/tests/support/mod.rs"]
 mod support;
 #[cfg(unix)]
-mod local {
+pub mod local {
     use super::support;
     use http_body_util::Full;
     use hyper::{Response, body::Bytes, server::conn::http1, service::service_fn};
@@ -36,6 +36,7 @@ mod local {
         origin_count: Arc<AtomicU64>,
         origin_fail: Arc<AtomicBool>,
         saved: HashMap<String, String>,
+        extra: Option<Child>,
     }
     fn exchange(
         socket: &Path,
@@ -68,6 +69,7 @@ mod local {
         let status: u16 = headers.split_whitespace().nth(1).unwrap().parse().unwrap();
         json!({"status":status,"headers":headers,"body":String::from_utf8(result[split+4..].to_vec()).unwrap()})
     }
+    pub type OriginSetup<'a> = dyn FnMut(&Path, &p::Policy) -> Child + 'a;
     impl Harness {
         fn command(&self) -> Command {
             let mut command =
@@ -92,7 +94,16 @@ mod local {
                 .stderr(Stdio::piped());
             command
         }
-        pub fn new() -> Self {
+        fn new() -> Self {
+            Self::with_origin(None)
+        }
+        pub fn root(&self) -> &Path {
+            &self.issuer.root
+        }
+        pub fn policy(&self) -> &p::Policy {
+            &self.issuer.policy
+        }
+        pub fn with_origin(mut setup: Option<&mut OriginSetup<'_>>) -> Self {
             let issuer = support::Harness::new(true);
             let redis = PathBuf::from(
                 std::env::var("TOKENFORGE_TEST_REDIS_SOCKET").expect("isolated test Redis socket"),
@@ -142,73 +153,83 @@ mod local {
                 .mode(0o700)
                 .create(issuer.root.join("origin"))
                 .unwrap();
-            let listener =
-                std::os::unix::net::UnixListener::bind(issuer.root.join("origin/resource.sock"))
-                    .unwrap();
-            listener.set_nonblocking(true).unwrap();
             let origin_count = Arc::new(AtomicU64::new(0));
             let origin_fail = Arc::new(AtomicBool::new(false));
-            let runtime = tokio::runtime::Builder::new_multi_thread()
-                .worker_threads(2)
-                .enable_all()
-                .build()
+            let mut extra = None;
+            let runtime = if let Some(setup) = setup.as_mut() {
+                extra = Some(setup(&issuer.root, &issuer.policy));
+                None
+            } else {
+                let listener = std::os::unix::net::UnixListener::bind(
+                    issuer.root.join("origin/resource.sock"),
+                )
                 .unwrap();
-            let count = origin_count.clone();
-            let fail = origin_fail.clone();
-            runtime.spawn(async move {
-                let listener = tokio::net::UnixListener::from_std(listener).unwrap();
-                loop {
-                    let (stream, _) = listener.accept().await.unwrap();
-                    let count = count.clone();
-                    let fail = fail.clone();
-                    tokio::spawn(async move {
-                        let service =
-                            service_fn(move |request: hyper::Request<hyper::body::Incoming>| {
-                                let valid = request.method() == "GET"
-                                    && request.uri().path() == "/v2/private/resource"
-                                    && request
-                                        .headers()
-                                        .get("host")
-                                        .is_some_and(|v| v == "protected-origin.local")
-                                    && !request.headers().contains_key("cookie")
-                                    && !request.headers().contains_key("authorization");
-                                if valid {
-                                    count.fetch_add(1, Ordering::SeqCst);
-                                }
-                                let status = if !valid {
-                                    403
-                                } else if fail.load(Ordering::SeqCst) {
-                                    503
-                                } else {
-                                    200
-                                };
-                                async move {
-                                    Ok::<_, Infallible>(
-                                        Response::builder()
-                                            .status(status)
-                                            .header("content-type", "text/plain")
-                                            .body(Full::new(Bytes::from_static(
-                                                b"TokenForge protected research brief",
-                                            )))
-                                            .unwrap(),
-                                    )
-                                }
-                            });
-                        let _ = http1::Builder::new()
-                            .keep_alive(false)
-                            .serve_connection(TokioIo::new(stream), service)
-                            .await;
-                    });
-                }
-            });
+                listener.set_nonblocking(true).unwrap();
+                let runtime = tokio::runtime::Builder::new_multi_thread()
+                    .worker_threads(2)
+                    .enable_all()
+                    .build()
+                    .unwrap();
+                let count = origin_count.clone();
+                let fail = origin_fail.clone();
+                runtime.spawn(async move {
+                    let listener = tokio::net::UnixListener::from_std(listener).unwrap();
+                    loop {
+                        let (stream, _) = listener.accept().await.unwrap();
+                        let count = count.clone();
+                        let fail = fail.clone();
+                        tokio::spawn(async move {
+                            let service = service_fn(
+                                move |request: hyper::Request<hyper::body::Incoming>| {
+                                    let valid = request.method() == "GET"
+                                        && request.uri().path() == "/v2/private/resource"
+                                        && request
+                                            .headers()
+                                            .get("host")
+                                            .is_some_and(|v| v == "protected-origin.local")
+                                        && !request.headers().contains_key("cookie")
+                                        && !request.headers().contains_key("authorization");
+                                    if valid {
+                                        count.fetch_add(1, Ordering::SeqCst);
+                                    }
+                                    let status = if !valid {
+                                        403
+                                    } else if fail.load(Ordering::SeqCst) {
+                                        503
+                                    } else {
+                                        200
+                                    };
+                                    async move {
+                                        Ok::<_, Infallible>(
+                                            Response::builder()
+                                                .status(status)
+                                                .header("content-type", "text/plain")
+                                                .body(Full::new(Bytes::from_static(
+                                                    b"TokenForge protected research brief",
+                                                )))
+                                                .unwrap(),
+                                        )
+                                    }
+                                },
+                            );
+                            let _ = http1::Builder::new()
+                                .keep_alive(false)
+                                .serve_connection(TokioIo::new(stream), service)
+                                .await;
+                        });
+                    }
+                });
+                Some(runtime)
+            };
             let mut harness = Self {
                 gateway: None,
-                runtime: Some(runtime),
+                runtime,
                 issuer,
                 redis,
                 origin_count,
                 origin_fail,
                 saved: HashMap::new(),
+                extra,
             };
             let mut child = harness.command().spawn().unwrap();
             let mut line = String::new();
@@ -336,6 +357,10 @@ mod local {
                 let _ = child.wait();
             }
             drop(self.runtime.take());
+            if let Some(mut child) = self.extra.take() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
         }
     }
     pub fn run() {
