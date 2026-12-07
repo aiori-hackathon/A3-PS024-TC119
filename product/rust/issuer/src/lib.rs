@@ -1,6 +1,10 @@
-//! Issuer storage primitives. The HTTP issuer and signing coordinator are not
-//! implemented here. Callers must authenticate admission and verify live runtime
-//! generation authority separately; an open database is not gateway readiness.
+//! Durable issuer, signer and permissioned local HTTP component adapter.
+//! Callers must authenticate admission and verify live runtime generation
+//! authority separately; an open database is not gateway readiness.
 mod ledger;
+#[cfg(unix)]
+pub mod server;
+mod signer;
 mod storage;
-pub use ledger::{Allocation, Ledger, LedgerError, ReserveOutcome, StorageStatus};
+pub use ledger::{Allocation, Ledger, LedgerError, ReserveOutcome, Result, StorageStatus};
+pub use signer::{Issuer, Signer, generate_key};

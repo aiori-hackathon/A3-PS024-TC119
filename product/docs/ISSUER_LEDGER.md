@@ -1,9 +1,10 @@
 # Durable issuer admission ledger
 
 This library implements holder-v2 admission accounting and issuance reservation.
-It is not yet an HTTP issuer: service entry points still refuse startup. Signing,
-durable signed-result completion and crash recovery are subsequent implementation
-steps. The existing regional services do not use this database.
+Part 5 added [the local HTTP issuer and signing coordinator](ISSUER_SERVICE.md),
+including durable whole-result completion and exact retry retrieval. The full
+crash/fault campaign and lifecycle activation remain subsequent steps. The
+existing regional services do not use this database.
 
 ## Admission and quota
 
@@ -28,8 +29,10 @@ descriptor and commitment, not the plaintext voucher.
    Registration already allocated the budget; reservation does not allocate it
    a second time.
 4. An identical retry returns `Pending`. It is the same reservation, not another
-   allowance or permission to generate a new result. Completion/result retrieval
-   will be implemented by the signer and recovery steps.
+   allowance or permission to generate a different result. The coordinator now
+   returns a stored completed batch or signs the exact reserved batch and commits
+   its whole result before success. A reserved batch can be recomputed after an
+   issuer-only restart under the continuity conditions in the service document.
 
 An attacker with a stolen voucher cannot replace its pre-registered blinded batch
 or operation. Refused substitutions leave the legitimate reservation available.
@@ -50,7 +53,7 @@ confirm gateway fencing. Restarting is never a budget refill.
 | `metadata` | Deployment ID, current generation, schema fingerprint, observed clock high-water mark and fault latch |
 | `allocations` | Total allocated tokens for one principal/service/epoch |
 | `grants` | Registered descriptor, commitment, stored ACK and `REGISTERED`/`RESERVED` state |
-| `issuance_operations` | Reserved operation digest and ordered blinded batch; completion fields reserved for later implementation |
+| `issuance_operations` | Reserved operation digest, ordered blinded batch and durably completed response bytes |
 
 `CURRENT` is an issuer storage binding. It does not establish that a gateway or
 Redis is ready. `Ledger::retire` durably refuses further admission/reservation;
@@ -85,7 +88,7 @@ The supported storage environment is a private local Linux filesystem/volume:
   Capacity exhaustion refuses work. The page bound does not bound WAL/SHM or
   total filesystem use; deployment disk limits and retention are later work.
 
-No raw voucher, signing private key or signed token is persisted here. Blinded
+No raw voucher, signing private key or finalized token is persisted here. Blinded
 requests, private admission principals, commitments and acknowledgements are
 sensitive metadata: keep the volume private and out of Git. No pruning is
 implemented yet. Do not place this database on a network filesystem. Root-level
@@ -128,5 +131,6 @@ snapshot, not future disclosures; refresh before release.
 
 These checks establish transaction/reopen behavior under normal filesystem
 operation. They do not prove power-loss behavior, kill-at-every-commit recovery,
-signed-result recovery, authenticated HTTP admission or end-to-end replay safety.
-Those require the subsequent issuer, gateway, lifecycle and recovery steps.
+the full signed-result recovery fault matrix or end-to-end replay safety.
+Part 5 separately checks normal issuer-process restart and result retrieval.
+Full acceptance requires the subsequent gateway, lifecycle and recovery steps.

@@ -1,7 +1,9 @@
 use crate::storage;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::{fs::File, path::Path};
-use tokenforge_protocol::{self as protocol, GrantAck, IssueRequest, Policy, RegisterGrant};
+use tokenforge_protocol::{
+    self as protocol, GrantAck, IssueRequest, IssueResponse, Policy, RegisterGrant,
+};
 
 const MAX_GRANTS: u64 = 10000;
 const SCHEMA: &str = include_str!("schema.sql");
@@ -277,8 +279,8 @@ impl Ledger {
             Ok(ack)
         })
     }
-    /// Reserve a registered exact batch once. There is no signing/result API in
-    /// this part. Pending is the same logical operation, never new allowance.
+    /// Reserve a registered exact batch once. Pending is the same logical
+    /// operation, including a completed operation, never new allowance.
     pub fn reserve(&mut self, request: &IssueRequest, now: u64) -> Result<ReserveOutcome> {
         protocol::validate_issue(request, &self.policy)?;
         let descriptor = protocol::encode(&request.descriptor)?;
@@ -300,6 +302,66 @@ impl Ledger {
             if conn.execute("UPDATE grants SET state='RESERVED' WHERE grant_id=?1 AND state='REGISTERED'",[&request.grant_id])?!=1 {return Err(LedgerError::Storage);}
             Ok(ReserveOutcome::Reserved)
         })
+    }
+    /// Only an exact, still-authorized envelope can retrieve a completed result.
+    pub(crate) fn completed(
+        &mut self,
+        request: &IssueRequest,
+        now: u64,
+    ) -> Result<Option<IssueResponse>> {
+        self.reserve(request, now)?;
+        // Exclusive issuer ownership keeps this read adjacent to reservation;
+        // no second write transaction/fsync is needed for a result lookup.
+        let result = (|| {
+            let wire: Option<Vec<u8>> = self.conn.query_row(
+                "SELECT response_json FROM issuance_operations WHERE grant_id=?1",
+                [&request.grant_id],
+                |r| r.get(0),
+            )?;
+            wire.map(|wire| {
+                let response =
+                    protocol::decode::<IssueResponse>(&wire).map_err(|_| LedgerError::Storage)?;
+                protocol::validate_issue_response(&response, request, &self.policy)
+                    .map_err(|_| LedgerError::Storage)?;
+                Ok(response)
+            })
+            .transpose()
+        })();
+        if result.is_err() {
+            self.fault();
+        }
+        result
+    }
+    /// Whole-batch commit must precede any successful HTTP response bytes.
+    pub(crate) fn complete(
+        &mut self,
+        request: &IssueRequest,
+        response: &IssueResponse,
+        now: u64,
+    ) -> Result<()> {
+        protocol::validate_issue_response(response, request, &self.policy)?;
+        let wire = protocol::encode(response)?;
+        let digest = protocol::operation_digest(request, &self.policy)?;
+        let batch = protocol::canonical(&serde_json::json!(request.blinded_requests_b64url))?;
+        self.transact(now, true, false, |conn, _| {
+            let prior: Option<Vec<u8>> = conn.query_row(
+                "SELECT response_json FROM issuance_operations WHERE grant_id=?1 AND operation_id=?2 AND operation_digest=?3 AND requests_json=?4",
+                params![request.grant_id, request.descriptor.operation_id, digest, batch], |r| r.get(0),
+            )?;
+            if let Some(previous) = prior {
+                return if previous == wire { Ok(()) } else { Err(LedgerError::Storage) };
+            }
+            if conn.execute("UPDATE issuance_operations SET response_json=?1,state='COMPLETED' WHERE grant_id=?2 AND state='RESERVED'", params![wire, request.grant_id])? != 1 {
+                return Err(LedgerError::Storage);
+            }
+            Ok(())
+        })
+    }
+    pub(crate) fn fault(&mut self) {
+        self.failed = true;
+        let _ = self
+            .conn
+            .execute("UPDATE metadata SET faulted=1 WHERE singleton=1", []);
     }
     /// Durable issuer-side retirement only. This is not a completed gateway fence.
     pub fn retire(&mut self, now: u64) -> Result<()> {

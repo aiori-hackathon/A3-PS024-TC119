@@ -10,6 +10,11 @@ use std::{
 use tokenforge_issuer::{Allocation, Ledger, LedgerError, ReserveOutcome};
 use tokenforge_protocol::{self as p, GrantAck, IssueRequest, Policy, RegisterGrant};
 
+// fork/exec can briefly inherit another test's flock descriptors before CLOEXEC
+// closes them. Isolate only process creation; ordinary ledger tests and the
+// explicit 20-thread registration race retain their concurrency.
+static PROCESS_CREATION: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
 fn fixture() -> serde_json::Value {
     serde_json::from_str(include_str!("../../../fixtures/holder-v2-golden.json")).unwrap()
 }
@@ -57,6 +62,7 @@ impl Drop for Temp {
 
 #[test]
 fn settings_registration_restart_and_exact_reservation() {
+    let _isolation = PROCESS_CREATION.read().unwrap();
     let dir = Temp::new();
     let policy = policy();
     let r = registration(1);
@@ -106,6 +112,7 @@ fn settings_registration_restart_and_exact_reservation() {
 
 #[test]
 fn concurrent_identical_registration_has_one_ack_and_allocation() {
+    let _isolation = PROCESS_CREATION.read().unwrap();
     let dir = Temp::new();
     let shared = Arc::new(Mutex::new(
         Ledger::create(&dir.0, &policy(), now()).unwrap(),
@@ -140,6 +147,7 @@ fn concurrent_identical_registration_has_one_ack_and_allocation() {
 
 #[test]
 fn quota_budget_and_immutable_registration_constraints() {
+    let _isolation = PROCESS_CREATION.read().unwrap();
     let dir = Temp::new();
     let mut db = Ledger::create(&dir.0, &policy(), now()).unwrap();
     let r = registration(1);
@@ -186,6 +194,7 @@ fn quota_budget_and_immutable_registration_constraints() {
 
 #[test]
 fn voucher_substitution_and_changed_operation_do_not_pin_owner() {
+    let _isolation = PROCESS_CREATION.read().unwrap();
     let dir = Temp::new();
     let policy = policy();
     let mut db = Ledger::create(&dir.0, &policy, now()).unwrap();
@@ -224,6 +233,7 @@ fn voucher_substitution_and_changed_operation_do_not_pin_owner() {
 
 #[test]
 fn explicit_open_never_recreates_and_policy_changes_never_refill() {
+    let _isolation = PROCESS_CREATION.read().unwrap();
     let missing = Temp::new();
     assert!(matches!(
         Ledger::open(&missing.0, &policy(), now()),
@@ -240,10 +250,10 @@ fn explicit_open_never_recreates_and_policy_changes_never_refill() {
     ));
     let mut changed = policy();
     changed.generation_id = "ff".repeat(16);
-    assert!(matches!(
-        Ledger::open(&dir.0, &changed, now()),
-        Err(LedgerError::PolicyMismatch)
-    ));
+    assert_eq!(
+        Ledger::open(&dir.0, &changed, now()).err(),
+        Some(LedgerError::PolicyMismatch)
+    );
     changed = policy();
     changed.quota = 6;
     assert!(matches!(
@@ -265,6 +275,7 @@ fn explicit_open_never_recreates_and_policy_changes_never_refill() {
 
 #[test]
 fn window_denial_and_clock_regression_are_persisted() {
+    let _isolation = PROCESS_CREATION.read().unwrap();
     let dir = Temp::new();
     let policy = policy();
     let mut db = Ledger::create(&dir.0, &policy, now()).unwrap();
@@ -278,14 +289,15 @@ fn window_denial_and_clock_regression_are_persisted() {
     ));
     assert!(matches!(db.status(), Err(LedgerError::Faulted)));
     drop(db);
-    assert!(matches!(
-        Ledger::open(&dir.0, &policy, policy.window_end_ms + 1),
-        Err(LedgerError::Faulted)
-    ));
+    assert_eq!(
+        Ledger::open(&dir.0, &policy, policy.window_end_ms + 1).err(),
+        Some(LedgerError::Faulted)
+    );
 }
 
 #[test]
 fn retirement_is_durable_and_does_not_release_budget() {
+    let _isolation = PROCESS_CREATION.read().unwrap();
     let dir = Temp::new();
     let policy = policy();
     let mut db = Ledger::create(&dir.0, &policy, now()).unwrap();
@@ -310,6 +322,7 @@ fn retirement_is_durable_and_does_not_release_budget() {
 
 #[test]
 fn private_paths_and_unknown_schema_are_refused() {
+    let _isolation = PROCESS_CREATION.read().unwrap();
     let dir = Temp::new();
     let db = Ledger::create(&dir.0, &policy(), now()).unwrap();
     assert_eq!(
@@ -353,6 +366,7 @@ fn private_paths_and_unknown_schema_are_refused() {
 
 #[test]
 fn second_process_cannot_become_another_issuer() {
+    let _isolation = PROCESS_CREATION.write().unwrap();
     let dir = Temp::new();
     let db = Ledger::create(&dir.0, &policy(), now()).unwrap();
     assert!(matches!(
@@ -372,6 +386,7 @@ fn second_process_cannot_become_another_issuer() {
 
 #[test]
 fn plaintext_voucher_is_not_stored_and_corrupt_ack_faults_closed() {
+    let _isolation = PROCESS_CREATION.read().unwrap();
     let dir = Temp::new();
     let policy = policy();
     let mut db = Ledger::create(&dir.0, &policy, now()).unwrap();
@@ -414,6 +429,7 @@ fn plaintext_voucher_is_not_stored_and_corrupt_ack_faults_closed() {
 
 #[test]
 fn unsafe_clock_and_sqlite_sidecar_symlinks_are_rejected() {
+    let _isolation = PROCESS_CREATION.read().unwrap();
     let dir = Temp::new();
     let mut db = Ledger::create(&dir.0, &policy(), now()).unwrap();
     assert!(matches!(
@@ -425,10 +441,10 @@ fn unsafe_clock_and_sqlite_sidecar_symlinks_are_rejected() {
         Err(LedgerError::Faulted)
     ));
     drop(db);
-    assert!(matches!(
-        Ledger::open(&dir.0, &policy(), now()),
-        Err(LedgerError::Faulted)
-    ));
+    assert_eq!(
+        Ledger::open(&dir.0, &policy(), now()).err(),
+        Some(LedgerError::Faulted)
+    );
     let other = Temp::new();
     let db = Ledger::create(&other.0, &policy(), now()).unwrap();
     drop(db);

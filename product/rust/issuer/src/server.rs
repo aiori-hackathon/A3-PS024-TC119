@@ -1,0 +1,271 @@
+//! Local HTTP/1 adapters. No TCP listener or implicit product activation.
+use crate::{Issuer, LedgerError, Result, storage};
+use http_body_util::{BodyExt, Full, Limited};
+use hyper::{
+    Request, Response,
+    body::{Bytes, Incoming},
+    server::conn::http1,
+    service::service_fn,
+};
+use hyper_util::rt::{TokioIo, TokioTimer};
+use std::{
+    convert::Infallible,
+    fs,
+    path::Path,
+    sync::{Arc, Mutex},
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+use tokenforge_protocol::{self as protocol, IssueRequest, Policy, RegisterGrant};
+use tokio::{net::UnixListener, sync::Semaphore};
+
+type Reply = Response<Full<Bytes>>;
+#[derive(Clone)]
+struct State {
+    issuer: Arc<Mutex<Issuer>>,
+    policy: Arc<Policy>,
+    worker: Arc<Semaphore>,
+    connections: Arc<Semaphore>,
+    private: bool,
+}
+pub fn now() -> Result<u64> {
+    u64::try_from(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| LedgerError::UnsafeClock)?
+            .as_millis(),
+    )
+    .map_err(|_| LedgerError::UnsafeClock)
+}
+fn reply(status: u16, bytes: Vec<u8>) -> Reply {
+    Response::builder()
+        .status(status)
+        .header("content-type", "application/json")
+        .header("cache-control", "no-store")
+        .header("x-content-type-options", "nosniff")
+        .header("connection", "close")
+        .body(Full::new(Bytes::from(bytes)))
+        .expect("static response headers")
+}
+fn error(code: &str) -> Reply {
+    let (status, body) = protocol::error(code).expect("fixed error code");
+    reply(
+        status,
+        protocol::encode(&body).expect("fixed error envelope"),
+    )
+}
+fn failure(error_value: LedgerError, private: bool) -> Reply {
+    error(match error_value {
+        LedgerError::InvalidInput => "INVALID_REQUEST",
+        LedgerError::Denied => "ADMISSION_DENIED",
+        LedgerError::Conflict => "ISSUANCE_CONFLICT",
+        LedgerError::WindowClosed => "EXPIRED",
+        LedgerError::Retired => "GENERATION_RETIRED",
+        LedgerError::Busy | LedgerError::Capacity => {
+            if private {
+                "BUSY"
+            } else {
+                "ISSUANCE_BUSY"
+            }
+        }
+        _ => "DEPENDENCY_UNCERTAIN",
+    })
+}
+fn headers_valid(request: &Request<Incoming>, state: &State, post: bool) -> bool {
+    let h = request.headers();
+    if request.uri().query().is_some()
+        || request.uri().scheme().is_some()
+        || request.uri().authority().is_some()
+        || request.version() != hyper::Version::HTTP_11
+    {
+        return false;
+    }
+    if h.keys().any(|name| {
+        [
+            "cookie",
+            "authorization",
+            "proxy-authorization",
+            "transfer-encoding",
+            "content-encoding",
+            "expect",
+            "forwarded",
+        ]
+        .contains(&name.as_str())
+            || name.as_str().starts_with("x-forwarded-")
+    }) {
+        return false;
+    }
+    if h.keys().any(|name| h.get_all(name).iter().count() != 1) {
+        return false;
+    }
+    let host = if state.private {
+        "issuer-admission.local"
+    } else {
+        state
+            .policy
+            .issuer_origin
+            .strip_prefix("https://")
+            .expect("validated HTTPS policy")
+    };
+    if h.get("host").and_then(|s| s.to_str().ok()) != Some(host) {
+        return false;
+    }
+    let length = match h.get("content-length") {
+        None => 0,
+        Some(v) => {
+            let Ok(s) = v.to_str() else {
+                return false;
+            };
+            let Ok(n) = s.parse::<usize>() else {
+                return false;
+            };
+            if n.to_string() != s {
+                return false;
+            }
+            n
+        }
+    };
+    if post {
+        length > 0
+            && length <= 65536
+            && h.get("content-type")
+                .is_some_and(|v| v == "application/json")
+    } else {
+        length == 0
+    }
+}
+async fn handle(
+    request: Request<Incoming>,
+    state: State,
+) -> std::result::Result<Reply, Infallible> {
+    let post = request.method() == hyper::Method::POST;
+    if !headers_valid(&request, &state, post) {
+        return Ok(error("INVALID_REQUEST"));
+    }
+    let path = request.uri().path();
+    if request.method() == hyper::Method::GET && !state.private {
+        return Ok(match path {
+            "/v2/holder/config" => reply(
+                200,
+                protocol::encode(state.policy.as_ref()).expect("validated policy"),
+            ),
+            "/health/live" => reply(200, b"{\"live\":true}".to_vec()),
+            "/health/ready" => error("DEPENDENCY_UNCERTAIN"),
+            _ => error("INVALID_REQUEST"),
+        });
+    }
+    let expected = if state.private {
+        "/v2/private/register-grant"
+    } else {
+        "/v2/holder/issue"
+    };
+    if !post || path != expected {
+        return Ok(error("INVALID_REQUEST"));
+    }
+    let permit = match state.worker.clone().try_acquire_owned() {
+        Ok(permit) => permit,
+        Err(_) => {
+            return Ok(error(if state.private {
+                "BUSY"
+            } else {
+                "ISSUANCE_BUSY"
+            }));
+        }
+    };
+    let body = match tokio::time::timeout(
+        Duration::from_secs(2),
+        Limited::new(request.into_body(), 65536).collect(),
+    )
+    .await
+    {
+        Ok(Ok(body)) => body.to_bytes(),
+        _ => return Ok(error("INVALID_REQUEST")),
+    };
+    let private = state.private;
+    // The worker owns capacity even if the HTTP peer disconnects. No SQL
+    // transaction or async runtime thread spans private RSA computation.
+    let work = tokio::task::spawn_blocking(move || -> Result<Vec<u8>> {
+        let _permit = permit;
+        let mut issuer = state.issuer.lock().map_err(|_| LedgerError::Faulted)?;
+        if private {
+            let request = protocol::decode::<RegisterGrant>(&body)?;
+            Ok(protocol::encode(&issuer.register(&request, now()?)?)?)
+        } else {
+            let request = protocol::decode::<IssueRequest>(&body)?;
+            Ok(protocol::encode(&issuer.issue(&request, now)?)?)
+        }
+    })
+    .await;
+    Ok(match work {
+        Ok(Ok(bytes)) => reply(200, bytes),
+        Ok(Err(reason)) => failure(reason, private),
+        Err(_) => error("DEPENDENCY_UNCERTAIN"),
+    })
+}
+fn bind(directory: &Path, name: &str) -> Result<UnixListener> {
+    use std::os::unix::fs::PermissionsExt;
+    storage::directory(directory, true)?;
+    let path = directory.join(name);
+    // Never unlink an existing socket or guess that another process is dead.
+    let listener = UnixListener::bind(&path).map_err(|_| LedgerError::UnsafePath)?;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600))
+        .map_err(|_| LedgerError::Storage)?;
+    Ok(listener)
+}
+async fn accept(listener: UnixListener, state: State) -> Result<()> {
+    loop {
+        let (stream, _) = listener.accept().await.map_err(|_| LedgerError::Storage)?;
+        let permit = match state.connections.clone().try_acquire_owned() {
+            Ok(permit) => permit,
+            Err(_) => {
+                drop(stream);
+                continue;
+            }
+        };
+        let state = state.clone();
+        tokio::spawn(async move {
+            let _permit = permit;
+            let mut builder = http1::Builder::new();
+            builder
+                .timer(TokioTimer::new())
+                .header_read_timeout(Duration::from_secs(2))
+                .max_headers(32)
+                .max_buf_size(8192)
+                .keep_alive(false);
+            let connection = builder.serve_connection(
+                TokioIo::new(stream),
+                service_fn(move |request| handle(request, state.clone())),
+            );
+            // Dropping the connection does not cancel a durable signing worker.
+            let _ = tokio::time::timeout(Duration::from_secs(10), connection).await;
+        });
+    }
+}
+pub async fn serve_local(
+    issuer: Issuer,
+    policy: Policy,
+    public_directory: &Path,
+    private_directory: &Path,
+) -> Result<()> {
+    if public_directory.starts_with(private_directory)
+        || private_directory.starts_with(public_directory)
+    {
+        return Err(LedgerError::UnsafePath);
+    }
+    let public = bind(public_directory, "issuer.sock")?;
+    let private = bind(private_directory, "admission.sock")?;
+    let state = State {
+        issuer: Arc::new(Mutex::new(issuer)),
+        policy: Arc::new(policy),
+        worker: Arc::new(Semaphore::new(1)),
+        connections: Arc::new(Semaphore::new(32)),
+        private: false,
+    };
+    let mut admission = state.clone();
+    admission.private = true;
+    eprintln!("issuer-local-started; product-readiness=unavailable");
+    tokio::select! {
+        result = accept(public, state) => result,
+        result = accept(private, admission) => result,
+        signal = tokio::signal::ctrl_c() => signal.map_err(|_|LedgerError::Storage),
+    }
+}

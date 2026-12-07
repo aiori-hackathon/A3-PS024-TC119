@@ -10,6 +10,12 @@ tokenforge-protocol = { path = "../protocol" }
 rusqlite = { version = "=0.43.0", features = ["bundled"] }
 getrandom = "=0.4.3"
 serde_json = "=1.0.145"
+blind-rsa-signatures = { version = "=0.19.0", default-features = false }
+zeroize = "=1.9.2"
+hyper = { version = "=1.13.0", features = ["server", "http1"] }
+hyper-util = { version = "=0.1.21", features = ["tokio"] }
+http-body-util = "=0.1.5"
+tokio = { version = "=1.54.1", features = ["rt-multi-thread", "net", "time", "sync", "macros", "signal"] }
 
 [lints]
 workspace = true

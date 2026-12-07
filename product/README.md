@@ -6,12 +6,13 @@ Privacy Pass Type 2. The existing implementation, IP baseline and ARC remain in
 
 ## Current status
 
-The service entry points are still bootstrap only. The Rust workspace builds a shared protocol crate and four
-command-line entry points: issuer, gateway, admin and example application.
-They support `--help` and `--version`. All other invocations return exit code 78;
-no service listens, signs, authorizes, forwards or changes persistent state.
-The issuer library now implements durable admission/quota allocation and
-batch-bound issuance reservation; it is not yet wired to a service entry point.
+The issuer now implements durable admission/quota allocation, exact-batch Type 2
+signing and complete-response persistence, with a permissioned local HTTP mode.
+See [issuer commands, boundaries and checks](docs/ISSUER_SERVICE.md). It has no
+TCP/TLS listener or whole-product activation yet; readiness remains unavailable.
+The gateway, admin and example application still support only `--help` and
+`--version`; their other invocations return exit code 78. Bare issuer startup
+also refuses work: provisioning and local service startup require explicit commands.
 The separate `interop` feasibility tool uses pinned cryptographic dependencies;
 it is not a deployed issuer or gateway. This is not a functional gateway.
 
@@ -30,11 +31,14 @@ and independent golden fixtures. Contract validation does not implement
 authentication or replay authorization. The separate
 [issuer ledger](docs/ISSUER_LEDGER.md) supplies durable accounting, stable
 registration acknowledgements and reservation without double allocation.
-Service entry points remain closed.
+Private admission is available only through its separate permissioned socket.
 
 The browser SDK/frontend will be TypeScript. The deployed product will not need
-a Node service. Node is used here only for development checks. Browser code and
-cryptographic dependencies follow after the interoperability feasibility gate.
+a Node service. Node is used here only for development checks. The real SDK and
+frontend follow in Part 7; existing browser code is feasibility tooling.
+
+Implementation progress is recorded in [parts.md](parts.md), with decisions and
+their reasons in [decision.md](decision.md).
 
 ## Build and check on Windows with Docker Desktop
 
@@ -44,6 +48,7 @@ Run these commands from the repository root with Linux containers enabled:
 docker --context desktop-linux build --tag tokenforge-product-toolchain:rust-1.89.0 --file product/deploy/Dockerfile.toolchain product/deploy
 node product/scripts/prepare-interop.mjs
 node product/scripts/check-workspace.mjs
+node product/scripts/check-issuer.mjs
 node product/scripts/check-ledger-persistence.mjs
 ```
 
@@ -54,6 +59,11 @@ Later workspace checks run with no network and never pull images. The cache
 volume is disposable build data, not runtime security state. Rust and Windows C++ build tools are not required on the
 host. Generated outputs stay under the ignored `product/rust/target/` folder.
 The workspace `Cargo.lock` is tracked.
+
+The ledger persistence check uses a separate `tokenforge-ledger-checks` volume
+containing only synthetic test data. The issuer check runs the actual binary
+inside a network-disabled container and independently finalizes its signatures
+using the pinned TypeScript client. Neither check exposes a public service.
 
 The toolchain matches the existing ARC build baseline, Rust 1.89.0. The
 [cryptographic feasibility gate](docs/CRYPTO_FEASIBILITY.md) records the selected
