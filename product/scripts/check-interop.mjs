@@ -122,7 +122,12 @@ try {
   check('Rust accepts equivalent high-S/low-S P1363 forms', (await command({op:'holder-verify',spki:result.holderSpki,message:result.message,signature:result.signature.slice(0,64)+otherS})).accepted);
   const alteredMessage = Buffer.from(result.message,'hex'); alteredMessage[0] ^= 1;
   check('Rust rejects modified browser holder message', !(await command({op:'holder-verify',spki:result.holderSpki,message:hex(alteredMessage),signature:result.signature})).accepted);
-  console.log(JSON.stringify({suite:'holder-crypto-feasibility-1',passed:checks.length,checks,browser:browser.version(),browserEngine:'Chromium',limitations:['loopback secure-context test, not deployed TLS','no Firefox proof','not a product holder-proof transcript or authorization service','no reload recovery or persistent wallet']},null,2));
+  const contractFixture=JSON.parse(readFileSync(new URL('../fixtures/holder-v2-golden.json',import.meta.url),'utf8'));
+  const contractResult=await page.evaluate(text=>window.contractFeasibility(text),JSON.stringify(contractFixture));
+  for(const [field,expected] of [['policyDigest','policy_digest'],['batchDigest','batch_digest'],['operationDigest','operation_digest'],['proofHex','proof_input_hex'],['spendId','spend_id']]) {
+    check(`real browser holder-v2 ${field}`,contractResult[field]===contractFixture.expected[expected]);
+  }
+  console.log(JSON.stringify({suite:'holder-crypto-feasibility-1',passed:checks.length,checks,browser:browser.version(),browserEngine:'Chromium',limitations:['loopback secure-context test, not deployed TLS','no Firefox proof','holder-v2 transcript fixtures only, not an authorization service','no reload recovery or persistent wallet']},null,2));
 } finally {
   await browser?.close();
   if (server) await new Promise(resolve => server.close(resolve));

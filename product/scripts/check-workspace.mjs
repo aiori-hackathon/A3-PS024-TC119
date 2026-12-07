@@ -10,10 +10,13 @@ const check = spawnSync('docker', [
   '--env', 'CARGO_HOME=/cargo',
   '--mount', 'type=volume,source=tokenforge-product-cargo,target=/cargo',
   '--mount', `type=bind,source=${workspace},target=/workspace`,
+  '--mount', `type=bind,source=${fileURLToPath(new URL('../contracts',import.meta.url))},target=/contracts,readonly`,
+  '--mount', `type=bind,source=${fileURLToPath(new URL('../fixtures',import.meta.url))},target=/fixtures,readonly`,
   '--workdir', '/workspace', image, 'bash', '-euc', `
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 cargo build --workspace --locked --offline
+cargo test -p tokenforge-protocol --locked --offline
 for component in issuer gateway admin example-app; do
   binary="target/debug/tokenforge-$component"
   "$binary" --help

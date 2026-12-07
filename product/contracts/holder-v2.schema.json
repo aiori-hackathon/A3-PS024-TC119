@@ -1,0 +1,659 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tokenforge:holder:2.0.0",
+  "$defs": {
+    "Policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "const": "TF-HOLDER-2.0.0"
+        },
+        "service_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "generation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "quota_epoch_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "window_start_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "window_end_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "quota": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "issuer_origin": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 270
+        },
+        "gateway_origin": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 270
+        },
+        "issuer_key_spki_b64url": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "maxLength": 1024
+        },
+        "issuer_key_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "resource_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        }
+      },
+      "required": [
+        "profile",
+        "service_id",
+        "generation_id",
+        "quota_epoch_id",
+        "window_start_ms",
+        "window_end_ms",
+        "quota",
+        "issuer_origin",
+        "gateway_origin",
+        "issuer_key_spki_b64url",
+        "issuer_key_id",
+        "resource_id"
+      ]
+    },
+    "GrantDescriptor": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "const": "TF-HOLDER-2.0.0"
+        },
+        "registration_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "operation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "service_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "generation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "quota_epoch_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "policy_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "issuer_key_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "suite": {
+          "const": "RSABSSA-SHA384-PSS-Deterministic"
+        },
+        "batch_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "batch_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "voucher_commitment": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "profile",
+        "registration_id",
+        "operation_id",
+        "service_id",
+        "generation_id",
+        "quota_epoch_id",
+        "policy_digest",
+        "issuer_key_id",
+        "suite",
+        "batch_count",
+        "batch_digest",
+        "voucher_commitment"
+      ]
+    },
+    "RegisterGrant": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "const": "TF-HOLDER-2.0.0"
+        },
+        "admission_principal": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "descriptor": {
+          "$ref": "#/$defs/GrantDescriptor"
+        }
+      },
+      "required": [
+        "profile",
+        "admission_principal",
+        "descriptor"
+      ]
+    },
+    "GrantAck": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "const": "TF-HOLDER-2.0.0"
+        },
+        "registration_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "grant_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "policy_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "descriptor_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "authorized_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "expires_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "profile",
+        "registration_id",
+        "grant_id",
+        "policy_digest",
+        "descriptor_digest",
+        "authorized_count",
+        "expires_ms"
+      ]
+    },
+    "IssueRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "const": "TF-HOLDER-2.0.0"
+        },
+        "grant_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "descriptor": {
+          "$ref": "#/$defs/GrantDescriptor"
+        },
+        "voucher_b64url": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "maxLength": 1024
+        },
+        "blinded_requests_b64url": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "maxLength": 1024
+          }
+        }
+      },
+      "required": [
+        "profile",
+        "grant_id",
+        "descriptor",
+        "voucher_b64url",
+        "blinded_requests_b64url"
+      ]
+    },
+    "IssueResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "const": "TF-HOLDER-2.0.0"
+        },
+        "grant_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "operation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "policy_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "descriptor_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "responses_b64url": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "maxLength": 1024
+          }
+        }
+      },
+      "required": [
+        "profile",
+        "grant_id",
+        "operation_id",
+        "policy_digest",
+        "descriptor_digest",
+        "responses_b64url"
+      ]
+    },
+    "PrepareRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "const": "TF-HOLDER-2.0.0"
+        },
+        "policy_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "holder_key_spki_b64url": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "maxLength": 1024
+        }
+      },
+      "required": [
+        "profile",
+        "policy_digest",
+        "holder_key_spki_b64url"
+      ]
+    },
+    "PrepareResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "const": "TF-HOLDER-2.0.0"
+        },
+        "policy_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "holder_key_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "challenge_b64url": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "maxLength": 1024
+        }
+      },
+      "required": [
+        "profile",
+        "policy_digest",
+        "holder_key_hash",
+        "challenge_b64url"
+      ]
+    },
+    "NonceRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "const": "TF-HOLDER-2.0.0"
+        },
+        "policy_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "token_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "holder_key_spki_b64url": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "maxLength": 1024
+        }
+      },
+      "required": [
+        "profile",
+        "policy_digest",
+        "token_hash",
+        "holder_key_spki_b64url"
+      ]
+    },
+    "NonceBody": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "const": "TF-HOLDER-2.0.0"
+        },
+        "service_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "generation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "policy_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "token_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "holder_key_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "issued_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "expires_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "random_b64url": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "maxLength": 1024
+        }
+      },
+      "required": [
+        "profile",
+        "service_id",
+        "generation_id",
+        "policy_digest",
+        "token_hash",
+        "holder_key_hash",
+        "issued_ms",
+        "expires_ms",
+        "random_b64url"
+      ]
+    },
+    "Nonce": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "$ref": "#/$defs/NonceBody"
+        },
+        "mac": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "body",
+        "mac"
+      ]
+    },
+    "ProofContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "const": "TF-HOLDER-2.0.0"
+        },
+        "policy_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "token_b64url": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "maxLength": 1024
+        },
+        "holder_key_spki_b64url": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "maxLength": 1024
+        },
+        "nonce": {
+          "$ref": "#/$defs/Nonce"
+        }
+      },
+      "required": [
+        "profile",
+        "policy_digest",
+        "token_b64url",
+        "holder_key_spki_b64url",
+        "nonce"
+      ]
+    },
+    "RedeemRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "const": "TF-HOLDER-2.0.0"
+        },
+        "policy_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "token_b64url": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "maxLength": 1024
+        },
+        "holder_key_spki_b64url": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "maxLength": 1024
+        },
+        "nonce": {
+          "$ref": "#/$defs/Nonce"
+        },
+        "signature_b64url": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "maxLength": 1024
+        }
+      },
+      "required": [
+        "profile",
+        "policy_digest",
+        "token_b64url",
+        "holder_key_spki_b64url",
+        "nonce",
+        "signature_b64url"
+      ]
+    },
+    "Error": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "const": "TF-HOLDER-2.0.0"
+        },
+        "code": {
+          "enum": [
+            "INVALID_REQUEST",
+            "ADMISSION_DENIED",
+            "ACCESS_DENIED",
+            "ALREADY_SPENT",
+            "ISSUANCE_CONFLICT",
+            "EXPIRED",
+            "GENERATION_RETIRED",
+            "ISSUANCE_PENDING",
+            "ISSUANCE_BUSY",
+            "DEPENDENCY_UNCERTAIN",
+            "BUSY",
+            "RESOURCE_OUTCOME_UNCERTAIN"
+          ]
+        },
+        "retry": {
+          "enum": [
+            "none",
+            "same-issuance"
+          ]
+        }
+      },
+      "required": [
+        "profile",
+        "code",
+        "retry"
+      ]
+    },
+    "AdminCommand": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "const": "TF-HOLDER-2.0.0"
+        },
+        "operation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "action": {
+          "enum": [
+            "status",
+            "stage",
+            "activate",
+            "fence",
+            "retire"
+          ]
+        },
+        "expected_generation_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expected_policy_digest": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "profile",
+        "operation_id",
+        "action",
+        "expected_generation_id",
+        "expected_policy_digest"
+      ]
+    },
+    "AdminResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "const": "TF-HOLDER-2.0.0"
+        },
+        "operation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "generation_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "policy_digest": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "enum": [
+            "ABSENT",
+            "STAGED",
+            "ACTIVE",
+            "REVOKING",
+            "RETIRED",
+            "FAULTED"
+          ]
+        },
+        "fence_complete": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "profile",
+        "operation_id",
+        "generation_id",
+        "policy_digest",
+        "state",
+        "fence_complete"
+      ]
+    }
+  }
+}

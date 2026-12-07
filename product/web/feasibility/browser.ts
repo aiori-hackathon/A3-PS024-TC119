@@ -1,4 +1,6 @@
 import { publicVerif, TokenChallenge } from '@cloudflare/privacypass-ts';
+import * as contract from '../src/protocol.ts';
+import type { Policy, IssueRequest, ProofContext } from '../src/models.ts';
 
 const unhex = (text: string) => Uint8Array.from(text.match(/../g) ?? [], value => parseInt(value, 16));
 const hex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
@@ -7,8 +9,19 @@ declare global {
   interface Window {
     signForFeasibility: (request: string) => Promise<string>;
     browserFeasibility: (spkiHex: string) => Promise<Record<string, unknown>>;
+    contractFeasibility: (fixture: string) => Promise<Record<string, string>>;
   }
 }
+
+window.contractFeasibility = async text => {
+  const f=JSON.parse(text) as {messages:{Policy:Policy;IssueRequest:IssueRequest;ProofContext:ProofContext};now_ms:number;test_context_key_hex:string;test_nonce_key_hex:string};
+  const {Policy:p,IssueRequest:issue,ProofContext:proof}=f.messages;
+  await contract.validateIssue(issue,p);
+  await contract.checkMac(unhex(f.test_nonce_key_hex),contract.nonceInput(proof.nonce.body),proof.nonce.mac);
+  await contract.checkHolderContext(proof,p,unhex(f.test_context_key_hex));
+  return {policyDigest:await contract.policyDigest(p),batchDigest:await contract.batchDigest(p,issue.blinded_requests_b64url),
+    operationDigest:await contract.operationDigest(issue,p),proofHex:hex(await contract.proofInput(proof,p,f.now_ms)),spendId:await contract.spendId(proof,p)};
+};
 
 // Test-only entry point. This is not the product SDK, wallet or holder transcript.
 window.browserFeasibility = async (spkiHex: string) => {

@@ -22,6 +22,11 @@ it is not a deployed issuer or gateway. This is not a functional gateway.
 | `rust/example-app` | Application sessions, admission adapter, static frontend and protected GET |
 | `rust/interop` | Local feasibility checks; ephemeral keys, stdin/stdout, no authorization service |
 
+The separate [holder-v2 contract](contracts/README.md) now defines message
+schemas, generated Rust/TS types, canonical encodings, semantic binding checks
+and independent golden fixtures. These do not implement authentication,
+durable accounting or replay authorization. Service entry points remain closed.
+
 The browser SDK/frontend will be TypeScript. The deployed product will not need
 a Node service. Node is used here only for development checks. Browser code and
 cryptographic dependencies follow after the interoperability feasibility gate.
@@ -54,6 +59,7 @@ bootstrap pin is not a claim of cryptographic readiness or latest-version status
 ```powershell
 npm.cmd --prefix product/web ci --ignore-scripts
 npm.cmd --prefix product/web run typecheck
+npm.cmd --prefix product/web run test:contracts
 npm.cmd --prefix product/web run test:interop
 ```
 

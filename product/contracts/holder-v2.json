@@ -1,0 +1,51 @@
+{
+  "profile": "TF-HOLDER-2.0.0",
+  "suite": "RSABSSA-SHA384-PSS-Deterministic",
+  "token_type": 2,
+  "request_bytes": 259,
+  "response_bytes": 256,
+  "token_bytes": 354,
+  "auth_input_bytes": 98,
+  "limits": {
+    "json_bytes": 65536,
+    "max_depth": 16,
+    "max_quota": 64,
+    "min_window_ms": 10000,
+    "max_window_ms": 3600000,
+    "nonce_ms": 30000,
+    "guard_ms": 30000,
+    "max_safe_integer": 9007199254740991
+  },
+  "routes": {
+    "config": "/v2/holder/config",
+    "prepare": "/v2/holder/prepare",
+    "issue": "/v2/holder/issue",
+    "nonce": "/v2/holder/nonce",
+    "redeem": "/v2/holder/redeem"
+  },
+  "domains": {
+    "policy": "TF-HOLDER-2.0.0/policy",
+    "epoch": "TF-HOLDER-2.0.0/quota-epoch",
+    "batch": "TF-HOLDER-2.0.0/batch",
+    "descriptor": "TF-HOLDER-2.0.0/descriptor",
+    "operation": "TF-HOLDER-2.0.0/issuance-operation",
+    "context": "TF-HOLDER-2.0.0/holder-context",
+    "nonce": "TF-HOLDER-2.0.0/nonce",
+    "proof": "TF-HOLDER-2.0.0/proof",
+    "spend": "TF-HOLDER-2.0.0/spend"
+  },
+  "errors": {
+    "INVALID_REQUEST": {"status": 400, "retry": "none"},
+    "ADMISSION_DENIED": {"status": 403, "retry": "none"},
+    "ACCESS_DENIED": {"status": 403, "retry": "none"},
+    "ALREADY_SPENT": {"status": 403, "retry": "none"},
+    "ISSUANCE_CONFLICT": {"status": 409, "retry": "none"},
+    "EXPIRED": {"status": 410, "retry": "none"},
+    "GENERATION_RETIRED": {"status": 410, "retry": "none"},
+    "ISSUANCE_PENDING": {"status": 202, "retry": "same-issuance"},
+    "ISSUANCE_BUSY": {"status": 503, "retry": "same-issuance"},
+    "DEPENDENCY_UNCERTAIN": {"status": 503, "retry": "none"},
+    "BUSY": {"status": 503, "retry": "none"},
+    "RESOURCE_OUTCOME_UNCERTAIN": {"status": 502, "retry": "none"}
+  }
+}

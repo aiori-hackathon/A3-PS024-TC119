@@ -7,7 +7,9 @@
     "types": [],
     "strict": true,
     "noEmit": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true
   },
-  "include": ["feasibility/**/*.ts"]
+  "include": ["feasibility/**/*.ts", "src/**/*.ts"]
 }
