@@ -10,12 +10,14 @@ The service entry points are still bootstrap only. The Rust workspace builds a s
 command-line entry points: issuer, gateway, admin and example application.
 They support `--help` and `--version`. All other invocations return exit code 78;
 no service listens, signs, authorizes, forwards or changes persistent state.
+The issuer library now implements durable admission/quota allocation and
+batch-bound issuance reservation; it is not yet wired to a service entry point.
 The separate `interop` feasibility tool uses pinned cryptographic dependencies;
 it is not a deployed issuer or gateway. This is not a functional gateway.
 
 | Path | Responsibility |
 | --- | --- |
-| `rust/protocol` | Shared product encodings and validation, to be frozen with fixtures |
+| `rust/protocol` | Frozen holder-v2 encodings, validation and shared fixtures |
 | `rust/issuer` | Restricted issuance and durable admission/result recovery |
 | `rust/gateway` | Holder/token verification, atomic replay claims and forwarding |
 | `rust/admin` | Private activation, fencing, rotation and recovery |
@@ -24,8 +26,11 @@ it is not a deployed issuer or gateway. This is not a functional gateway.
 
 The separate [holder-v2 contract](contracts/README.md) now defines message
 schemas, generated Rust/TS types, canonical encodings, semantic binding checks
-and independent golden fixtures. These do not implement authentication,
-durable accounting or replay authorization. Service entry points remain closed.
+and independent golden fixtures. Contract validation does not implement
+authentication or replay authorization. The separate
+[issuer ledger](docs/ISSUER_LEDGER.md) supplies durable accounting, stable
+registration acknowledgements and reservation without double allocation.
+Service entry points remain closed.
 
 The browser SDK/frontend will be TypeScript. The deployed product will not need
 a Node service. Node is used here only for development checks. Browser code and
@@ -39,6 +44,7 @@ Run these commands from the repository root with Linux containers enabled:
 docker --context desktop-linux build --tag tokenforge-product-toolchain:rust-1.89.0 --file product/deploy/Dockerfile.toolchain product/deploy
 node product/scripts/prepare-interop.mjs
 node product/scripts/check-workspace.mjs
+node product/scripts/check-ledger-persistence.mjs
 ```
 
 The first build downloads the digest-pinned Rust base and its formatter/linter
@@ -49,10 +55,10 @@ volume is disposable build data, not runtime security state. Rust and Windows C+
 host. Generated outputs stay under the ignored `product/rust/target/` folder.
 The workspace `Cargo.lock` is tracked.
 
-The toolchain currently matches the existing ARC build baseline, Rust 1.89.0.
-Its suitability and the exact cryptographic dependency versions must be checked
-at the next feasibility gate before product dependencies are selected. This
-bootstrap pin is not a claim of cryptographic readiness or latest-version status.
+The toolchain matches the existing ARC build baseline, Rust 1.89.0. The
+[cryptographic feasibility gate](docs/CRYPTO_FEASIBILITY.md) records the selected
+dependencies and interoperability results. This pin is not a claim of
+latest-version status or deployment readiness.
 
 ## Cryptographic and browser feasibility
 
@@ -98,8 +104,10 @@ cd product/rust
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 cargo build --workspace --locked --offline
+cargo test -p tokenforge-protocol -p tokenforge-issuer --locked --offline
 ```
 
 Keep runtime secrets, databases and evidence out of Git. Existing Type 2 token
 bytes and legacy contracts stay unchanged; the holder product gets its own
-versioned application contract during implementation.
+versioned application contract. Firefox acceptance, deployed TLS, persistent
+wallet recovery and product latency benchmarks are still pending.
