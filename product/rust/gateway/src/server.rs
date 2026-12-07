@@ -128,6 +128,9 @@ async fn handle(
     if request.method() == hyper::Method::GET {
         return Ok(match path.as_str() {
             "/health/live" => reply(200, b"{\"live\":true}".to_vec(), false),
+            "/health/ready" if state.gateway.ready() => {
+                reply(200, b"{\"ready\":true}".to_vec(), false)
+            }
             "/health/ready" => error(GatewayError::Uncertain),
             _ => error(GatewayError::Invalid),
         });
@@ -198,6 +201,13 @@ fn private_directory(path: &Path) -> Result<()> {
     Ok(())
 }
 pub async fn serve_local(gateway: Gateway, origin_socket: &Path, directory: &Path) -> Result<()> {
+    serve_shared(Arc::new(gateway), origin_socket, directory).await
+}
+pub async fn serve_shared(
+    gateway: Arc<Gateway>,
+    origin_socket: &Path,
+    directory: &Path,
+) -> Result<()> {
     use std::os::unix::fs::{DirBuilderExt, FileTypeExt, PermissionsExt};
     private_directory(origin_socket.parent().ok_or(GatewayError::Configuration)?)?;
     if !fs::symlink_metadata(origin_socket)
@@ -219,12 +229,16 @@ pub async fn serve_local(gateway: Gateway, origin_socket: &Path, directory: &Pat
     fs::set_permissions(socket, fs::Permissions::from_mode(0o600))
         .map_err(|_| GatewayError::Configuration)?;
     let state = State {
-        gateway: Arc::new(gateway),
+        gateway,
         origin: Arc::new(origin_socket.into()),
         worker: Arc::new(Semaphore::new(4)),
     };
     let connections = Arc::new(Semaphore::new(32));
-    eprintln!("gateway-local-started; product-readiness=unavailable");
+    if state.gateway.authority.is_some() {
+        eprintln!("gateway-managed-started; activation-required");
+    } else {
+        eprintln!("gateway-local-started; product-readiness=unavailable");
+    }
     loop {
         let accepted = tokio::select! {
             accepted=listener.accept()=>accepted.map_err(|_|GatewayError::Uncertain)?,

@@ -10,7 +10,7 @@ use std::{
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 
 pub const APP_ID: i64 = 0x54464931;
-pub const VERSION: i64 = 1;
+pub const VERSION: i64 = 2;
 
 #[cfg(unix)]
 pub fn directory(path: &Path, create: bool) -> Result<File> {

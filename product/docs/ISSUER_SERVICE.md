@@ -1,5 +1,10 @@
 # Rust issuer component
 
+Current update: [managed lifecycle](LIFECYCLE.md) is now implemented separately
+from this component mode. A standalone issuer command refuses managed ledgers;
+only managed startup binds their live authority. Recovery evidence is in
+[ISSUER_RECOVERY.md](ISSUER_RECOVERY.md); the browser SDK is also implemented.
+
 The issuer now has real Type 2 signing and HTTP/1 request handling. This is the
 local component stage of the standalone product; gateway activation, browser SDK,
 TLS deployment and the full recovery campaign are subsequent steps. It does not

@@ -98,18 +98,49 @@ pub struct Issuer {
     ledger: Ledger,
     signer: Signer,
     policy: Policy,
+    authority: Option<std::sync::Arc<protocol::runtime::Authority>>,
 }
 impl Issuer {
     pub fn open(directory: &Path, policy: &Policy, key: &Path, now: u64) -> Result<Self> {
+        Self::open_mode(directory, policy, key, now, false)
+    }
+    pub fn open_managed(directory: &Path, policy: &Policy, key: &Path, now: u64) -> Result<Self> {
+        Self::open_mode(directory, policy, key, now, true)
+    }
+    fn open_mode(
+        directory: &Path,
+        policy: &Policy,
+        key: &Path,
+        now: u64,
+        managed: bool,
+    ) -> Result<Self> {
         let signer = Signer::load(key, policy)?;
         let ledger = Ledger::open(directory, policy, now)?;
+        if ledger.is_managed()? != managed {
+            return Err(LedgerError::PolicyMismatch);
+        }
         Ok(Self {
             ledger,
             signer,
             policy: policy.clone(),
+            authority: None,
         })
     }
+    pub fn bind_authority(&mut self, authority: std::sync::Arc<protocol::runtime::Authority>) {
+        self.authority = Some(authority);
+    }
+    pub fn ledger_mut(&mut self) -> &mut Ledger {
+        &mut self.ledger
+    }
+    pub fn ready(&self) -> bool {
+        self.authority.as_ref().is_some_and(|a| a.ready())
+    }
     pub fn register(&mut self, request: &RegisterGrant, now: u64) -> Result<GrantAck> {
+        let _permit = self
+            .authority
+            .as_ref()
+            .map(|a| a.enter().ok_or(LedgerError::Retired))
+            .transpose()?;
         self.ledger.register(request, now)
     }
     /// Callers supply trusted server time; never use a client-provided clock.
@@ -119,6 +150,11 @@ impl Issuer {
         request: &IssueRequest,
         clock: impl Fn() -> Result<u64>,
     ) -> Result<IssueResponse> {
+        let _permit = self
+            .authority
+            .as_ref()
+            .map(|a| a.enter().ok_or(LedgerError::Retired))
+            .transpose()?;
         let start = self.time(&clock)?;
         if let Some(response) = self.ledger.completed(request, start)? {
             return Ok(response);
@@ -136,6 +172,9 @@ impl Issuer {
         Ok(response)
     }
     fn time(&mut self, clock: &impl Fn() -> Result<u64>) -> Result<u64> {
+        if self.authority.as_ref().is_some_and(|a| !a.ready()) {
+            return Err(LedgerError::Retired);
+        }
         match clock() {
             Ok(now) => {
                 #[cfg(feature = "fault-injection")]

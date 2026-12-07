@@ -15,11 +15,8 @@ const check = spawnSync('docker', [
   '--workdir', '/workspace', image, 'bash', '-euc', `
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked --offline -- -D warnings
-cargo build --workspace --locked --offline
-cargo build -p tokenforge-issuer --example issuer-harness --locked --offline
-cargo build -p tokenforge-gateway --example gateway-harness --locked --offline
-cargo build -p tokenforge-example-app --example browser-harness --locked --offline
-cargo test -p tokenforge-protocol -p tokenforge-issuer -p tokenforge-gateway -p tokenforge-example-app --locked --offline
+cargo build --workspace --all-targets --locked --offline
+cargo test --workspace --locked --offline
 for component in issuer gateway admin example-app; do
   binary="target/debug/tokenforge-$component"
   "$binary" --help

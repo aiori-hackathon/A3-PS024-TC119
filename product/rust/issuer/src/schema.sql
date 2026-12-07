@@ -14,13 +14,22 @@ CREATE TABLE generations (
     epoch_id TEXT NOT NULL,
     policy_digest TEXT NOT NULL UNIQUE CHECK(length(policy_digest) = 64),
     policy_json BLOB NOT NULL,
-    state TEXT NOT NULL CHECK(state IN ('CURRENT', 'RETIRED')),
+    state TEXT NOT NULL CHECK(state IN ('CURRENT', 'STAGED', 'ACTIVE', 'REVOKING', 'RETIRED')),
     FOREIGN KEY(service_id, epoch_id) REFERENCES epochs(service_id, epoch_id)
 ) STRICT;
 CREATE UNIQUE INDEX one_current_generation ON generations((1)) WHERE state = 'CURRENT';
+CREATE UNIQUE INDEX one_live_generation ON generations((1)) WHERE state IN ('STAGED','ACTIVE','REVOKING');
+CREATE TABLE authority (
+    generation_id TEXT PRIMARY KEY REFERENCES generations(generation_id),
+    issuer_key_id TEXT NOT NULL UNIQUE,
+    context_hash TEXT NOT NULL UNIQUE,
+    nonce_hash TEXT NOT NULL UNIQUE,
+    consumed INTEGER NOT NULL DEFAULT 0 CHECK(consumed IN (0,1)),
+    fenced INTEGER NOT NULL DEFAULT 0 CHECK(fenced IN (0,1))
+) STRICT;
 CREATE TABLE metadata (
     singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
-    schema_version INTEGER NOT NULL CHECK(schema_version = 1),
+    schema_version INTEGER NOT NULL CHECK(schema_version = 2),
     deployment_id TEXT NOT NULL CHECK(length(deployment_id) = 32),
     current_generation TEXT NOT NULL REFERENCES generations(generation_id),
     schema_fingerprint TEXT NOT NULL CHECK(length(schema_fingerprint) = 64),

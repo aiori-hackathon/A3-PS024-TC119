@@ -26,6 +26,7 @@ struct State {
     worker: Arc<Semaphore>,
     connections: Arc<Semaphore>,
     private: bool,
+    authority: Option<Arc<protocol::runtime::Authority>>,
 }
 pub fn now() -> Result<u64> {
     u64::try_from(
@@ -149,6 +150,9 @@ async fn handle(
                 protocol::encode(state.policy.as_ref()).expect("validated policy"),
             ),
             "/health/live" => reply(200, b"{\"live\":true}".to_vec()),
+            "/health/ready" if state.authority.as_ref().is_some_and(|a| a.ready()) => {
+                reply(200, b"{\"ready\":true}".to_vec())
+            }
             "/health/ready" => error("DEPENDENCY_UNCERTAIN"),
             _ => error("INVALID_REQUEST"),
         });
@@ -195,6 +199,9 @@ async fn handle(
         }
     })
     .await;
+    if state.authority.as_ref().is_some_and(|a| !a.ready()) {
+        return Ok(error("DEPENDENCY_UNCERTAIN"));
+    }
     Ok(match work {
         Ok(Ok(bytes)) => {
             if !private
@@ -210,13 +217,25 @@ async fn handle(
             reply(200, bytes)
         }
         Ok(Err(reason)) => {
+            if matches!(
+                reason,
+                LedgerError::Storage | LedgerError::Faulted | LedgerError::UnsafeClock
+            ) && let Some(a) = &state.authority
+            {
+                a.close();
+            }
             if !private {
                 let _ =
                     crate::checkpoints::reach(crate::checkpoints::Point::OperationRefused, 0, None);
             }
             failure(reason, private)
         }
-        Err(_) => error("DEPENDENCY_UNCERTAIN"),
+        Err(_) => {
+            if let Some(a) = &state.authority {
+                a.close();
+            }
+            error("DEPENDENCY_UNCERTAIN")
+        }
     })
 }
 fn bind(directory: &Path, name: &str) -> Result<UnixListener> {
@@ -264,6 +283,22 @@ pub async fn serve_local(
     public_directory: &Path,
     private_directory: &Path,
 ) -> Result<()> {
+    serve_shared(
+        Arc::new(Mutex::new(issuer)),
+        policy,
+        public_directory,
+        private_directory,
+        None,
+    )
+    .await
+}
+pub async fn serve_shared(
+    issuer: Arc<Mutex<Issuer>>,
+    policy: Policy,
+    public_directory: &Path,
+    private_directory: &Path,
+    authority: Option<Arc<protocol::runtime::Authority>>,
+) -> Result<()> {
     if public_directory.starts_with(private_directory)
         || private_directory.starts_with(public_directory)
     {
@@ -272,15 +307,20 @@ pub async fn serve_local(
     let public = bind(public_directory, "issuer.sock")?;
     let private = bind(private_directory, "admission.sock")?;
     let state = State {
-        issuer: Arc::new(Mutex::new(issuer)),
+        issuer,
         policy: Arc::new(policy),
         worker: Arc::new(Semaphore::new(1)),
         connections: Arc::new(Semaphore::new(32)),
         private: false,
+        authority,
     };
     let mut admission = state.clone();
     admission.private = true;
-    eprintln!("issuer-local-started; product-readiness=unavailable");
+    if state.authority.is_some() {
+        eprintln!("issuer-managed-started; activation-required");
+    } else {
+        eprintln!("issuer-local-started; product-readiness=unavailable");
+    }
     tokio::select! {
         result = accept(public, state) => result,
         result = accept(private, admission) => result,

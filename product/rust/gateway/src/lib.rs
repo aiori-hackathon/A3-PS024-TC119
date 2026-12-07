@@ -13,7 +13,7 @@ use std::{
     fs::{self, File},
     io::Read,
     path::Path,
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokenforge_protocol::{
@@ -60,9 +60,11 @@ pub struct Gateway {
     nonce_key: Zeroizing<Vec<u8>>,
     replay: replay::Replay,
     clock: Mutex<Clock>,
+    authority: Option<Arc<p::runtime::Authority>>,
 }
 pub struct ClaimReceipt {
     deadline: Instant,
+    _permit: Option<p::runtime::Permit>,
 }
 impl Gateway {
     pub fn open(
@@ -70,6 +72,30 @@ impl Gateway {
         context_key: Vec<u8>,
         nonce_key: Vec<u8>,
         redis_socket: &Path,
+    ) -> Result<Self> {
+        Self::open_mode(policy, context_key, nonce_key, redis_socket, None)
+    }
+    pub fn open_managed(
+        policy: &Policy,
+        context_key: Vec<u8>,
+        nonce_key: Vec<u8>,
+        redis_socket: &Path,
+        authority: Arc<p::runtime::Authority>,
+    ) -> Result<Self> {
+        Self::open_mode(
+            policy,
+            context_key,
+            nonce_key,
+            redis_socket,
+            Some(authority),
+        )
+    }
+    fn open_mode(
+        policy: &Policy,
+        context_key: Vec<u8>,
+        nonce_key: Vec<u8>,
+        redis_socket: &Path,
+        authority: Option<Arc<p::runtime::Authority>>,
     ) -> Result<Self> {
         p::validate_policy(policy)?;
         if context_key.len() != 32 || nonce_key.len() != 32 || context_key == nonce_key {
@@ -81,7 +107,7 @@ impl Gateway {
         )?)
         .map_err(|_| GatewayError::Configuration)?;
         let wall = now()?;
-        let replay = replay::Replay::attach(redis_socket, policy, wall)?;
+        let replay = replay::Replay::attach_mode(redis_socket, policy, wall, authority.is_some())?;
         Ok(Self {
             policy: policy.clone(),
             digest: p::policy_digest(policy)?,
@@ -89,6 +115,7 @@ impl Gateway {
             context_key: Zeroizing::new(context_key),
             nonce_key: Zeroizing::new(nonce_key),
             replay,
+            authority,
             clock: Mutex::new(Clock {
                 wall,
                 monotonic: Instant::now(),
@@ -103,9 +130,27 @@ impl Gateway {
     }
     pub fn close(&self) {
         self.replay.close();
+        if let Some(a) = &self.authority {
+            a.close();
+        }
+    }
+    pub fn ready(&self) -> bool {
+        !self.is_closed() && self.authority.as_ref().is_some_and(|a| a.ready())
+    }
+    pub fn activate_guard(&self) -> Result<()> {
+        self.replay.lifecycle("activate", now()?)
+    }
+    pub fn renew_guard(&self) -> Result<()> {
+        self.replay.lifecycle("renew", now()?)
+    }
+    fn permit(&self) -> Result<Option<p::runtime::Permit>> {
+        self.authority
+            .as_ref()
+            .map(|a| a.enter().ok_or(GatewayError::Uncertain))
+            .transpose()
     }
     fn time(&self) -> Result<u64> {
-        if self.is_closed() {
+        if self.is_closed() || self.authority.as_ref().is_some_and(|a| !a.ready()) {
             return Err(GatewayError::Uncertain);
         }
         let result = (|| {
@@ -130,10 +175,15 @@ impl Gateway {
         result
     }
     pub fn prepare(&self, request: &PrepareRequest) -> Result<PrepareResponse> {
+        let _permit = self.permit()?;
         let deadline = Instant::now() + Duration::from_secs(2);
         let now = self.time()?;
         p::validate_prepare_request(request, &self.policy)?;
-        self.replay.check(now, deadline)?;
+        self.replay.check(now, deadline).inspect_err(|e| {
+            if *e == GatewayError::Uncertain {
+                self.close();
+            }
+        })?;
         Ok(PrepareResponse {
             profile: p::profile().into(),
             policy_digest: self.digest.clone(),
@@ -146,10 +196,15 @@ impl Gateway {
         })
     }
     pub fn nonce(&self, request: &NonceRequest) -> Result<Nonce> {
+        let _permit = self.permit()?;
         let deadline = Instant::now() + Duration::from_secs(2);
         let now = self.time()?;
         p::validate_nonce_request(request, &self.policy)?;
-        self.replay.check(now, deadline)?;
+        self.replay.check(now, deadline).inspect_err(|e| {
+            if *e == GatewayError::Uncertain {
+                self.close();
+            }
+        })?;
         let mut random = [0; 32];
         getrandom::fill(&mut random).map_err(|_| GatewayError::Uncertain)?;
         let body = NonceBody {
@@ -167,6 +222,7 @@ impl Gateway {
         Ok(Nonce { body, mac })
     }
     pub fn authorize(&self, request: &RedeemRequest) -> Result<ClaimReceipt> {
+        let permit = self.permit()?;
         let deadline = Instant::now() + Duration::from_secs(2);
         let start = self.time()?;
         p::validate_shape(request)?;
@@ -208,14 +264,23 @@ impl Gateway {
             &p::holder_key_hash(&request.holder_key_spki_b64url)?,
             now,
         )?;
-        self.replay.claim(
-            &p::spend_id(&context, &self.policy)?,
-            now,
-            request.nonce.body.expires_ms,
-            start.saturating_add(2000),
+        self.replay
+            .claim(
+                &p::spend_id(&context, &self.policy)?,
+                now,
+                request.nonce.body.expires_ms,
+                start.saturating_add(2000),
+                deadline,
+            )
+            .inspect_err(|e| {
+                if *e == GatewayError::Uncertain {
+                    self.close();
+                }
+            })?;
+        Ok(ClaimReceipt {
             deadline,
-        )?;
-        Ok(ClaimReceipt { deadline })
+            _permit: permit,
+        })
     }
     pub(crate) fn can_forward(&self, receipt: &ClaimReceipt) -> Result<()> {
         self.time()?;

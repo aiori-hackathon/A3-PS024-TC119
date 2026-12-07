@@ -3,6 +3,7 @@
 //! authority separately; an open database is not gateway readiness.
 pub mod checkpoints;
 mod ledger;
+mod lifecycle;
 #[cfg(unix)]
 pub mod server;
 mod signer;

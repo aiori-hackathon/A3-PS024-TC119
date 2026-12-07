@@ -1,5 +1,9 @@
 # Rust holder verification gateway
 
+Current update: [LIFECYCLE.md](LIFECYCLE.md) describes the implemented managed
+supervisor, leases/fencing and separate product Redis namespace. The component
+mode described below deliberately keeps its original not-ready authority scope.
+
 Part 6 implements the holder-v2 gateway as a Linux local component, joining the
 real Rust issuer, a TypeScript Privacy Pass client, real Redis and a fixed
 protected origin. The IP/ARC/regional implementations remain unchanged.

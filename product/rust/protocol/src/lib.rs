@@ -1,5 +1,6 @@
 //! Canonical holder-v2 messages. Validation is not authorization or a spend claim.
 mod models;
+pub mod runtime;
 mod validation;
 pub use models::*;
 pub use validation::*;

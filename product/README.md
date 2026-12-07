@@ -9,7 +9,7 @@ Privacy Pass Type 2. The existing implementation, IP baseline and ARC remain in
 The issuer now implements durable admission/quota allocation, exact-batch Type 2
 signing and complete-response persistence, with a permissioned local HTTP mode.
 See [issuer commands, boundaries and checks](docs/ISSUER_SERVICE.md). It has no
-TCP/TLS listener or whole-product activation yet; readiness remains unavailable.
+TCP/TLS listener. Standalone component readiness remains unavailable.
 The gateway now performs real holder verification, atomic Redis claims and
 fixed-origin forwarding in its own permissioned local HTTP mode. See
 [gateway commands, authority and checks](docs/GATEWAY_SERVICE.md). It requires
@@ -17,8 +17,13 @@ an independently staged component guard and also reports readiness unavailable.
 The Rust example application now serves the browser SDK/frontend, authenticates
 preassigned principals, privately registers grants and serves the protected
 origin on a separate socket. See [the browser/app guide](docs/BROWSER_APPLICATION.md).
-Admin still supports only `--help` and `--version`; other invocations return
-exit code 78. Bare issuer/gateway/application startup refuses work:
+The admin now supplies a managed local runtime with explicit activation,
+1.5-second leases, real worker fencing, durable retirement and fresh-key rotation
+without quota refill. See [lifecycle commands and limits](docs/LIFECYCLE.md).
+Managed issuer/gateway readiness follows activation and authority; standalone
+component mode remains separate. The managed runtime hosts both logical roles
+in one process; a supervisor crash retires their generation. Deployed TLS and
+the final packaging are still pending. Bare issuer/gateway/application startup refuses work:
 provisioning and local service startup require explicit commands.
 The separate `interop` feasibility tool uses pinned cryptographic dependencies;
 it is not a deployed issuer or gateway.

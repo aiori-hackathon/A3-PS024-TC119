@@ -358,3 +358,79 @@ load and performance acceptance remain later work.
 These tests do not establish
 physical power-loss/fsync behavior, complete gateway fencing/revocation or safe
 same-generation gateway/Redis restart. Those limits remain explicit.
+
+## Part 9 — implementation
+
+- Added a managed local supervisor, private same-UID control socket and CLI for
+  explicit staging, activation, status, fencing, offline retirement and successor
+  staging. Existing component modes retain their own separate authority scope.
+- Added durable generation states, consumed activation, completed-fence/key
+  history and schema-version-2 startup refusal for older experimental ledgers.
+- Added a shared monotonic lease/worker authority. Actual workers and claim
+  receipts retain both the fence permit and a duplicate exclusive OS lock.
+- Added managed Redis namespace/guard, incarnation and 1.5-second lease checks at
+  final atomic claim; no startup reset, guard overwrite or reconnect acceptance.
+- Connected managed issuer/gateway readiness to activation and the local lease;
+  preserved standalone 503 readiness and refused managed-issuer component bypass.
+- Implemented no-overlap successor validation, fresh keys/identity, a finite
+  generation-history bound and same-real-window allocation preservation.
+- Added a private real-CLI/HTTP/Redis campaign, independent TS crypto client,
+  counted origin, real process pause/kill, and a test-only RESP reply-drop proxy
+  for an actually committed claim whose ACK the gateway never receives.
+- Added [operator/lifecycle documentation](docs/LIFECYCLE.md), updated product
+  status and recorded the decisions/tradeoffs in [decision.md](decision.md).
+- Unified workspace target builds to avoid repeated dependency-feature changes
+  and redundant linking during checks; explicit fault examples stay excluded.
+
+## Part 9 — verification, 7 December 2026
+
+- Final default-feature workspace formatting, deny-warning Clippy, all-target
+  builds, Rust tests and help/version/bare-startup-refusal checks passed.
+  The 32 passing Rust tests include two lifecycle/ownership tests, two runtime
+  fence/lease tests and the existing component groups. The intentional ledger
+  process helper remains separately exercised by its owning tests.
+- **103 assertions across nine real lifecycle cases passed.** The campaign used
+  the actual admin CLI/control socket and issuer/gateway HTTP, independent TS
+  token finalization/proof construction, real Redis and an independently counted
+  origin. Pre-activation requests refused without poisoning later activation.
+  The final campaign also invoked the actual offline `stage-initial`,
+  `stage-successor` and `recover-retire` CLI commands; verification then reopened
+  the ledger independently. The rebuilt harness passed Clippy/all-target build.
+- Real same-window fresh-key rotation rejected an old proof, accepted a fresh
+  token and retained the principal's earlier two allocations: only three more
+  could be allocated; a sixth request for allowance was refused.
+- A fence waited for an actual origin-bound worker to settle. Its pre-fence
+  origin arrival was retained as evidence; post-ACK attempts added no arrival.
+  Timeout/closure was never converted into a successful worker-fence marker.
+- The RESP proxy observed one real successful Redis claim reply, then dropped
+  that reply to the gateway. Independent Redis evidence retained one spend,
+  origin arrivals stayed zero and retry could not resume acceptance.
+- Real supervisor SIGKILL, a 1.8-second SIGSTOP/CONT lease-expiry pause, Redis
+  flush/stale-guard restoration and Redis process restart all refused old
+  acceptance and required durable retirement. No test changed the host clock,
+  filled the host disk or touched legacy demo containers/state.
+- Existing real issuer integration passed 24 checks. Existing gateway integration
+  passed 54 checks, including the 20-attempt copied-proof race. An initial paired
+  run had a harness exit 101 whose original diagnostic exposed only its byte
+  count. After adding a sanitized panic-location diagnostic, isolated and paired
+  reruns passed; that initial cause was **not established**, so these passes are
+  not described as proof a flaky harness issue was fixed.
+- The new campaign initially used raw client wall time and hit the already known
+  small browser/server clock-skew boundary. Its proof builder now reuses the
+  existing SDK's bounded `nonceValidationTime`; server time/expiry checks were
+  not relaxed. The finalized campaign passed afterward.
+- Cached Rust audit covered 157 dependencies: zero vulnerabilities/warnings.
+  Existing images/dependencies were reused; no downloads or certificate trust
+  changes were needed.
+- Selected accidental-credential scan passed across 306 text files; whitespace
+  checks were clean. No legacy `src/`, `config/` or `infra/` changes were made.
+- Aggregate evidence is ignored `product/evidence/lifecycle.json`. It records
+  actual execution time, parent commit, dirty-development-tree flag and source
+  hash, with no raw credentials or Redis dumps. This is development evidence,
+  not a claimed clean release attestation or formal audit.
+
+The managed local profile is complete for this part. Docker/TLS packaging,
+whole-deployment/browser readiness, broader hostile-load hardening, metrics,
+matched release benchmarks and final rehearsal remain subsequent parts. The
+single-process managed recovery tradeoff is explicit in the lifecycle guide;
+this work does not promise HA or separate managed issuer-process continuation.

@@ -14,6 +14,25 @@ use tokenforge_protocol::{self as p, Policy};
 pub fn namespace(policy: &Policy) -> String {
     format!("tf:holder:component:{}", policy.service_id)
 }
+pub fn managed_namespace(policy: &Policy) -> String {
+    format!(
+        "tf:holder:product:{}:{}",
+        policy.service_id, policy.generation_id
+    )
+}
+/// Private supervisor boundary only. No overwrite, reset or existing guard reuse.
+pub fn stage_managed(socket: &Path, policy: &Policy) -> Result<()> {
+    p::validate_policy(policy)?;
+    let mut connection = connect(socket)?;
+    let incarnation = run_id(&mut connection)?;
+    let result: i64 = redis::cmd("EVAL").arg("if redis.call('EXISTS',KEYS[1])~=0 then return 0 end; redis.call('HSET',KEYS[1],'phase','STAGED','run_id',ARGV[1],'generation',ARGV[2],'policy',ARGV[3],'start',ARGV[4],'end',ARGV[5],'last_now','0'); return 1")
+        .arg(1).arg(format!("{}:guard", managed_namespace(policy))).arg(incarnation).arg(&policy.generation_id).arg(p::policy_digest(policy)?).arg(policy.window_start_ms).arg(policy.window_end_ms).query(&mut connection).map_err(|_|GatewayError::Uncertain)?;
+    if result == 1 {
+        Ok(())
+    } else {
+        Err(GatewayError::Uncertain)
+    }
+}
 pub fn connect(socket: &Path) -> Result<Connection> {
     if !socket.is_absolute() {
         return Err(GatewayError::Configuration);
@@ -75,11 +94,20 @@ pub struct Replay {
     policy: Policy,
     digest: String,
     prefix: String,
+    managed: bool,
 }
 impl Replay {
     /// Attach only to an independently staged, unused guard. No guard creation,
     /// reconnection, replica selection, retries or gateway restart continuation.
     pub fn attach(socket: &Path, policy: &Policy, now: u64) -> Result<Self> {
+        Self::attach_mode(socket, policy, now, false)
+    }
+    pub(crate) fn attach_mode(
+        socket: &Path,
+        policy: &Policy,
+        now: u64,
+        managed: bool,
+    ) -> Result<Self> {
         p::validate_policy(policy)?;
         let mut connection = connect(socket)?;
         let config: HashMap<String, String> = redis::cmd("CONFIG")
@@ -111,7 +139,12 @@ impl Replay {
             closed: AtomicBool::new(false),
             owner: p::hex(&owner),
             digest: p::policy_digest(policy)?,
-            prefix: namespace(policy),
+            prefix: if managed {
+                managed_namespace(policy)
+            } else {
+                namespace(policy)
+            },
+            managed,
             policy: policy.clone(),
         };
         replay.command(
@@ -129,6 +162,19 @@ impl Replay {
     }
     pub fn close(&self) {
         self.closed.store(true, Ordering::SeqCst);
+    }
+    pub(crate) fn lifecycle(&self, mode: &str, now: u64) -> Result<()> {
+        if !self.managed || !["activate", "renew"].contains(&mode) {
+            return Err(GatewayError::Configuration);
+        }
+        self.command(
+            mode,
+            None,
+            now,
+            self.policy.window_end_ms,
+            now.saturating_add(2000),
+            Instant::now() + Duration::from_secs(2),
+        )
     }
     pub(crate) fn check(&self, now: u64, deadline: Instant) -> Result<()> {
         self.command(
@@ -198,6 +244,7 @@ impl Replay {
                 .arg(now)
                 .arg(nonce_expiry)
                 .arg(wall_deadline)
+                .arg(if self.managed { "managed" } else { "component" })
                 .query(&mut *connection)
                 .map_err(|_| GatewayError::Uncertain)?;
             if Instant::now() >= deadline || self.is_closed() {

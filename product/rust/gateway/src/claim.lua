@@ -10,10 +10,13 @@ if redis.call('HGET', KEYS[1], 'run_id') ~= identity or
    redis.call('HGET', KEYS[1], 'start') ~= ARGV[6] or
    redis.call('HGET', KEYS[1], 'end') ~= ARGV[7] then return -1 end
 local phase = redis.call('HGET', KEYS[1], 'phase')
+local managed = ARGV[11] == 'managed'
 if mode == 'attach' then
   if phase ~= 'STAGED' or redis.call('HEXISTS', KEYS[1], 'owner') ~= 0 then return -1 end
 else
-  if phase ~= 'ATTACHED' or redis.call('HGET', KEYS[1], 'owner') ~= owner then return -1 end
+  local expected = managed and 'ACTIVE' or 'ATTACHED'
+  if mode == 'activate' and managed then expected = 'ATTACHED' end
+  if phase ~= expected or redis.call('HGET', KEYS[1], 'owner') ~= owner then return -1 end
 end
 local t = redis.call('TIME')
 local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
@@ -28,6 +31,21 @@ if now >= tonumber(ARGV[10]) then return -1 end
 if mode == 'attach' then
   redis.call('HSET', KEYS[1], 'phase', 'ATTACHED', 'owner', owner)
   return 1
+end
+if managed then
+  if mode == 'activate' then
+    redis.call('HSET', KEYS[1], 'phase', 'ACTIVE', 'lease_end', tostring(now + 1500))
+    return 1
+  end
+  local lease = tonumber(redis.call('HGET', KEYS[1], 'lease_end'))
+  if not lease or now >= lease then
+    redis.call('HSET', KEYS[1], 'phase', 'CLOSED')
+    return -1
+  end
+  if mode == 'renew' then
+    redis.call('HSET', KEYS[1], 'lease_end', tostring(now + 1500))
+    return 1
+  end
 end
 if mode == 'check' then return 1 end
 if mode ~= 'claim' then return -1 end

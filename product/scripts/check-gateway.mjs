@@ -38,11 +38,14 @@ async function startHarness(label){
     '--tmpfs','/tmp:rw,nosuid,size=256m','--mount',`type=bind,source=${fileURLToPath(new URL('../rust',import.meta.url))},target=/workspace,readonly`,
     '--mount',`type=volume,source=${volume},target=/redis`,'--env','TOKENFORGE_TEST_REDIS_SOCKET=/redis/redis.sock',
     'tokenforge-product-toolchain:rust-1.89.0','/workspace/target/debug/examples/gateway-harness'],{stdio:['pipe','pipe','pipe']});
-  let pending,failure,stderr=0;
+  let pending,failure,stderr=0,diagnostic='';
   const fail=error=>{failure=error;if(pending){clearTimeout(pending.timer);const active=pending;pending=undefined;active.reject(error);}};
   child.on('error',()=>fail(new Error('gateway harness spawn failed')));child.stdin.on('error',()=>fail(new Error('harness input closed')));
-  child.stderr.on('data',chunk=>{stderr+=chunk.length;});
-  child.on('exit',code=>fail(new Error(`gateway harness exited ${code}; stderr bytes=${stderr}`)));
+  child.stderr.on('data',chunk=>{stderr+=chunk.length;diagnostic=(diagnostic+chunk.toString()).slice(-8192);});
+  child.on('exit',code=>{
+    const location=diagnostic.match(/panicked at ([\w/.-]+:\d+:\d+)/)?.[1]??'unavailable';
+    fail(new Error(`gateway harness exited ${code}; stderr bytes=${stderr}; panic location=${location}`));
+  });
   const lines=createInterface({input:child.stdout});
   lines.on('line',line=>{if(!pending)return;const active=pending;pending=undefined;clearTimeout(active.timer);
     try{active.resolve(JSON.parse(line));}catch{active.reject(new Error('invalid harness response'));}});

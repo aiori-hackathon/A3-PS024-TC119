@@ -1,5 +1,11 @@
 # Durable issuer admission ledger
 
+Current update: schema **2** adds managed generation/key/fence history and
+refuses older experimental state without automatic migration. Managed lifecycle
+and rotation are in [LIFECYCLE.md](LIFECYCLE.md); the component description below
+retains its original scope. The completed issuer-only fault campaign is in
+[ISSUER_RECOVERY.md](ISSUER_RECOVERY.md).
+
 This library implements holder-v2 admission accounting and issuance reservation.
 Part 5 added [the local HTTP issuer and signing coordinator](ISSUER_SERVICE.md),
 including durable whole-result completion and exact retry retrieval. The full

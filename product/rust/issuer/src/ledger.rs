@@ -79,9 +79,9 @@ pub struct StorageStatus {
 /// Single authoritative writer. The SQLite connection drops before the OS lock.
 /// No signing keys or plaintext voucher values are persisted by this type.
 pub struct Ledger {
-    conn: Connection,
+    pub(crate) conn: Connection,
     _owner: File,
-    policy: Policy,
+    pub(crate) policy: Policy,
     failed: bool,
 }
 fn random_id() -> Result<String> {
@@ -104,6 +104,9 @@ fn safe_now(now: u64) -> Result<()> {
 }
 
 impl Ledger {
+    pub fn ownership_lease(&self) -> Result<File> {
+        self._owner.try_clone().map_err(|_| LedgerError::Storage)
+    }
     /// Explicit provisioning only. Never used as an open-or-create fallback.
     pub fn create(directory: &Path, policy: &Policy, now: u64) -> Result<Self> {
         protocol::validate_policy(policy)?;
@@ -126,7 +129,7 @@ impl Ledger {
             ],
         )?;
         tx.execute("INSERT INTO generations(generation_id,service_id,epoch_id,policy_digest,policy_json,state) VALUES(?1,?2,?3,?4,?5,'CURRENT')",params![policy.generation_id,policy.service_id,policy.quota_epoch_id,protocol::policy_digest(policy)?,protocol::encode(policy)?])?;
-        tx.execute("INSERT INTO metadata(singleton,schema_version,deployment_id,current_generation,schema_fingerprint,last_now_ms,faulted) VALUES(1,1,?1,?2,?3,?4,0)",params![random_id()?,policy.generation_id,storage::fingerprint(&tx)?,sql_integer(now)?])?;
+        tx.execute("INSERT INTO metadata(singleton,schema_version,deployment_id,current_generation,schema_fingerprint,last_now_ms,faulted) VALUES(1,2,?1,?2,?3,?4,0)",params![random_id()?,policy.generation_id,storage::fingerprint(&tx)?,sql_integer(now)?])?;
         tx.commit()?;
         parent.sync_all().map_err(|_| LedgerError::Storage)?;
         let ledger = Self {
@@ -218,7 +221,7 @@ impl Ledger {
         }
         Ok(())
     }
-    fn transact<T>(
+    pub(crate) fn transact<T>(
         &mut self,
         now: u64,
         window: bool,
@@ -384,10 +387,11 @@ impl Ledger {
     /// Durable issuer-side retirement only. This is not a completed gateway fence.
     pub fn retire(&mut self, now: u64) -> Result<()> {
         self.transact(now, false, true, |conn, p| {
-            conn.execute(
-                "UPDATE generations SET state='RETIRED' WHERE generation_id=?1",
+            let changed = conn.execute(
+                "UPDATE generations SET state='RETIRED' WHERE generation_id=?1 AND state IN ('CURRENT','RETIRED')",
                 [&p.generation_id],
             )?;
+            if changed != 1 { return Err(LedgerError::Conflict) }
             Ok(())
         })
     }
@@ -464,7 +468,7 @@ fn transaction<T>(
         [sql_integer(now)?],
     )?;
     let retired: bool = tx.query_row(
-        "SELECT state='RETIRED' FROM generations WHERE generation_id=?1",
+        "SELECT state NOT IN ('CURRENT','ACTIVE') FROM generations WHERE generation_id=?1",
         [&p.generation_id],
         |r| r.get(0),
     )?;

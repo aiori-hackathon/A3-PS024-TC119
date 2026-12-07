@@ -145,3 +145,23 @@ acceptance evidence.
 Implementation and verification summaries for every completed part are in
 [parts.md](parts.md). Versioned contracts and component documents remain the
 technical authority for exact interfaces and security boundaries.
+
+## Part 9 — lifecycle decisions
+
+| Decision | Why | Boundary / tradeoff |
+| --- | --- | --- |
+| Add an explicit managed local profile; retain the existing component modes | Production activation must not inherit a test-installed Redis guard or report process startup as readiness | Managed issuer/gateway share one Rust process with separate sockets; this is not process-compromise isolation or a distributed deployment |
+| Use a shared process-local worker fence and duplicate the existing OS lock into the authority/receipts | Offline recovery must not obtain ownership merely because an issuer object dropped while a gateway claim is still alive | Recovery waits for every ownership reference or full process death; an unreachable worker cannot be acknowledged as fenced |
+| Commit a consumed boot before enabling Redis/local acceptance | A crash or lost activation ACK must never permit same-generation gateway resurrection | Ambiguous activation can cost availability and allocated tokens; query status, fence/retire and use fresh keys |
+| Keep durable STAGED/ACTIVE/REVOKING/RETIRED states and a distinct completed-fence marker | Issuer-side retirement or writing REVOKING is not evidence that gateway work has settled | Only actual drain or exclusive offline ownership permits the supervisor's completed retirement path |
+| Renew a 1.5-second local/Redis lease every 250 ms; check Redis lease/incarnation inside claim Lua | A paused supervisor, empty Redis or connection uncertainty must stop acceptance before replay state can be reused | Scheduling stalls may close a healthy deployment; correctness takes precedence over availability; renewal does not wait behind RSA workers |
+| Preserve independent service/epoch/principal allocations across emergency rotation | New generation, keys, voucher or client must not give another same-window allowance | Already allocated but lost/unusable tokens are not automatically refunded |
+| Reject overlapping next windows and require three fresh keys plus a fresh generation | Default no-overlap rotation makes old acceptance easy to explain and test, with fewer coexistence rules | Planned rotation is operator-controlled; it may briefly interrupt access and is not a seamless-overlap/HA mechanism |
+| Refuse managed ledgers in standalone issuer startup | A component command must not bypass managed authority by reading an ACTIVE database directly | Component test/recovery mode remains useful on its own separately provisioned ledger |
+| In managed mode, retire on whole-supervisor crash | Local, inspectable fencing is safer than introducing a partially implemented distributed supervisor | The Part 8 separate issuer-only continuation remains a component capability; this mode does not claim separate issuer OS-process recovery while preserving its gateway |
+| Upgrade experimental ledger schema to 2 without auto-migration; retain generation/key history with a finite cap | Silent replacement/migration or pruning can destroy quota/revocation continuity | Older development ledgers refuse; existing live state must not be deleted to work around this; safe migration/pruning/backup procedures remain later work |
+| Exercise actual post-commit Redis ACK loss with a private test RESP proxy | A connection timeout before claim does not prove the dangerous committed-but-unacknowledged branch | Test proxy/harness stay outside runtime builds; aggregate evidence never includes tokens, vouchers or raw Redis dumps |
+| Keep readiness scoped to local activation/lease and document remaining TLS/deployment gates | A 200 readiness response should mean an implemented check, rather than imply the final release is already packaged | Whole browser/TLS deployment and operational release evidence remain subsequent parts |
+| Build/test all workspace targets together | Separate package example builds repeatedly changed the unified Tokio feature set and relinked the same dependencies on this laptop | Required-feature fault examples remain disabled; this changes verification orchestration, not runtime cryptography |
+
+See [LIFECYCLE.md](docs/LIFECYCLE.md) for exact commands and trust boundaries.

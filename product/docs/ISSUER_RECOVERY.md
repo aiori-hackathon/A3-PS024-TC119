@@ -1,5 +1,11 @@
 # Issuer recovery evidence and operating boundary
 
+Managed-mode distinction: [LIFECYCLE.md](LIFECYCLE.md) hosts issuer/gateway
+workers in one process and retires their generation on supervisor death. This
+document's separate issuer-process continuation requires an independently
+continuous gateway/Redis and is not a promise of that process separation in the
+managed deployment.
+
 The issuer recovers one logical issuance by retaining the registered grant,
 exact blinded batch and complete response. This part adds a controlled fault
 campaign around that implementation. It does not add a public chaos/reset API
