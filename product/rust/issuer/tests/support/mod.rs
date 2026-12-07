@@ -33,6 +33,10 @@ impl Harness {
                 .unwrap();
         let mut policy: Policy =
             serde_json::from_value(fixture["messages"]["Policy"].clone()).unwrap();
+        // Each independent synthetic deployment gets its own identity. Reopen
+        // and restart checks within this harness retain that same identity.
+        policy.service_id = format!("test-{}", p::hex(&random));
+        policy.generation_id = p::hex(&random);
         let public = fs::read(root.join("secrets/issuer-public.spki")).unwrap();
         policy.issuer_key_spki_b64url = p::b64(&public);
         policy.issuer_key_id = p::hash(&public);

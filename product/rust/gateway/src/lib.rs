@@ -1,0 +1,258 @@
+//! Holder-v2 verifier. Local component admission is not product activation.
+#[cfg(unix)]
+mod origin;
+pub mod replay;
+#[cfg(unix)]
+pub mod server;
+use blind_rsa_signatures::{PublicKeySha384PSSDeterministic, Signature};
+use p256::{
+    ecdsa::{Signature as EcSignature, VerifyingKey, signature::Verifier},
+    pkcs8::DecodePublicKey,
+};
+use std::{
+    fs::{self, File},
+    io::Read,
+    path::Path,
+    sync::Mutex,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+use tokenforge_protocol::{
+    self as p, Nonce, NonceBody, NonceRequest, Policy, PrepareRequest, PrepareResponse,
+    RedeemRequest,
+};
+use zeroize::Zeroizing;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GatewayError {
+    Invalid,
+    Denied,
+    Expired,
+    Spent,
+    Busy,
+    Uncertain,
+    OriginUncertain,
+    Configuration,
+}
+pub type Result<T> = std::result::Result<T, GatewayError>;
+impl From<p::ContractError> for GatewayError {
+    fn from(_: p::ContractError) -> Self {
+        Self::Invalid
+    }
+}
+pub fn now() -> Result<u64> {
+    u64::try_from(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| GatewayError::Uncertain)?
+            .as_millis(),
+    )
+    .map_err(|_| GatewayError::Uncertain)
+}
+struct Clock {
+    wall: u64,
+    monotonic: Instant,
+}
+pub struct Gateway {
+    policy: Policy,
+    digest: String,
+    public: PublicKeySha384PSSDeterministic,
+    context_key: Zeroizing<Vec<u8>>,
+    nonce_key: Zeroizing<Vec<u8>>,
+    replay: replay::Replay,
+    clock: Mutex<Clock>,
+}
+pub struct ClaimReceipt {
+    deadline: Instant,
+}
+impl Gateway {
+    pub fn open(
+        policy: &Policy,
+        context_key: Vec<u8>,
+        nonce_key: Vec<u8>,
+        redis_socket: &Path,
+    ) -> Result<Self> {
+        p::validate_policy(policy)?;
+        if context_key.len() != 32 || nonce_key.len() != 32 || context_key == nonce_key {
+            return Err(GatewayError::Configuration);
+        }
+        let public = PublicKeySha384PSSDeterministic::from_spki(&p::unb64(
+            &policy.issuer_key_spki_b64url,
+            342,
+        )?)
+        .map_err(|_| GatewayError::Configuration)?;
+        let wall = now()?;
+        let replay = replay::Replay::attach(redis_socket, policy, wall)?;
+        Ok(Self {
+            policy: policy.clone(),
+            digest: p::policy_digest(policy)?,
+            public,
+            context_key: Zeroizing::new(context_key),
+            nonce_key: Zeroizing::new(nonce_key),
+            replay,
+            clock: Mutex::new(Clock {
+                wall,
+                monotonic: Instant::now(),
+            }),
+        })
+    }
+    pub fn policy(&self) -> &Policy {
+        &self.policy
+    }
+    pub fn is_closed(&self) -> bool {
+        self.replay.is_closed()
+    }
+    pub fn close(&self) {
+        self.replay.close();
+    }
+    fn time(&self) -> Result<u64> {
+        if self.is_closed() {
+            return Err(GatewayError::Uncertain);
+        }
+        let result = (|| {
+            let mut clock = self.clock.lock().map_err(|_| GatewayError::Uncertain)?;
+            let wall = now()?;
+            let monotonic = Instant::now();
+            let elapsed = u64::try_from(monotonic.duration_since(clock.monotonic).as_millis())
+                .map_err(|_| GatewayError::Uncertain)?;
+            if wall < clock.wall || wall.abs_diff(clock.wall.saturating_add(elapsed)) > 1000 {
+                return Err(GatewayError::Uncertain);
+            }
+            clock.wall = wall;
+            clock.monotonic = monotonic;
+            if wall < self.policy.window_start_ms || wall >= self.policy.window_end_ms {
+                return Err(GatewayError::Expired);
+            }
+            Ok(wall)
+        })();
+        if matches!(result, Err(GatewayError::Uncertain)) {
+            self.close();
+        }
+        result
+    }
+    pub fn prepare(&self, request: &PrepareRequest) -> Result<PrepareResponse> {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let now = self.time()?;
+        p::validate_prepare_request(request, &self.policy)?;
+        self.replay.check(now, deadline)?;
+        Ok(PrepareResponse {
+            profile: p::profile().into(),
+            policy_digest: self.digest.clone(),
+            holder_key_hash: p::holder_key_hash(&request.holder_key_spki_b64url)?,
+            challenge_b64url: p::b64(&p::challenge(
+                &self.policy,
+                &request.holder_key_spki_b64url,
+                &self.context_key,
+            )?),
+        })
+    }
+    pub fn nonce(&self, request: &NonceRequest) -> Result<Nonce> {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let now = self.time()?;
+        p::validate_nonce_request(request, &self.policy)?;
+        self.replay.check(now, deadline)?;
+        let mut random = [0; 32];
+        getrandom::fill(&mut random).map_err(|_| GatewayError::Uncertain)?;
+        let body = NonceBody {
+            profile: p::profile().into(),
+            service_id: self.policy.service_id.clone(),
+            generation_id: self.policy.generation_id.clone(),
+            policy_digest: self.digest.clone(),
+            token_hash: request.token_hash.clone(),
+            holder_key_hash: p::holder_key_hash(&request.holder_key_spki_b64url)?,
+            issued_ms: now,
+            expires_ms: now.saturating_add(30000).min(self.policy.window_end_ms),
+            random_b64url: p::b64(&random),
+        };
+        let mac = p::mac(&self.nonce_key, &p::nonce_input(&body)?)?;
+        Ok(Nonce { body, mac })
+    }
+    pub fn authorize(&self, request: &RedeemRequest) -> Result<ClaimReceipt> {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let start = self.time()?;
+        p::validate_shape(request)?;
+        if request.nonce.body.expires_ms <= start {
+            return Err(GatewayError::Expired);
+        }
+        p::validate_redeem(request, &self.policy, start)?;
+        let context = p::redeem_context(request);
+        // These checks all precede any spend mutation. A token-only thief cannot
+        // consume the owner's token by failing holder proof verification.
+        p::check_mac(
+            &self.nonce_key,
+            &p::nonce_input(&request.nonce.body)?,
+            &request.nonce.mac,
+        )
+        .map_err(|_| GatewayError::Denied)?;
+        p::check_holder_context(&context, &self.policy, &self.context_key)
+            .map_err(|_| GatewayError::Denied)?;
+        let token = p::unb64(&request.token_b64url, 354)?;
+        self.public
+            .verify(&Signature(token[98..].to_vec()), None, &token[..98])
+            .map_err(|_| GatewayError::Denied)?;
+        let holder =
+            VerifyingKey::from_public_key_der(&p::unb64(&request.holder_key_spki_b64url, 91)?)
+                .map_err(|_| GatewayError::Denied)?;
+        let signature = EcSignature::from_slice(&p::unb64(&request.signature_b64url, 64)?)
+            .map_err(|_| GatewayError::Denied)?;
+        holder
+            .verify(&p::proof_input(&context, &self.policy, start)?, &signature)
+            .map_err(|_| GatewayError::Denied)?;
+        let now = self.time()?;
+        if request.nonce.body.expires_ms <= now {
+            return Err(GatewayError::Expired);
+        }
+        p::validate_nonce(
+            &request.nonce,
+            &self.policy,
+            &p::hash(&token),
+            &p::holder_key_hash(&request.holder_key_spki_b64url)?,
+            now,
+        )?;
+        self.replay.claim(
+            &p::spend_id(&context, &self.policy)?,
+            now,
+            request.nonce.body.expires_ms,
+            start.saturating_add(2000),
+            deadline,
+        )?;
+        Ok(ClaimReceipt { deadline })
+    }
+    pub(crate) fn can_forward(&self, receipt: &ClaimReceipt) -> Result<()> {
+        self.time()?;
+        if Instant::now() >= receipt.deadline {
+            self.close();
+            return Err(GatewayError::Uncertain);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(unix)]
+pub fn secret(path: &Path) -> Result<Vec<u8>> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let parent = path.parent().ok_or(GatewayError::Configuration)?;
+    let dir = fs::symlink_metadata(parent).map_err(|_| GatewayError::Configuration)?;
+    let meta = fs::symlink_metadata(path).map_err(|_| GatewayError::Configuration)?;
+    if !path.is_absolute()
+        || fs::canonicalize(parent).map_err(|_| GatewayError::Configuration)? != parent
+        || !dir.is_dir()
+        || dir.permissions().mode() & 0o777 != 0o700
+        || !meta.is_file()
+        || meta.file_type().is_symlink()
+        || meta.permissions().mode() & 0o777 != 0o600
+        || meta.nlink() != 1
+        || meta.uid() != dir.uid()
+    {
+        return Err(GatewayError::Configuration);
+    }
+    let mut bytes = Vec::new();
+    File::open(path)
+        .map_err(|_| GatewayError::Configuration)?
+        .take(33)
+        .read_to_end(&mut bytes)
+        .map_err(|_| GatewayError::Configuration)?;
+    if bytes.len() != 32 {
+        return Err(GatewayError::Configuration);
+    }
+    Ok(bytes)
+}

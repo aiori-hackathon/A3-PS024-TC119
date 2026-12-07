@@ -10,11 +10,15 @@ The issuer now implements durable admission/quota allocation, exact-batch Type 2
 signing and complete-response persistence, with a permissioned local HTTP mode.
 See [issuer commands, boundaries and checks](docs/ISSUER_SERVICE.md). It has no
 TCP/TLS listener or whole-product activation yet; readiness remains unavailable.
-The gateway, admin and example application still support only `--help` and
-`--version`; their other invocations return exit code 78. Bare issuer startup
-also refuses work: provisioning and local service startup require explicit commands.
+The gateway now performs real holder verification, atomic Redis claims and
+fixed-origin forwarding in its own permissioned local HTTP mode. See
+[gateway commands, authority and checks](docs/GATEWAY_SERVICE.md). It requires
+an independently staged component guard and also reports readiness unavailable.
+Admin and example application still support only `--help` and `--version`;
+other invocations return exit code 78. Bare issuer/gateway startup refuses work:
+provisioning and local service startup require explicit commands.
 The separate `interop` feasibility tool uses pinned cryptographic dependencies;
-it is not a deployed issuer or gateway. This is not a functional gateway.
+it is not a deployed issuer or gateway.
 
 | Path | Responsibility |
 | --- | --- |
@@ -49,6 +53,7 @@ docker --context desktop-linux build --tag tokenforge-product-toolchain:rust-1.8
 node product/scripts/prepare-interop.mjs
 node product/scripts/check-workspace.mjs
 node product/scripts/check-issuer.mjs
+node product/scripts/check-gateway.mjs
 node product/scripts/check-ledger-persistence.mjs
 ```
 
@@ -64,6 +69,8 @@ The ledger persistence check uses a separate `tokenforge-ledger-checks` volume
 containing only synthetic test data. The issuer check runs the actual binary
 inside a network-disabled container and independently finalizes its signatures
 using the pinned TypeScript client. Neither check exposes a public service.
+The gateway check adds a dedicated memory-only Redis container and independent
+origin counter; it publishes no ports and cleans up its synthetic volume.
 
 The toolchain matches the existing ARC build baseline, Rust 1.89.0. The
 [cryptographic feasibility gate](docs/CRYPTO_FEASIBILITY.md) records the selected
@@ -107,14 +114,14 @@ it. `audit-rust.mjs --offline` checks the last-fetched advisory database without
 network; record that database's commit/date and refresh it before release. See
 [the feasibility record](docs/CRYPTO_FEASIBILITY.md) for actual scope and results.
 
-With the pinned native Rust toolchain installed, the corresponding checks are:
+On native Linux with the pinned Rust toolchain installed, the corresponding checks are:
 
 ```text
 cd product/rust
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 cargo build --workspace --locked --offline
-cargo test -p tokenforge-protocol -p tokenforge-issuer --locked --offline
+cargo test -p tokenforge-protocol -p tokenforge-issuer -p tokenforge-gateway --locked --offline
 ```
 
 Keep runtime secrets, databases and evidence out of Git. Existing Type 2 token

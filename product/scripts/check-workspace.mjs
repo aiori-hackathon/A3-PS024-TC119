@@ -17,7 +17,8 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 cargo build --workspace --locked --offline
 cargo build -p tokenforge-issuer --example issuer-harness --locked --offline
-cargo test -p tokenforge-protocol -p tokenforge-issuer --locked --offline
+cargo build -p tokenforge-gateway --example gateway-harness --locked --offline
+cargo test -p tokenforge-protocol -p tokenforge-issuer -p tokenforge-gateway --locked --offline
 for component in issuer gateway admin example-app; do
   binary="target/debug/tokenforge-$component"
   "$binary" --help

@@ -90,6 +90,25 @@ acceptance evidence.
 | Isolate test process creation from unrelated live test ledgers | Linux fork temporarily inherits file-lock descriptions until exec; a diagnostic reproduced transient `AlreadyOpen` errors, while 30 runs excluding process creation passed | Product locks remain nonblocking and fail closed; ordinary ledger tests and the explicit registration race retain concurrency |
 | Keep zeroize at the previously locked 1.9.2 release | Adding an explicit temporary-secret-buffer dependency should not downgrade the workspace's existing crypto support dependency | Version remains exactly pinned and audited with the full lockfile |
 
+## Part 6 — Rust holder verification gateway — 7 December 2026
+
+| Decision | Why | Tradeoff or boundary |
+| --- | --- | --- |
+| Verify holder context, nonce MAC, RSA token and P-256 signature before claiming | A token-only thief's invalid proof must not burn the owner's access | A copied complete valid proof remains raceable; first successful claim wins |
+| Reuse the exact frozen holder-v2 transcript and canonical key parsing | Keep browser signatures, approved resources and server context unambiguous | This remains a custom application profile using standard Type 2 tokens |
+| Recheck time after crypto and at the atomic claim | Verification starting before expiry must not authorize an expired token/nonce later | Work near expiry may be discarded; wall/monotonic trust assumptions remain explicit |
+| Put guard, actual Redis incarnation, time/deadline checks and SET NX in one Lua operation | A separate check followed by a claim could race authority loss or another worker | Redis remains the single live spend authority; no HA/replica fallback is claimed |
+| Retain spends to window end plus guard, using token-derived identity | A different nonce or equivalent ECDSA signature must not reopen access | Spend metadata remains for the validity horizon even when the nonce expires |
+| Require a pre-staged guard and atomically consume one gateway attachment | Empty Redis and a gateway restart must not automatically resume old token acceptance | Full durable staging/fencing/activation is Part 9; this local component cannot be published as the release lifecycle service |
+| Use a separate component namespace | Keep the unfinished local activation path distinct from regional state and future product activation | Production lifecycle integration must deliberately replace or migrate this component-only boundary |
+| Close all workers permanently on Redis uncertainty, without reconnect or claim retry | A timeout is not evidence that a claim did not execute | Availability is sacrificed; connectivity/guard restoration cannot reopen this process |
+| Add a caller deadline around the single Redis connection attempt | Source inspection showed the library's Unix connect occurs before its handshake timeout applies | A late startup connection is dropped without attaching a guard; one blocked startup helper is terminated when the failed CLI exits, never retried by request workers |
+| Use memory-only, finite noeviction Redis | State must not silently evict spends; persistence cannot justify unsupported same-generation recovery | Any uncertain replay-state continuity requires retirement/fresh activation, not restoration of a stale snapshot |
+| Forward one fixed GET through a private origin socket only after a confirmed claim | Prevent direct public-origin access, arbitrary upstream routing and token/identity forwarding | One text resource is supported; origin failure consumes the token and can lose delivery |
+| Bound workers, connections, bodies and deadlines; retain permits through native work | Disconnects and overload must not create unbounded detached verification jobs | Busy requests are distinct from replay failures; full endpoint budgets/hostile-load evidence remain Part 10 |
+| Verify with actual Rust child processes, real Redis, TS signatures and an independent origin counter | Client success alone cannot establish whether a rejected/replayed request reached the resource | Local integration is not deployed TLS/browser acceptance, a power-loss test or a performance benchmark |
+| Report actual race admission and timeout execution outcomes | Four-worker backpressure and an unexecuted timed-out claim must not be presented as twenty successful claim checks or post-commit ACK loss | Exact ACK-loss injection and complete lifecycle testing remain required later |
+
 Implementation and verification summaries for every completed part are in
 [parts.md](parts.md). Versioned contracts and component documents remain the
 technical authority for exact interfaces and security boundaries.

@@ -12,7 +12,7 @@ claim. Parts 1–4 below summarize already completed commits retrospectively.
 | 3 | Frozen holder-v2 schemas, generated Rust/TS models, validation and golden fixtures | `521c036` |
 | 4 | Durable admission/quota ledger, stable ACK, exact reservation and single-writer storage | `4139410` |
 | 5 | Rust issuer, signing coordinator and permissioned local HTTP service | `8db03c7` |
-| 6 | Rust verification gateway | Pending |
+| 6 | Rust verification gateway | Completed in this commit; verification below |
 | 7 | Browser SDK and working example journey | Pending |
 | 8 | Issuer fault/recovery campaign | Pending |
 | 9 | Activation, rotation, revocation and fencing | Pending |
@@ -186,3 +186,64 @@ No gateway, browser SDK,
 TLS listener, production activation or full crash/power-loss guarantee is claimed
 by this part. The service intentionally reports whole-product readiness as
 unavailable until lifecycle integration is implemented.
+
+## Part 6 — implementation
+
+- Added the Rust gateway library and permissioned local HTTP service, with
+  prepare, authenticated nonce and holder-redemption routes.
+- Reused real RSA/P-256 verification and frozen holder context/proof encodings;
+  checked all proofs before any spend and rechecked time after crypto.
+- Added real Redis atomic guard/time/incarnation/deadline validation and
+  token-derived SET NX claims. Nonce changes and equivalent signatures preserve
+  spend identity. Spends persist to window end plus the guard horizon.
+- Added one-use process attachment to a separately staged component guard,
+  memory-only/noeviction configuration checks and terminal closure on uncertainty.
+  No automatic initialization, reconnect, retry or same-generation gateway resume.
+- Wrapped the single Redis startup connection attempt with a caller deadline
+  after source review identified a gap in the dependency's Unix connect timeout.
+  A late connection cannot attach or create authority.
+- Added fixed private-origin GET forwarding after confirmed claim, bounded
+  text responses and outcome-uncertain handling without token refunds.
+- Added bounded workers/connections, strict HTTP/JSON/key validation, private
+  secret/socket checks and safe response headers without sensitive logging.
+- Added a real-process integration harness and command using an immutable,
+  isolated Redis container, the actual issuer/gateway, an independently counted
+  origin and the pinned TS client/WebCrypto proofs. Test deployments now receive
+  fresh synthetic service/generation identities; restarts within one deployment
+  retain them.
+- Added gateway configuration tests and expanded workspace gates. Decisions and
+  boundaries are in [decision.md](decision.md) and
+  [GATEWAY_SERVICE.md](docs/GATEWAY_SERVICE.md).
+
+## Part 6 — verification, 7 December 2026
+
+- Formatting, deny-warning Clippy, workspace and test-harness builds, script
+  syntax and bare-startup refusal checks passed.
+- Three gateway configuration tests, 11 ledger tests, six issuer-service tests
+  and six protocol groups passed. The ledger subprocess helper remains
+  intentionally ignored in the default run and is invoked by its owning tests.
+- **54 actual gateway integration assertions passed**, using the real Rust
+  issuer/gateway, pinned TS client/WebCrypto, real Redis and independent origin.
+- The 20-attempt copied-proof race produced one success, three replay refusals
+  and 16 bounded busy responses, with exactly one origin arrival for that token.
+- Token-only theft, modified RSA signature, invalid P-256 proof, forged nonce,
+  off-curve key and identity/framing probes left the owner usable and made zero
+  origin attempts. New nonces/equivalent signatures could not reopen spent tokens.
+- Origin failure retained consumption. Redis guard loss closed the gateway;
+  restoring the guard could not reopen it. A second gateway could not attach.
+- The final real Redis pause/timeout run observed one eventual spend and zero
+  origin arrivals, followed by terminal refusal after connectivity recovered.
+  This is observed timeout behavior, not controlled post-commit ACK-loss injection.
+- A stalled Redis startup test confirmed the caller deadline; late connection
+  establishment cannot attach a guard.
+- The 24-check issuer interoperability/restart suite also passed after the
+  shared test fixture gained unique synthetic deployment identities.
+- Cached cargo-audit: 157 dependencies, zero vulnerabilities/warnings.
+  Downloaded Redis 1.8.4 and its locked dependencies; reused the cached immutable
+  Redis image and existing browser tooling. Isolated test containers/volume were
+  cleaned up; no public ports or legacy services were involved.
+
+Full product
+activation/fencing, exact committed-claim ACK-loss injection, deployed TLS/CORS,
+actual SDK/browser journey and the complete hostile-load/time/crash campaigns
+remain later work. The local component intentionally reports readiness as 503.
