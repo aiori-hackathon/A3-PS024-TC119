@@ -1,0 +1,11 @@
+{
+  "name": "@tokenforge/browser-feasibility",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24 <25" },
+  "dependencies": { "@cloudflare/privacypass-ts": "0.9.0" },
+  "overrides": { "@cloudflare/blindrsa-ts": { "sjcl": "1.0.9" } },
+  "devDependencies": { "esbuild": "0.28.2", "playwright-core": "1.65.2", "typescript": "5.9.3" },
+  "scripts": { "typecheck": "tsc --noEmit", "test:interop": "node ../scripts/check-interop.mjs" }
+}

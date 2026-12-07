@@ -7,7 +7,8 @@ const image = 'tokenforge-product-toolchain:rust-1.89.0';
 const check = spawnSync('docker', [
   ...context, 'run', '--rm', '--pull=never', '--network=none', '--read-only',
   '--tmpfs', '/tmp:rw,nosuid,size=256m',
-  '--env', 'CARGO_HOME=/tmp/cargo',
+  '--env', 'CARGO_HOME=/cargo',
+  '--mount', 'type=volume,source=tokenforge-product-cargo,target=/cargo',
   '--mount', `type=bind,source=${workspace},target=/workspace`,
   '--workdir', '/workspace', image, 'bash', '-euc', `
 cargo fmt --all -- --check

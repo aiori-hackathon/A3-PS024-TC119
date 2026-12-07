@@ -6,11 +6,12 @@ Privacy Pass Type 2. The existing implementation, IP baseline and ARC remain in
 
 ## Current status
 
-Bootstrap only. The Rust workspace builds a shared protocol crate and four
+The service entry points are still bootstrap only. The Rust workspace builds a shared protocol crate and four
 command-line entry points: issuer, gateway, admin and example application.
 They support `--help` and `--version`. All other invocations return exit code 78;
 no service listens, signs, authorizes, forwards or changes persistent state.
-There are no external Rust dependencies yet. This is not a functional gateway.
+The separate `interop` feasibility tool uses pinned cryptographic dependencies;
+it is not a deployed issuer or gateway. This is not a functional gateway.
 
 | Path | Responsibility |
 | --- | --- |
@@ -19,6 +20,7 @@ There are no external Rust dependencies yet. This is not a functional gateway.
 | `rust/gateway` | Holder/token verification, atomic replay claims and forwarding |
 | `rust/admin` | Private activation, fencing, rotation and recovery |
 | `rust/example-app` | Application sessions, admission adapter, static frontend and protected GET |
+| `rust/interop` | Local feasibility checks; ephemeral keys, stdin/stdout, no authorization service |
 
 The browser SDK/frontend will be TypeScript. The deployed product will not need
 a Node service. Node is used here only for development checks. Browser code and
@@ -30,12 +32,15 @@ Run these commands from the repository root with Linux containers enabled:
 
 ```powershell
 docker --context desktop-linux build --tag tokenforge-product-toolchain:rust-1.89.0 --file product/deploy/Dockerfile.toolchain product/deploy
+node product/scripts/prepare-interop.mjs
 node product/scripts/check-workspace.mjs
 ```
 
 The first build downloads the digest-pinned Rust base and its formatter/linter
-components if they are not cached. Later workspace checks run with no network
-and never pull images. Rust and Windows C++ build tools are not required on the
+components if they are not cached. `prepare-interop.mjs` fetches the locked Rust
+dependencies into the named Docker volume `tokenforge-product-cargo`.
+Later workspace checks run with no network and never pull images. The cache
+volume is disposable build data, not runtime security state. Rust and Windows C++ build tools are not required on the
 host. Generated outputs stay under the ignored `product/rust/target/` folder.
 The workspace `Cargo.lock` is tracked.
 
@@ -43,6 +48,42 @@ The toolchain currently matches the existing ARC build baseline, Rust 1.89.0.
 Its suitability and the exact cryptographic dependency versions must be checked
 at the next feasibility gate before product dependencies are selected. This
 bootstrap pin is not a claim of cryptographic readiness or latest-version status.
+
+## Cryptographic and browser feasibility
+
+```powershell
+npm.cmd --prefix product/web ci --ignore-scripts
+npm.cmd --prefix product/web run typecheck
+npm.cmd --prefix product/web run test:interop
+```
+
+Build the workspace first. The test runs the Rust feasibility executable in a
+network-disabled, read-only container with an ephemeral key. The Node harness
+uses the separately locked Cloudflare Type 2 client and serves a temporary
+loopback browser bundle. It uses an installed Chrome/Edge executable on Windows;
+set `TOKENFORGE_BROWSER_PATH` for another Chromium executable. No browser is
+downloaded automatically. Node and Docker are test tooling only.
+
+The browser check exercises blinding/finalization, Rust signing, token
+verification and nonextractable P-256 keys with raw P1363 signatures. It does not
+implement holder-v2 policy, public endpoints, quota, replay claims or TLS
+deployment. Its loopback secure-context result is not a production HTTPS or
+Firefox acceptance result. Pending library state stays in memory; reload
+recovery is not claimed. Only aggregate checks and browser versions are printed,
+never generated keys, requests, tokens or proofs.
+
+Dependency auditing uses cargo-audit 0.23.0 installed in the development cache:
+
+```powershell
+docker --context desktop-linux run --rm --mount type=volume,source=tokenforge-product-cargo,target=/cargo --env CARGO_HOME=/cargo tokenforge-product-toolchain:rust-1.89.0 cargo install cargo-audit --version 0.23.0 --locked
+node product/scripts/audit-rust.mjs
+npm.cmd --prefix product/web audit
+```
+
+The first auditor installation compiles downloaded tooling. Later audits reuse
+it. `audit-rust.mjs --offline` checks the last-fetched advisory database without
+network; record that database's commit/date and refresh it before release. See
+[the feasibility record](docs/CRYPTO_FEASIBILITY.md) for actual scope and results.
 
 With the pinned native Rust toolchain installed, the corresponding checks are:
 
