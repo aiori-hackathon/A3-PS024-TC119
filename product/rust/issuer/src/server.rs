@@ -8,6 +8,7 @@ use hyper::{
     service::service_fn,
 };
 use hyper_util::rt::{TokioIo, TokioTimer};
+use protocol::telemetry::{Counter, Metrics, Pool};
 use std::{
     convert::Infallible,
     fs,
@@ -27,6 +28,7 @@ struct State {
     connections: Arc<Semaphore>,
     private: bool,
     authority: Option<Arc<protocol::runtime::Authority>>,
+    metrics: Arc<Metrics>,
 }
 pub fn now() -> Result<u64> {
     u64::try_from(
@@ -47,29 +49,45 @@ fn reply(status: u16, bytes: Vec<u8>) -> Reply {
         .body(Full::new(Bytes::from(bytes)))
         .expect("static response headers")
 }
-fn error(code: &str) -> Reply {
+fn response_error(code: &str) -> Reply {
     let (status, body) = protocol::error(code).expect("fixed error code");
     reply(
         status,
         protocol::encode(&body).expect("fixed error envelope"),
     )
 }
-fn failure(error_value: LedgerError, private: bool) -> Reply {
-    error(match error_value {
-        LedgerError::InvalidInput => "INVALID_REQUEST",
-        LedgerError::Denied => "ADMISSION_DENIED",
-        LedgerError::Conflict => "ISSUANCE_CONFLICT",
-        LedgerError::WindowClosed => "EXPIRED",
-        LedgerError::Retired => "GENERATION_RETIRED",
-        LedgerError::Busy | LedgerError::Capacity => {
-            if private {
-                "BUSY"
-            } else {
-                "ISSUANCE_BUSY"
+fn refusal(code: &str, metrics: &Metrics) -> Reply {
+    let c = match code {
+        "INVALID_REQUEST" => Counter::InvalidRefused,
+        "ADMISSION_DENIED" => Counter::AdmissionDenied,
+        "ISSUANCE_CONFLICT" => Counter::ConflictRefused,
+        "EXPIRED" => Counter::ExpiredRefused,
+        "GENERATION_RETIRED" => Counter::RetiredRefused,
+        "BUSY" | "ISSUANCE_BUSY" => Counter::IssuerBusy,
+        _ => Counter::DependencyUncertain,
+    };
+    metrics.add(c, 1);
+    response_error(code)
+}
+fn failure(error_value: LedgerError, private: bool, metrics: &Metrics) -> Reply {
+    refusal(
+        match error_value {
+            LedgerError::InvalidInput => "INVALID_REQUEST",
+            LedgerError::Denied => "ADMISSION_DENIED",
+            LedgerError::Conflict => "ISSUANCE_CONFLICT",
+            LedgerError::WindowClosed => "EXPIRED",
+            LedgerError::Retired => "GENERATION_RETIRED",
+            LedgerError::Busy | LedgerError::Capacity => {
+                if private {
+                    "BUSY"
+                } else {
+                    "ISSUANCE_BUSY"
+                }
             }
-        }
-        _ => "DEPENDENCY_UNCERTAIN",
-    })
+            _ => "DEPENDENCY_UNCERTAIN",
+        },
+        metrics,
+    )
 }
 fn headers_valid(request: &Request<Incoming>, state: &State, post: bool) -> bool {
     let h = request.headers();
@@ -138,6 +156,7 @@ async fn handle(
     request: Request<Incoming>,
     state: State,
 ) -> std::result::Result<Reply, Infallible> {
+    let error = |code| refusal(code, &state.metrics);
     let post = request.method() == hyper::Method::POST;
     if !headers_valid(&request, &state, post) {
         return Ok(error("INVALID_REQUEST"));
@@ -153,7 +172,7 @@ async fn handle(
             "/health/ready" if state.authority.as_ref().is_some_and(|a| a.ready()) => {
                 reply(200, b"{\"ready\":true}".to_vec())
             }
-            "/health/ready" => error("DEPENDENCY_UNCERTAIN"),
+            "/health/ready" => response_error("DEPENDENCY_UNCERTAIN"),
             _ => error("INVALID_REQUEST"),
         });
     }
@@ -186,10 +205,12 @@ async fn handle(
         }
     };
     let private = state.private;
+    let occupancy = state.metrics.occupy(Pool::IssuerWork);
     // The worker owns capacity even if the HTTP peer disconnects. No SQL
     // transaction or async runtime thread spans private RSA computation.
     let work = tokio::task::spawn_blocking(move || -> Result<Vec<u8>> {
         let _permit = permit;
+        let _occupancy = occupancy;
         let mut issuer = state.issuer.lock().map_err(|_| LedgerError::Faulted)?;
         if private {
             let request = protocol::decode::<RegisterGrant>(&body)?;
@@ -229,7 +250,7 @@ async fn handle(
                 let _ =
                     crate::checkpoints::reach(crate::checkpoints::Point::OperationRefused, 0, None);
             }
-            failure(reason, private)
+            failure(reason, private, &state.metrics)
         }
         Err(_) => {
             if let Some(a) = &state.authority {
@@ -255,6 +276,7 @@ async fn accept(listener: UnixListener, state: State) -> Result<()> {
         let permit = match state.connections.clone().try_acquire_owned() {
             Ok(permit) => permit,
             Err(_) => {
+                state.metrics.add(Counter::IssuerConnectionRefused, 1);
                 drop(stream);
                 continue;
             }
@@ -262,6 +284,7 @@ async fn accept(listener: UnixListener, state: State) -> Result<()> {
         let state = state.clone();
         tokio::spawn(async move {
             let _permit = permit;
+            let _occupancy = state.metrics.occupy(Pool::IssuerConnections);
             let mut builder = http1::Builder::new();
             builder
                 .timer(TokioTimer::new())
@@ -271,6 +294,7 @@ async fn accept(listener: UnixListener, state: State) -> Result<()> {
                 .keep_alive(false);
             let connection = async move {
                 let Ok(stream) = tokenforge_transport::check(stream).await else {
+                    state.metrics.add(Counter::RawHeaderRefused, 1);
                     return;
                 };
                 let _ = builder
@@ -314,6 +338,7 @@ pub async fn serve_shared(
     }
     let public = bind(public_directory, "issuer.sock")?;
     let private = bind(private_directory, "admission.sock")?;
+    let metrics = issuer.lock().map_err(|_| LedgerError::Faulted)?.metrics();
     let state = State {
         issuer,
         policy: Arc::new(policy),
@@ -321,6 +346,7 @@ pub async fn serve_shared(
         connections: Arc::new(Semaphore::new(32)),
         private: false,
         authority,
+        metrics,
     };
     let mut admission = state.clone();
     admission.private = true;

@@ -22,7 +22,7 @@ const repo = fileURLToPath(new URL('../../',import.meta.url));
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 async function sourceHash() {
   const {stdout} = await promisify(execFile)('rg',['--files','product/rust','product/contracts','product/scripts','product/web/src'],{cwd:repo,maxBuffer:65536});
-  const files=stdout.trim().split(/\r?\n/).filter(p=>/\.(rs|toml|lock|lua|mjs|ts|json)$/.test(p)).sort();
+  const files=stdout.trim().split(/\r?\n/).filter(p=>/\.(rs|toml|lock|lua|mjs|js|ts|css|html|json)$/.test(p)).sort();
   const hashes=[];for(const path of files)hashes.push([path.replaceAll('\\','/'),sha(await readFile(resolve(repo,path)))]);
   return sha(JSON.stringify(hashes));
 }
@@ -102,7 +102,7 @@ async function wallet(h,count,admitStatus=200) {
     check('independent TS verifies managed issuer token',await new publicVerif.Origin(publicVerif.BlindRSAMode.PSS).verify(token,issuerKey));
     entries[i].token=c.b64(token.serialize());
   }
-  return {p,digest,entries};
+  return {p,digest,entries,request,response};
 }
 async function proof(h,w,entry) {
   const request={profile:c.spec.profile,policy_digest:w.digest,token_hash:await c.hash(c.unb64(entry.token,354)),holder_key_spki_b64url:entry.holder};

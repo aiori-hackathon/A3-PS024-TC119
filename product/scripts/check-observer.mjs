@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import {readFile,writeFile,mkdir,rename} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {createRequire} from 'node:module';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {randomBytes} from 'node:crypto';
+import {harness,startRedis,docker,volume,cleanup,post,wallet,proof,sourceHash} from './check-lifecycle.mjs';
+import * as c from '../web/src/protocol.ts';
+const require=createRequire(new URL('../web/package.json',import.meta.url)),{chromium}=require('playwright-core');
+let h,browser,checks=0;const check=(name,ok)=>{assert.ok(ok,name);checks++;};
+const counters=s=>s.metrics.recent?.counters;
+const stage=(s,k,o)=>s.metrics.recent?.timings_us[k][o];
+try{
+ const initial=await sourceHash();await docker('volume','create',volume);await startRedis();h=await harness('observer');
+ let s=await h.call({op:'metrics'});check('staged view cannot activate',s.lifecycle.last_confirmed_state==='STAGED'&&s.ready_at_capture===false&&counters(s).claims_confirmed===0);
+ const peer=await h.call({op:'peer-test-open'});
+ try{const p=await docker('exec','--user','65534:65534',h.name,'/workspace/target/debug/examples/lifecycle-harness','observer-peer-probe',peer.socket.replace('/admin.sock','/metrics.sock'));const result=JSON.parse(p.stdout);check('connected different UID cannot read telemetry',result.connected&&result.reply_bytes===0);}
+ finally{await h.call({op:'peer-test-close'});}
+ check('observer rejects admin protocol',(await h.call({op:'observer-input',input:'{"action":"activate"}'})).reply_bytes===0);
+ check('observer rejects extra request bytes',(await h.call({op:'observer-input',input:'TF-OPERATOR-1 extra'})).reply_bytes===0);
+ check('invalid observer messages did not activate',(await h.call({op:'admin',action:'status'})).state==='STAGED');
+ await h.call({op:'admin',action:'activate'});s=await h.call({op:'metrics'});
+ check('active authority exposed as capture only',s.ready_at_capture===true&&s.lifecycle.last_confirmed_state==='ACTIVE'&&s.local_authority.lease_remaining_ms<=1500&&s.lifecycle.activated_ms>0);
+ const w=await wallet(h,2);const retry=await post(h,'IssueRequest',w.request,'issue');check('exact cached issuance still succeeds',retry.status===200);
+ const owner=await proof(h,w,w.entries[0]);const invalid={...owner,signature_b64url:c.b64(Uint8Array.from([...new Uint8Array(31),1,...new Uint8Array(31),1]))};
+ check('invalid proof refuses',(await post(h,'RedeemRequest',invalid,'redeem')).status===403);
+ check('owner succeeds',(await post(h,'RedeemRequest',owner,'redeem')).status===200);
+ check('replay refuses',(await post(h,'RedeemRequest',owner,'redeem')).status===403);
+ const observed=await h.call({op:'stats'});s=await h.call({op:'metrics'});const data=counters(s);
+ check('controlled run has complete observations',s.metrics.dropped_samples===0&&s.metrics.saturated===false);
+ check('fresh and cached issuance separated',data.issuance_fresh_batches_confirmed===1&&data.issuance_fresh_tokens_confirmed===2&&data.issuance_cached_batches_returned===1);
+ check('proof and replay refusals separated',data.proof_refused===1&&data.replay_refused===1);
+ check('claim/dispatch/prepared counters match independent evidence',data.claims_confirmed===1&&data.origin_dispatch_attempts===1&&data.origin_validated_responses===1&&data.resource_success_responses_prepared===1&&observed.spends===1&&observed.origin_arrivals===1);
+ check('cached path did not sign again',stage(s,'rsa_signing','success').count===1&&stage(s,'issuance_operation','success').count===2);
+ check('verification failures separated from replay claims',stage(s,'holder_verification','success').count===2&&stage(s,'holder_verification','failure').count===1&&stage(s,'redis_claim','success').count===1&&stage(s,'redis_claim','failure').count===1);
+ check('work gauges release after actual completion',s.metrics.pools.issuer_reserved_work.active===0&&s.metrics.pools.gateway_reserved_work.active===0&&s.local_authority.active_work===0);
+ const forbidden=[w.request.voucher_b64url,w.request.grant_id,w.request.descriptor.operation_id,w.request.descriptor.voucher_commitment,...w.entries.flatMap(e=>[e.token,e.holder])];
+ check('real credentials/holder handles absent',forbidden.every(v=>!JSON.stringify(s).includes(v)));
+ check('snapshot exposes no unexpected sensitive fields',!/("(?:token_b64url|voucher_b64url|admission_principal|holder_key_hash|policy_digest|issuer_key_id|nonce|operation_id)"|BEGIN .*PRIVATE)/.test(JSON.stringify(s)));
+ for(let i=0;i<5;i++){const next=await h.call({op:'metrics'});assert.deepEqual(counters(next),data);check('view does not mutate counters or authority',next.ready_at_capture===true&&next.generation===s.generation&&next.local_authority.active_work===0);}
+ const out=await h.call({op:'export-dashboard'});check('real dashboard CLI exports',out.exit===0);check('real metrics CLI exports',(await h.call({op:'export-metrics'})).exit===0);
+ const directory=fileURLToPath(new URL('../evidence/',import.meta.url));await mkdir(directory,{recursive:true});
+ const htmlPath=fileURLToPath(new URL('../evidence/operator-dashboard.html',import.meta.url));const jsonPath=fileURLToPath(new URL('../evidence/operator-metrics.json',import.meta.url));
+ // Docker's archive/cp path cannot reliably read this synthetic tmpfs mount.
+ // Read the two fixed aggregate artifacts in-container, without a shell.
+ await writeFile(htmlPath,(await docker('exec',h.name,'cat',`${out.directory}/dashboard.html`)).stdout,{mode:0o600});
+ await writeFile(jsonPath,(await docker('exec',h.name,'cat',`${out.directory}/metrics.json`)).stdout,{mode:0o600});
+ const html=await readFile(htmlPath,'utf8');check('HTML has no credentials',forbidden.every(v=>!html.includes(v)));
+ const saved=JSON.parse(await readFile(jsonPath,'utf8'));assert.deepEqual(counters(saved),data);check('dashboard is self-contained with network denied',html.includes("connect-src 'none'")&&!html.includes('fetch('));
+ const executablePath=[process.env.TOKENFORGE_BROWSER_PATH,'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe','C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'].find(p=>p&&existsSync(p));
+ browser=await chromium.launch({headless:true,...(executablePath?{executablePath}:{})});const page=await browser.newPage({viewport:{width:1440,height:1100}});const errors=[],requests=[];
+ page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});page.on('request',r=>requests.push(r.url()));
+ await page.goto(pathToFileURL(htmlPath).href);await page.waitForSelector('#timings tr');
+ check('dashboard rendered real claim counter',(await page.locator('#summary .value').first().textContent())==='1');check('no browser errors or external requests',errors.length===0&&requests.every(u=>u.startsWith('file:')));
+ await page.screenshot({path:fileURLToPath(new URL('../evidence/operator-dashboard.png',import.meta.url)),fullPage:true});
+ const unknown=structuredClone(saved);unknown.metrics.recent=null;
+ const changed=data=>html.replace(/(<script type="application\/json" id="snapshot">)[\s\S]*?(<\/script>)/,(_,a,b)=>a+JSON.stringify(data).replaceAll('<','\\u003c')+b);
+ const unknownPath=fileURLToPath(new URL('../evidence/operator-unknown.html',import.meta.url));await writeFile(unknownPath,changed(unknown));await page.goto(pathToFileURL(unknownPath).href);await page.waitForFunction(()=>document.querySelector('#quality').textContent.includes('unavailable'));
+ check('missing metrics display unknown, not zero',(await page.locator('#summary .value').first().textContent())==='Unknown'&&await page.locator('#timings tr').count()===0);
+ const stale=structuredClone(saved);stale.sampled_ms=Date.now()-60000;const stalePath=fileURLToPath(new URL('../evidence/operator-stale.html',import.meta.url));await writeFile(stalePath,changed(stale));await page.goto(pathToFileURL(stalePath).href);
+ await page.waitForFunction(()=>document.querySelector('#ready').textContent.startsWith('Stale'));check('stale capture cannot stay green',!(await page.locator('#ready').getAttribute('class')).includes('good'));
+ const browserVersion=browser.version();await browser.close();browser=undefined;
+ await wallet(h,3);check('viewing preserved exact remaining quota',(await wallet(h,1,403)).denied);
+ await h.call({op:'observer-unlink'});check('missing observer is unavailable, not zeros',(await h.call({op:'metrics-try'})).available===false);
+ check('failed viewer does not write a new snapshot',(await h.call({op:'export-dashboard'})).exit===78);
+ const second=await proof(h,w,w.entries[1]);check('protected service works without observer',(await post(h,'RedeemRequest',second,'redeem')).status===200);
+ check('observer loss did not stop authority',(await h.call({op:'admin',action:'status'})).state==='ACTIVE'&&(await h.call({op:'stats'})).origin_arrivals===2);
+ await h.call({op:'admin',action:'fence'});await h.stop();h=undefined;
+ h=await harness('late-response');await h.call({op:'admin',action:'activate'});const late=await wallet(h,1),p=await proof(h,late,late.entries[0]);
+ const race=await h.call({op:'fence-inflight',delay_ms:200,body:new TextDecoder().decode(c.encode('RedeemRequest',p))});
+ check('fence settles real in-flight response',race.ack.fence_complete&&race.response_status!==200&&race.already_sent===1);
+ const final=await h.call({op:'metrics'}),last=counters(final);
+ check('late valid origin response is not prepared success',last.claims_confirmed===1&&last.origin_dispatch_attempts===1&&last.origin_validated_responses===1&&last.origin_outcome_uncertain===1&&last.resource_success_responses_prepared===0);
+ check('confirmed retirement and readiness agree',final.lifecycle.last_confirmed_state==='RETIRED'&&final.lifecycle.fenced_ms>0&&final.ready_at_capture===false);
+ check('fence and failure stage observed',stage(final,'worker_fence','success').count>=1&&stage(final,'origin_fetch','failure').count===1);
+ assert.equal(await sourceHash(),initial,'source changed during observer campaign');
+ const run=promisify(execFile),repo=fileURLToPath(new URL('../../',import.meta.url));const source_commit=(await run('git',['rev-parse','HEAD'],{cwd:repo})).stdout.trim();const working_tree_dirty=Boolean((await run('git',['status','--porcelain','--','product'],{cwd:repo})).stdout.trim());
+ const report={schema:'tf-observer-check-1',state:'PASS',at:new Date().toISOString(),source_commit,working_tree_dirty,source_hash:initial,checks,browser:browserVersion,scope:'private real aggregate telemetry/CLI and offline dashboard; not native deployed TLS or benchmark evidence',independent_origin_arrivals:{normal:2,fenced_inflight:1},late_response:{validated:1,prepared_successes:0,uncertain:1}};
+ const temp=new URL(`observer-${randomBytes(8).toString('hex')}.tmp`,new URL('../evidence/',import.meta.url));await writeFile(temp,JSON.stringify(report,null,2)+'\n',{flag:'wx'});await rename(temp,new URL('../evidence/observer-check.json',import.meta.url));console.log(JSON.stringify(report));
+}finally{if(browser)await browser.close().catch(()=>{});if(h)await h.stop().catch(()=>{});await cleanup();}

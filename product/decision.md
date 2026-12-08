@@ -183,3 +183,18 @@ See [LIFECYCLE.md](docs/LIFECYCLE.md) for exact commands and trust boundaries.
 | Reconcile hostile-workload results with origin and Redis state | HTTP/client PASS alone could conceal unauthorized forwarding or lost evidence | Small debug-workload RSS/fd observations and BUSY counts are not production capacity or Rust speedup claims |
 | Keep deployed TLS/CA/SNI/native CORS at the deployment gate | Routed local browser checks cannot prove those properties | Do not call full T10 or final release acceptance complete on local HTTP evidence alone |
 | Leave the signer adapter unchanged after inspecting its bounds | Existing pre-reservation batch validation already rejects zero/out-of-range and duplicate blinded requests; the library checks size/range and self-checks private operations | Do not invent another signing-oracle feature or add unnecessary cryptographic state to address an already enforced boundary |
+
+## Part 11 — aggregate observability decisions
+
+| Decision | Why | Boundary / tradeoff |
+| --- | --- | --- |
+| Add fixed counters/histograms rather than per-request traces or arbitrary labels | Operators need useful activity/refusal/timing information without introducing client/holder identifiers | Service/current-generation configuration is visible; aggregate workload correlation is still possible for the trusted operator |
+| Retain two five-minute in-memory buckets and use separate housekeeping | Bound request-telemetry storage and idle retention without depending on viewer activity | This is a bucketed five-to-ten-minute range, not an exact sliding window; exported files have explicit operator-managed retention |
+| Use try-lock/drop with a visible quality count | Observability contention must not block or authorize work | Counters are best-effort and unsuitable as billing or acceptance proof; missing data stays unknown |
+| Separate fresh/cache results, confirmed claims, send attempts, validated origin replies and prepared resource responses | A counter must describe the boundary actually observed | No claim of client delivery or independent origin arrival; uncertain Redis commits can exist without confirmed-claim telemetry |
+| Split success/failure histogram bins and label quantiles as upper bounds | Fast rejections must not look like latency improvement | Coarse operational p50/p95 only; no p99 or language speedup claim; full benchmark work remains Part 12 |
+| Recheck the existing permit before releasing a completed origin body | Instrumentation exposed the missing final recheck required by the declared forwarding contract | Late/fenced outcomes remain uncertain and spent; no refund, retry or changed claim identity |
+| Use a separate same-UID read-only observer socket | Reading metrics must not share admin mutation semantics or become a public information endpoint | No TCP observer service; client and server check ownership/credentials; viewer loss never becomes authority renewal or quota reset |
+| Export a self-contained capture instead of adding another live web service | A usable operator view can be delivered without new authentication/CORS/listener machinery | Manual regeneration/reload; capture time and stale/missing status are explicit |
+| Restrict exports to a marked, private, dedicated directory with fixed names | A viewer command must not overwrite issuer state or key files accidentally | Refuse unexpected contents, wrong owners, links and public permissions; do not auto-repair unrelated directories |
+| Enforce a closed snapshot schema and text-only/CSP rendering | Guard against accidental identifier leakage and unsafe rendered data | Explicit schema review is required to add fields; an exported snapshot is not a signed attestation |

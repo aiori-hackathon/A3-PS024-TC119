@@ -19,7 +19,28 @@ pub struct Authority {
     _owner: Option<std::fs::File>,
 }
 pub struct Permit(Arc<Authority>);
+#[derive(serde::Serialize)]
+pub struct Observation {
+    pub started: bool,
+    pub closed: bool,
+    pub ready: bool,
+    pub active_work: usize,
+    pub lease_remaining_ms: Option<u64>,
+}
 impl Authority {
+    /// Read-only local view. Contention is unknown, never implicit readiness.
+    pub fn observation(&self) -> Option<Observation> {
+        self.state.try_lock().ok().map(|s| Observation {
+            started: s.started,
+            closed: s.closed,
+            ready: live(&s),
+            active_work: s.workers,
+            lease_remaining_ms: s.deadline.map(|t| {
+                u64::try_from(t.saturating_duration_since(Instant::now()).as_millis())
+                    .unwrap_or(u64::MAX)
+            }),
+        })
+    }
     pub fn with_owner(owner: std::fs::File) -> Self {
         Self {
             _owner: Some(owner),
@@ -125,5 +146,18 @@ mod tests {
         a.state.lock().unwrap().deadline = Some(Instant::now());
         assert!(!a.renew());
         assert!(!a.ready());
+    }
+    #[test]
+    fn observations_never_extend_authority() {
+        let a = Authority::default();
+        assert!(a.activate());
+        let deadline = a.state.lock().unwrap().deadline;
+        for _ in 0..20 {
+            assert!(a.observation().unwrap().ready);
+        }
+        assert_eq!(a.state.lock().unwrap().deadline, deadline);
+        a.state.lock().unwrap().deadline = Some(Instant::now());
+        assert!(!a.observation().unwrap().ready);
+        assert!(!a.renew());
     }
 }

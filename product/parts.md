@@ -524,3 +524,59 @@ this work does not promise HA or separate managed issuer-process continuation.
 Aggregate metrics, matched release benchmarks,
 Docker/TLS/offline packaging and final rehearsal remain Parts 11–14. Full native
 TLS/CORS and capacity acceptance are deliberately not claimed by local tests.
+
+## Part 11 — implementation
+
+- Added typed, fixed-cardinality aggregate telemetry with two five-minute
+  in-memory windows, nonblocking best-effort updates, quality flags, pool gauges
+  and separate success/failure timing histograms.
+- Instrumented issuance/cache, admission/refusals, holder verification, atomic
+  claims, transport/capacity refusals and fixed-origin outcomes. Worker gauges
+  retain ownership until actual work completes, including canceled HTTP work.
+- Added read-only authority observations, separate durable-activation/readiness
+  times and confirmed lifecycle/fence/fault observations. Metrics never become
+  an input to authorization, quota or continuity decisions.
+- Added the planned final origin-body permit recheck, retaining the spend and
+  refusing a body that arrives after closure; added a real short-delay fence
+  case to distinguish validated origin response from prepared resource success.
+- Added a same-UID private `metrics.sock`, independent housekeeping and
+  `tokenforge-admin metrics` / `dashboard` commands with protected atomic exports.
+- Added a self-contained operator HTML view with private capture data, fixed
+  schema, hashed CSP, no network requests, missing-data treatment and stale
+  readiness warnings. Viewer loss does not affect the required supervisor lease.
+- Added retention/contention/schema/export unit checks and a real operator
+  integration campaign covering native access boundaries, credentials absent
+  from exports, unchanged quota, viewer isolation and actual Chrome rendering.
+- Added [operator commands and semantic limits](docs/OPERATOR_OBSERVABILITY.md)
+  and recorded decisions/reasons in [decision.md](decision.md).
+
+### Verification and limits
+
+- Workspace formatting, Clippy with warnings denied, all-target build and
+  startup checks passed. Rust tests: 46 passed; the separate opt-in fault test
+  remains ignored in the default workspace suite.
+- The real observer campaign passed 41 checks, including same-UID access,
+  refusal of mutation-shaped requests, exact counter reconciliation with Redis
+  and the independent origin, credential-free exports, unchanged quota and
+  continued owner redemption after the observer socket was removed.
+- Actual CLI JSON/HTML exports and Chrome 158 rendering passed, with no network
+  requests or CSP errors. Missing telemetry displays Unknown; stale captures
+  lose the ready indication. The exported dashboard was visually inspected.
+- A short delayed-origin/fence case observed one confirmed claim and one
+  validated origin response, but zero prepared resource successes and one
+  uncertain outcome. The spent token was not refunded or retried.
+- Affected regressions passed: lifecycle 103 assertions across nine cases,
+  issuer 24 checks, gateway 54 checks and actual-browser journey 28 checks.
+  These browser checks still use the local routing bridge, not deployed TLS.
+- Initial artifact collection hit Docker's archive limitation for tmpfs files
+  after successful CLI exports. The test now reads the two fixed aggregate
+  files with in-container `cat`; the complete campaign passed afterward.
+- Ignored evidence: `product/evidence/observer-check.json`,
+  `operator-metrics.json`, `operator-dashboard.html` and
+  `operator-dashboard.png`. Reports identify the parent commit and dirty
+  development source; they are not clean release benchmark evidence.
+
+The dashboard is a manually regenerated private snapshot. Metrics are
+best-effort, bounded aggregate observations, not billing, client-delivery proof
+or measured language speedup. Matched benchmarks, Docker/TLS/offline packaging
+and final rehearsal remain Parts 12–14.

@@ -33,6 +33,11 @@ strict parser/crypto corpus checks, bounded slow-body handling, native private
 admin boundary probes and hostile-workload evidence. Deployed TLS/native CORS
 and final release performance remain separate gates.
 
+The managed runtime also offers [private aggregate observations and an operator
+dashboard snapshot](docs/OPERATOR_OBSERVABILITY.md). It exposes recent counters,
+success/failure timing buckets and local authority/capacity without per-client
+histories. Viewing/exporting observations does not renew leases or reset quota.
+
 | Path | Responsibility |
 | --- | --- |
 | `rust/protocol` | Frozen holder-v2 encodings, validation and shared fixtures |

@@ -16,6 +16,8 @@ pub(crate) async fn fetch(
     receipt: ClaimReceipt,
     path: &Path,
 ) -> Result<Vec<u8>> {
+    let metrics = gateway.metrics();
+    let mut timer = metrics.timer(tokenforge_protocol::telemetry::Stage::Origin);
     gateway.can_forward(&receipt)?;
     let result = tokio::time::timeout(Duration::from_secs(2), async {
         let stream = UnixStream::connect(path)
@@ -41,6 +43,7 @@ pub(crate) async fn fetch(
             .body(Empty::<Bytes>::new())
             .map_err(|_| GatewayError::OriginUncertain)?;
         gateway.can_forward(&receipt)?;
+        metrics.add(tokenforge_protocol::telemetry::Counter::OriginAttempts, 1);
         let response = sender
             .send_request(request)
             .await
@@ -60,8 +63,21 @@ pub(crate) async fn fetch(
             .map_err(|_| GatewayError::OriginUncertain)?
             .to_bytes();
         std::str::from_utf8(&bytes).map_err(|_| GatewayError::OriginUncertain)?;
+        metrics.add(tokenforge_protocol::telemetry::Counter::OriginValidated, 1);
+        // A body arriving after local closure is not a prepared success. The
+        // pre-existing claim remains spent; no retry or refund follows.
+        gateway
+            .can_forward(&receipt)
+            .map_err(|_| GatewayError::OriginUncertain)?;
         Ok(bytes.to_vec())
     })
     .await;
-    result.unwrap_or(Err(GatewayError::OriginUncertain))
+    let result = result.unwrap_or(Err(GatewayError::OriginUncertain));
+    if result.is_ok() {
+        timer.success();
+    }
+    if matches!(result, Err(GatewayError::OriginUncertain)) {
+        metrics.add(tokenforge_protocol::telemetry::Counter::OriginUncertain, 1);
+    }
+    result
 }

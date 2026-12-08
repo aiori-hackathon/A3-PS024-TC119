@@ -99,6 +99,7 @@ pub struct Issuer {
     signer: Signer,
     policy: Policy,
     authority: Option<std::sync::Arc<protocol::runtime::Authority>>,
+    metrics: std::sync::Arc<protocol::telemetry::Metrics>,
 }
 impl Issuer {
     pub fn open(directory: &Path, policy: &Policy, key: &Path, now: u64) -> Result<Self> {
@@ -124,6 +125,7 @@ impl Issuer {
             signer,
             policy: policy.clone(),
             authority: None,
+            metrics: std::sync::Arc::new(protocol::telemetry::Metrics::default()),
         })
     }
     pub fn bind_authority(&mut self, authority: std::sync::Arc<protocol::runtime::Authority>) {
@@ -132,10 +134,28 @@ impl Issuer {
     pub fn ledger_mut(&mut self) -> &mut Ledger {
         &mut self.ledger
     }
+    pub fn bind_metrics(&mut self, metrics: std::sync::Arc<protocol::telemetry::Metrics>) {
+        self.metrics = metrics;
+    }
+    pub fn metrics(&self) -> std::sync::Arc<protocol::telemetry::Metrics> {
+        self.metrics.clone()
+    }
     pub fn ready(&self) -> bool {
         self.authority.as_ref().is_some_and(|a| a.ready())
     }
     pub fn register(&mut self, request: &RegisterGrant, now: u64) -> Result<GrantAck> {
+        let result = self.register_inner(request, now);
+        self.metrics.add(
+            if result.is_ok() {
+                protocol::telemetry::Counter::AdmissionAccepted
+            } else {
+                protocol::telemetry::Counter::AdmissionRefused
+            },
+            1,
+        );
+        result
+    }
+    fn register_inner(&mut self, request: &RegisterGrant, now: u64) -> Result<GrantAck> {
         let _permit = self
             .authority
             .as_ref()
@@ -150,6 +170,21 @@ impl Issuer {
         request: &IssueRequest,
         clock: impl Fn() -> Result<u64>,
     ) -> Result<IssueResponse> {
+        let mut timer = self.metrics.timer(protocol::telemetry::Stage::Issuance);
+        let result = self.issue_inner(request, clock);
+        if result.is_ok() {
+            timer.success();
+        } else {
+            self.metrics
+                .add(protocol::telemetry::Counter::IssuanceRefused, 1);
+        }
+        result
+    }
+    fn issue_inner(
+        &mut self,
+        request: &IssueRequest,
+        clock: impl Fn() -> Result<u64>,
+    ) -> Result<IssueResponse> {
         let _permit = self
             .authority
             .as_ref()
@@ -157,8 +192,11 @@ impl Issuer {
             .transpose()?;
         let start = self.time(&clock)?;
         if let Some(response) = self.ledger.completed(request, start)? {
+            self.metrics
+                .add(protocol::telemetry::Counter::IssuanceCached, 1);
             return Ok(response);
         }
+        let mut signing = self.metrics.timer(protocol::telemetry::Stage::Signing);
         let response = match self.signer.sign(request, &self.policy) {
             Ok(response) => response,
             Err(error) => {
@@ -166,9 +204,17 @@ impl Issuer {
                 return Err(error);
             }
         };
+        signing.success();
+        drop(signing);
         // Recheck expiry, retirement and clock continuity after crypto.
         let end = self.time(&clock)?;
         self.ledger.complete(request, &response, end)?;
+        self.metrics
+            .add(protocol::telemetry::Counter::IssuanceCommitted, 1);
+        self.metrics.add(
+            protocol::telemetry::Counter::TokensCommitted,
+            response.responses_b64url.len() as u64,
+        );
         Ok(response)
     }
     fn time(&mut self, clock: &impl Fn() -> Result<u64>) -> Result<u64> {

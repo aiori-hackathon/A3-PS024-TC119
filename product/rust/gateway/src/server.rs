@@ -8,6 +8,7 @@ use hyper::{
     service::service_fn,
 };
 use hyper_util::rt::{TokioIo, TokioTimer};
+use p::telemetry::{Counter, Metrics, Pool, Stage};
 use std::{
     convert::Infallible,
     fs,
@@ -23,6 +24,7 @@ struct State {
     gateway: Arc<Gateway>,
     origin: Arc<PathBuf>,
     worker: Arc<Semaphore>,
+    metrics: Arc<Metrics>,
 }
 fn reply(status: u16, bytes: Vec<u8>, resource: bool) -> Reply {
     Response::builder()
@@ -41,7 +43,7 @@ fn reply(status: u16, bytes: Vec<u8>, resource: bool) -> Reply {
         .body(Full::new(Bytes::from(bytes)))
         .expect("static HTTP response")
 }
-fn error(reason: GatewayError) -> Reply {
+fn response_error(reason: GatewayError) -> Reply {
     let code = match reason {
         GatewayError::Invalid => "INVALID_REQUEST",
         GatewayError::Denied => "ACCESS_DENIED",
@@ -120,6 +122,35 @@ async fn handle(
     request: Request<Incoming>,
     state: State,
 ) -> std::result::Result<Reply, Infallible> {
+    let mut timer = (!request.uri().path().starts_with("/health/"))
+        .then(|| state.metrics.timer(Stage::GatewayHandler));
+    let result = dispatch(request, state).await;
+    if result.as_ref().is_ok_and(|r| r.status() == 200)
+        && let Some(t) = &mut timer
+    {
+        t.success();
+    }
+    result
+}
+async fn dispatch(
+    request: Request<Incoming>,
+    state: State,
+) -> std::result::Result<Reply, Infallible> {
+    let error = |reason| {
+        let counter = match reason {
+            GatewayError::Invalid => Some(Counter::InvalidRefused),
+            GatewayError::Denied => Some(Counter::ProofRefused),
+            GatewayError::Expired => Some(Counter::ExpiredRefused),
+            GatewayError::Spent => Some(Counter::ReplayRefused),
+            GatewayError::Busy => Some(Counter::GatewayBusy),
+            GatewayError::OriginUncertain => None,
+            _ => Some(Counter::DependencyUncertain),
+        };
+        if let Some(c) = counter {
+            state.metrics.add(c, 1);
+        }
+        response_error(reason)
+    };
     let post = request.method() == hyper::Method::POST;
     if !headers_valid(&request, &state, post) {
         return Ok(error(GatewayError::Invalid));
@@ -131,7 +162,7 @@ async fn handle(
             "/health/ready" if state.gateway.ready() => {
                 reply(200, b"{\"ready\":true}".to_vec(), false)
             }
-            "/health/ready" => error(GatewayError::Uncertain),
+            "/health/ready" => response_error(GatewayError::Uncertain),
             _ => error(GatewayError::Invalid),
         });
     }
@@ -161,8 +192,10 @@ async fn handle(
         Err(_) => return Ok(error(GatewayError::Busy)),
     };
     let gateway = state.gateway.clone();
+    let occupancy = state.metrics.occupy(Pool::GatewayWork);
     let work = tokio::task::spawn_blocking(move || -> Result<(Vec<u8>, bool)> {
         let _permit = permit;
+        let _occupancy = occupancy;
         let result = match path.as_str() {
             "/v2/holder/prepare" => {
                 p::encode(&gateway.prepare(&p::decode::<PrepareRequest>(&bytes)?)?)?
@@ -182,7 +215,12 @@ async fn handle(
     })
     .await;
     Ok(match work {
-        Ok(Ok((bytes, resource))) => reply(200, bytes, resource),
+        Ok(Ok((bytes, resource))) => {
+            if resource {
+                state.metrics.add(Counter::ResourcesPrepared, 1);
+            }
+            reply(200, bytes, resource)
+        }
         Ok(Err(reason)) => error(reason),
         Err(_) => {
             state.gateway.close();
@@ -231,6 +269,7 @@ pub async fn serve_shared(
     fs::set_permissions(socket, fs::Permissions::from_mode(0o600))
         .map_err(|_| GatewayError::Configuration)?;
     let state = State {
+        metrics: gateway.metrics(),
         gateway,
         origin: Arc::new(origin_socket.into()),
         worker: Arc::new(Semaphore::new(4)),
@@ -249,6 +288,7 @@ pub async fn serve_shared(
         let permit = match connections.clone().try_acquire_owned() {
             Ok(p) => p,
             Err(_) => {
+                state.metrics.add(Counter::GatewayConnectionRefused, 1);
                 drop(accepted);
                 continue;
             }
@@ -256,6 +296,7 @@ pub async fn serve_shared(
         let state = state.clone();
         tokio::spawn(async move {
             let _permit = permit;
+            let _occupancy = state.metrics.occupy(Pool::GatewayConnections);
             let mut builder = http1::Builder::new();
             builder
                 .timer(TokioTimer::new())
@@ -265,6 +306,7 @@ pub async fn serve_shared(
                 .keep_alive(false);
             let connection = async move {
                 let Ok(stream) = tokenforge_transport::check(accepted.0).await else {
+                    state.metrics.add(Counter::RawHeaderRefused, 1);
                     return;
                 };
                 let _ = builder

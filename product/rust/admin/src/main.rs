@@ -128,6 +128,27 @@ async fn controls(
 fn command(args: &[String]) -> Result<()> {
     let refs: Vec<_> = args.iter().map(String::as_str).collect();
     match refs.as_slice() {
+        ["metrics", "--socket", socket] => {
+            let value = runtime()?
+                .block_on(tokenforge_admin::observer::read(Path::new(socket)))
+                .map_err(|_| LedgerError::Storage)?;
+            println!(
+                "{}",
+                serde_json::to_string(&value).map_err(|_| LedgerError::Storage)?
+            );
+            Ok(())
+        }
+        [kind, "--socket", socket, "--out-dir", directory]
+            if *kind == "metrics" || *kind == "dashboard" =>
+        {
+            let value = runtime()?
+                .block_on(tokenforge_admin::observer::read(Path::new(socket)))
+                .map_err(|_| LedgerError::Storage)?;
+            tokenforge_admin::dashboard::write(Path::new(directory), &value, *kind == "dashboard")
+                .map_err(|_| LedgerError::UnsafePath)?;
+            println!("operator-snapshot-exported; read-only; capture-time-only");
+            Ok(())
+        }
         [
             "stage-initial",
             "--policy",
@@ -261,6 +282,10 @@ fn command(args: &[String]) -> Result<()> {
                 Path::new(redis),
             )?);
             runtime()?.block_on(async {
+                let metrics=managed.metrics.clone();
+                tokio::spawn(async move {loop{tokio::time::sleep(Duration::from_secs(30)).await;metrics.maintain();}});
+                let observer=managed.clone();let observer_directory=PathBuf::from(admin);
+                tokio::spawn(async move {if tokenforge_admin::observer::serve(observer,&observer_directory).await.is_err(){eprintln!("operator-observer-unavailable; authorization-unchanged");}});
                 let heartbeat = async {
                     let mut tick = tokio::time::interval(Duration::from_millis(250));
                     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -296,6 +321,9 @@ fn main() -> ExitCode {
         [arg] if arg == "--help" || arg == "-h" => {
             println!(
                 "TokenForge local lifecycle supervisor\nCommands (fixed option order; see product/docs/LIFECYCLE.md):\n  stage-initial --policy FILE --state-dir DIR --issuer-key FILE --context-key FILE --nonce-key FILE\n  stage-successor --policy OLD --next-policy NEW --state-dir DIR --issuer-key NEW_KEY --context-key FILE --nonce-key FILE\n  recover-retire --policy FILE --state-dir DIR\n  command --socket FILE --file COMMAND_JSON\n  serve --policy FILE --state-dir DIR --issuer-key FILE --context-key FILE --nonce-key FILE --redis-socket FILE --origin-socket FILE --public-dir DIR --admission-dir DIR --gateway-dir DIR --admin-dir DIR\nNo TCP admin listener, empty-Redis startup or automatic activation."
+            );
+            println!(
+                "Read-only observer commands:\n  metrics --socket METRICS_SOCKET\n  metrics --socket METRICS_SOCKET --out-dir PRIVATE_EXPORT_DIR\n  dashboard --socket METRICS_SOCKET --out-dir PRIVATE_EXPORT_DIR\nSnapshots do not renew leases or mutate quota. Dashboard output is a capture, not a live network page."
             );
             ExitCode::SUCCESS
         }

@@ -61,6 +61,7 @@ pub struct Gateway {
     replay: replay::Replay,
     clock: Mutex<Clock>,
     authority: Option<Arc<p::runtime::Authority>>,
+    metrics: Arc<p::telemetry::Metrics>,
 }
 pub struct ClaimReceipt {
     deadline: Instant,
@@ -116,6 +117,7 @@ impl Gateway {
             nonce_key: Zeroizing::new(nonce_key),
             replay,
             authority,
+            metrics: Arc::new(p::telemetry::Metrics::default()),
             clock: Mutex::new(Clock {
                 wall,
                 monotonic: Instant::now(),
@@ -124,6 +126,12 @@ impl Gateway {
     }
     pub fn policy(&self) -> &Policy {
         &self.policy
+    }
+    pub fn bind_metrics(&mut self, metrics: Arc<p::telemetry::Metrics>) {
+        self.metrics = metrics;
+    }
+    pub fn metrics(&self) -> Arc<p::telemetry::Metrics> {
+        self.metrics.clone()
     }
     pub fn is_closed(&self) -> bool {
         self.replay.is_closed()
@@ -184,7 +192,7 @@ impl Gateway {
                 self.close();
             }
         })?;
-        Ok(PrepareResponse {
+        let response = PrepareResponse {
             profile: p::profile().into(),
             policy_digest: self.digest.clone(),
             holder_key_hash: p::holder_key_hash(&request.holder_key_spki_b64url)?,
@@ -193,7 +201,9 @@ impl Gateway {
                 &request.holder_key_spki_b64url,
                 &self.context_key,
             )?),
-        })
+        };
+        self.metrics.add(p::telemetry::Counter::PrepareAccepted, 1);
+        Ok(response)
     }
     pub fn nonce(&self, request: &NonceRequest) -> Result<Nonce> {
         let _permit = self.permit()?;
@@ -219,9 +229,11 @@ impl Gateway {
             random_b64url: p::b64(&random),
         };
         let mac = p::mac(&self.nonce_key, &p::nonce_input(&body)?)?;
+        self.metrics.add(p::telemetry::Counter::NonceAccepted, 1);
         Ok(Nonce { body, mac })
     }
     pub fn authorize(&self, request: &RedeemRequest) -> Result<ClaimReceipt> {
+        let mut verification = self.metrics.timer(p::telemetry::Stage::Verification);
         let permit = self.permit()?;
         let deadline = Instant::now() + Duration::from_secs(2);
         let start = self.time()?;
@@ -264,6 +276,9 @@ impl Gateway {
             &p::holder_key_hash(&request.holder_key_spki_b64url)?,
             now,
         )?;
+        verification.success();
+        drop(verification);
+        let mut claim = self.metrics.timer(p::telemetry::Stage::Claim);
         self.replay
             .claim(
                 &p::spend_id(&context, &self.policy)?,
@@ -277,6 +292,8 @@ impl Gateway {
                     self.close();
                 }
             })?;
+        claim.success();
+        self.metrics.add(p::telemetry::Counter::ClaimsConfirmed, 1);
         Ok(ClaimReceipt {
             deadline,
             _permit: permit,

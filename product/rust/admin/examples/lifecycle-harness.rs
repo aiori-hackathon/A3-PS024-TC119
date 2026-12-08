@@ -107,6 +107,7 @@ struct Lab {
     committed: Arc<AtomicU64>,
     redis: std::path::PathBuf,
     stall: Arc<AtomicBool>,
+    delay: Arc<AtomicU64>,
     entered: Arc<(std::sync::Mutex<bool>, std::sync::Condvar)>,
     saved_guard: Option<Vec<u8>>,
     key_directory: &'static str,
@@ -189,6 +190,8 @@ impl Lab {
         let counter = arrivals.clone();
         let stall = Arc::new(AtomicBool::new(false));
         let blocked = stall.clone();
+        let delay = Arc::new(AtomicU64::new(3000));
+        let delay_origin = delay.clone();
         let entered = Arc::new((std::sync::Mutex::new(false), std::sync::Condvar::new()));
         let notify = entered.clone();
         std::thread::spawn(move || {
@@ -216,7 +219,9 @@ impl Lab {
                     if blocked.load(Ordering::SeqCst) {
                         *notify.0.lock().unwrap() = true;
                         notify.1.notify_all();
-                        std::thread::sleep(Duration::from_secs(3));
+                        std::thread::sleep(Duration::from_millis(
+                            delay_origin.load(Ordering::SeqCst),
+                        ));
                     }
                     let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 15\r\nConnection: close\r\n\r\nprotected brief");
                 }
@@ -230,6 +235,7 @@ impl Lab {
             committed,
             redis,
             stall,
+            delay,
             entered,
             saved_guard: None,
             key_directory: "secrets",
@@ -242,7 +248,7 @@ impl Lab {
         let mut child = self.command().spawn().unwrap();
         let mut log = BufReader::new(child.stderr.take().unwrap());
         let mut seen = 0;
-        while seen < 3 {
+        while seen < 4 {
             let mut line = String::new();
             assert_ne!(
                 log.read_line(&mut line).unwrap(),
@@ -253,6 +259,7 @@ impl Lab {
                 "issuer-managed-started",
                 "gateway-managed-started",
                 "admin-control-local-started",
+                "operator-observer-started",
             ]
             .iter()
             .any(|s| line.starts_with(s))
@@ -323,6 +330,61 @@ impl Lab {
     }
     fn handle(&mut self, v: &Value) -> Value {
         match v["op"].as_str().unwrap() {
+            "metrics" => {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap();
+                runtime
+                    .block_on(tokenforge_admin::observer::read(
+                        &self.h.root.join("admin/metrics.sock"),
+                    ))
+                    .expect("private operator snapshot")
+            }
+            "metrics-try" => {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap();
+                let value = runtime.block_on(tokenforge_admin::observer::read(
+                    &self.h.root.join("admin/metrics.sock"),
+                ));
+                json!({"available":value.is_ok()})
+            }
+            "observer-unlink" => {
+                fs::remove_file(self.h.root.join("admin/metrics.sock")).unwrap();
+                json!({"unlinked":true})
+            }
+            "observer-input" => {
+                let mut stream =
+                    UnixStream::connect(self.h.root.join("admin/metrics.sock")).unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(3)))
+                    .unwrap();
+                let _ = stream.write_all(v["input"].as_str().unwrap().as_bytes());
+                let _ = stream.shutdown(std::net::Shutdown::Write);
+                let mut reply = Vec::new();
+                let _ = stream.take(65537).read_to_end(&mut reply);
+                json!({"reply_bytes":reply.len()})
+            }
+            "export-metrics" | "export-dashboard" => {
+                let directory = self.h.root.join("operator-output");
+                let status = Command::new(admin_binary())
+                    .arg(if v["op"] == "export-dashboard" {
+                        "dashboard"
+                    } else {
+                        "metrics"
+                    })
+                    .arg("--socket")
+                    .arg(self.h.root.join("admin/metrics.sock"))
+                    .arg("--out-dir")
+                    .arg(&directory)
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status()
+                    .unwrap();
+                json!({"exit":status.code(),"directory":directory})
+            }
             "peer-test-open" => {
                 use std::os::unix::fs::PermissionsExt;
                 let command = AdminCommand {
@@ -342,12 +404,22 @@ impl Lab {
                     fs::Permissions::from_mode(0o666),
                 )
                 .unwrap();
+                fs::set_permissions(
+                    self.h.root.join("admin/metrics.sock"),
+                    fs::Permissions::from_mode(0o666),
+                )
+                .unwrap();
                 json!({"socket":self.h.root.join("admin/admin.sock"),"file":file})
             }
             "peer-test-close" => {
                 use std::os::unix::fs::PermissionsExt;
                 fs::set_permissions(
                     self.h.root.join("admin/admin.sock"),
+                    fs::Permissions::from_mode(0o600),
+                )
+                .unwrap();
+                fs::set_permissions(
+                    self.h.root.join("admin/metrics.sock"),
                     fs::Permissions::from_mode(0o600),
                 )
                 .unwrap();
@@ -480,6 +552,7 @@ impl Lab {
                     "private/admission.sock",
                     "gateway/gateway.sock",
                     "admin/admin.sock",
+                    "admin/metrics.sock",
                 ] {
                     fs::remove_file(self.h.root.join(path)).unwrap();
                 }
@@ -536,6 +609,9 @@ impl Lab {
                 json!({"restored":true})
             }
             "fence-inflight" => {
+                let delay = v["delay_ms"].as_u64().unwrap_or(3000);
+                assert!(delay <= 3000);
+                self.delay.store(delay, Ordering::SeqCst);
                 self.stall.store(true, Ordering::SeqCst);
                 let root = self.h.root.clone();
                 let host = self
@@ -675,12 +751,19 @@ impl Drop for Lab {
 }
 fn main() {
     let args: Vec<_> = std::env::args().collect();
-    if args.get(1).is_some_and(|s| s == "peer-probe") {
+    if args
+        .get(1)
+        .is_some_and(|s| s == "peer-probe" || s == "observer-peer-probe")
+    {
         let mut stream = UnixStream::connect(&args[2]).expect("unprivileged probe must connect");
         stream
             .set_read_timeout(Some(Duration::from_secs(3)))
             .unwrap();
-        let bytes = fs::read(&args[3]).unwrap();
+        let bytes = if args[1] == "observer-peer-probe" {
+            tokenforge_admin::observer::REQUEST.to_vec()
+        } else {
+            fs::read(&args[3]).unwrap()
+        };
         let _ = stream.write_all(&bytes);
         let _ = stream.shutdown(std::net::Shutdown::Write);
         let mut result = Vec::new();
