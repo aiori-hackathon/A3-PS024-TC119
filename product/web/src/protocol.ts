@@ -9,7 +9,9 @@ type Json = null | boolean | number | string | Json[] | {[key:string]:Json};
 type Schema = Record<string,unknown>;
 export function ensure(ok: unknown): asserts ok { if(!ok) throw new Error('invalid-holder-contract'); }
 const encoder = new TextEncoder();
-const decoder = new TextDecoder('utf-8',{fatal:true});
+// Preserve a BOM so JSON.parse rejects it; silently stripping it would accept
+// noncanonical bytes that the Rust decoder correctly refuses.
+const decoder = new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
 export const hex = (bytes: Uint8Array) => Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
 export async function hash(bytes: Uint8Array): Promise<string> { return hex(new Uint8Array(await crypto.subtle.digest('SHA-256',Uint8Array.from(bytes)))); }
 export function b64(bytes: Uint8Array): string { return btoa(Array.from(bytes,b=>String.fromCharCode(b)).join('')).replaceAll('+','-').replaceAll('/','_').replaceAll('=',''); }

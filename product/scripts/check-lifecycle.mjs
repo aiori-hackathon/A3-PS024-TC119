@@ -66,6 +66,7 @@ async function harness(label) {
   });
   assert.equal((await ready).ready,true);
   return {
+    name,
     call(command){if(failure)throw failure;const result=wait();child.stdin.write(JSON.stringify(command)+'\n');return result;},
     async stop(){child.stdin.end();if(child.exitCode===null)await new Promise(resolve=>child.once('exit',resolve));lines.close();},
   };
@@ -111,6 +112,12 @@ async function proof(h,w,entry) {
   return {...context,signature_b64url:c.b64(signature)};
 }
 const activate = async h => { check('explicit activation ACK',(await h.call({op:'admin',action:'activate'})).state==='ACTIVE'); };
+export {harness,startRedis,docker,volume,post,wallet,proof,sourceHash};
+export async function cleanup() {
+  for(const name of containers.reverse())await docker('rm','-f',name).catch(()=>{});
+  await docker('volume','rm',volume).catch(()=>{});
+}
+if(resolve(process.argv[1]??'').toLowerCase()===fileURLToPath(import.meta.url).toLowerCase()) {
 let h;
 try {
   const source_hash=await sourceHash();
@@ -215,6 +222,6 @@ try {
   console.log(JSON.stringify({state:report.state,assertions:checks,cases:report.cases.length,report:'product/evidence/lifecycle.json'}));
 } finally {
   if(h)await h.stop().catch(()=>{});
-  for(const name of containers.reverse())await docker('rm','-f',name).catch(()=>{});
-  await docker('volume','rm',volume).catch(()=>{});
+  await cleanup();
+}
 }

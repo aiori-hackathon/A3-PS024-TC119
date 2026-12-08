@@ -1,5 +1,5 @@
 [workspace]
-members = ["protocol", "issuer", "gateway", "admin", "example-app", "interop"]
+members = ["protocol", "transport", "issuer", "gateway", "admin", "example-app", "interop"]
 resolver = "3"
 
 [workspace.package]

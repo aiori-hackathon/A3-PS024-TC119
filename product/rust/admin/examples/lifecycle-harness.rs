@@ -110,6 +110,7 @@ struct Lab {
     entered: Arc<(std::sync::Mutex<bool>, std::sync::Condvar)>,
     saved_guard: Option<Vec<u8>>,
     key_directory: &'static str,
+    slow: Vec<UnixStream>,
 }
 fn admin_binary() -> std::path::PathBuf {
     support::Harness::binary()
@@ -232,6 +233,7 @@ impl Lab {
             entered,
             saved_guard: None,
             key_directory: "secrets",
+            slow: Vec::new(),
         };
         lab.start();
         lab
@@ -321,6 +323,136 @@ impl Lab {
     }
     fn handle(&mut self, v: &Value) -> Value {
         match v["op"].as_str().unwrap() {
+            "peer-test-open" => {
+                use std::os::unix::fs::PermissionsExt;
+                let command = AdminCommand {
+                    profile: p::profile().into(),
+                    operation_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+                    action: "fence".into(),
+                    expected_generation_id: Some(self.h.policy.generation_id.clone()),
+                    expected_policy_digest: Some(p::policy_digest(&self.h.policy).unwrap()),
+                };
+                let file = self.h.root.join("peer-test.json");
+                fs::write(&file, p::encode(&command).unwrap()).unwrap();
+                fs::set_permissions(&self.h.root, fs::Permissions::from_mode(0o711)).unwrap();
+                fs::set_permissions(self.h.root.join("admin"), fs::Permissions::from_mode(0o711))
+                    .unwrap();
+                fs::set_permissions(
+                    self.h.root.join("admin/admin.sock"),
+                    fs::Permissions::from_mode(0o666),
+                )
+                .unwrap();
+                json!({"socket":self.h.root.join("admin/admin.sock"),"file":file})
+            }
+            "peer-test-close" => {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(
+                    self.h.root.join("admin/admin.sock"),
+                    fs::Permissions::from_mode(0o600),
+                )
+                .unwrap();
+                fs::set_permissions(self.h.root.join("admin"), fs::Permissions::from_mode(0o700))
+                    .unwrap();
+                fs::set_permissions(&self.h.root, fs::Permissions::from_mode(0o700)).unwrap();
+                json!({"restored":true})
+            }
+            "slow-open" => {
+                let count = v["count"].as_u64().unwrap();
+                assert!(count <= 24);
+                let issuer = v["service"].as_str() == Some("issuer");
+                for _ in 0..count {
+                    let socket = if issuer {
+                        "public/issuer.sock"
+                    } else {
+                        "gateway/gateway.sock"
+                    };
+                    let origin = if issuer {
+                        &self.h.policy.issuer_origin
+                    } else {
+                        &self.h.policy.gateway_origin
+                    };
+                    let path = if issuer { "issue" } else { "prepare" };
+                    let mut stream = UnixStream::connect(self.h.root.join(socket)).unwrap();
+                    write!(stream,"POST /v2/holder/{path} HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nContent-Length: 65536\r\n\r\n",origin.strip_prefix("https://").unwrap()).unwrap();
+                    self.slow.push(stream);
+                }
+                std::thread::sleep(Duration::from_millis(100));
+                json!({"held":self.slow.len()})
+            }
+            "slow-release" => {
+                self.slow.clear();
+                std::thread::sleep(Duration::from_millis(250));
+                json!({"held":0})
+            }
+            "resources" => {
+                let pid = self.child.as_ref().unwrap().id();
+                let text = fs::read_to_string(format!("/proc/{pid}/status")).unwrap();
+                let rss = text
+                    .lines()
+                    .find_map(|l| l.strip_prefix("VmRSS:"))
+                    .unwrap()
+                    .split_whitespace()
+                    .next()
+                    .unwrap()
+                    .parse::<u64>()
+                    .unwrap();
+                let fds = fs::read_dir(format!("/proc/{pid}/fd")).unwrap().count();
+                json!({"rss_kib":rss,"fds":fds})
+            }
+            "raw" => {
+                let service = v["service"].as_str().unwrap_or("gateway");
+                let socket = match service {
+                    "gateway" => "gateway/gateway.sock",
+                    "issuer" => "public/issuer.sock",
+                    "admission" => "private/admission.sock",
+                    _ => panic!("fixed test service"),
+                };
+                let hex = v["hex"].as_str().unwrap();
+                assert!(hex.len() <= 160000);
+                let bytes: Vec<u8> = (0..hex.len())
+                    .step_by(2)
+                    .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+                    .collect();
+                let mut stream = UnixStream::connect(self.h.root.join(socket)).unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(4)))
+                    .unwrap();
+                let response = support::http::exchange(&mut stream, &bytes, &[]);
+                match response {
+                    Ok((status, _, _)) => json!({"status":status}),
+                    Err(_) => json!({"status":0}),
+                }
+            }
+            "mix" => {
+                let inputs = v["requests"].as_array().unwrap();
+                assert!(inputs.len() <= 24);
+                let root = &self.h.root;
+                let host = self
+                    .h
+                    .policy
+                    .gateway_origin
+                    .strip_prefix("https://")
+                    .unwrap();
+                let barrier = Arc::new(std::sync::Barrier::new(inputs.len()));
+                let statuses = std::thread::scope(|scope| {
+                    let jobs: Vec<_> = inputs
+                        .iter()
+                        .map(|request| {
+                            let barrier = barrier.clone();
+                            scope.spawn(move || {
+                                barrier.wait();
+                                gateway_http(root, host, request)["status"]
+                                    .as_u64()
+                                    .unwrap()
+                            })
+                        })
+                        .collect();
+                    jobs.into_iter()
+                        .map(|j| j.join().unwrap())
+                        .collect::<Vec<_>>()
+                });
+                json!({"statuses":statuses})
+            }
             "rotate-successor" => {
                 if let Some(mut child) = self.child.take() {
                     let _ = child.kill();
@@ -522,17 +654,16 @@ fn gateway_http(root: &Path, host: &str, v: &Value) -> Value {
     };
     s.set_read_timeout(Some(Duration::from_secs(8))).unwrap();
     let body = v["body"].as_str().unwrap_or("");
-    if write!(s,"{} {} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",v["method"].as_str().unwrap_or("POST"),v["path"].as_str().unwrap(),body.len()).is_err() { return unavailable }
-    let mut response = Vec::new();
-    if s.take(100000).read_to_end(&mut response).is_err() {
-        return unavailable;
+    let head = format!(
+        "{} {} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+        v["method"].as_str().unwrap_or("POST"),
+        v["path"].as_str().unwrap(),
+        body.len()
+    );
+    match support::http::exchange(&mut s, head.as_bytes(), body.as_bytes()) {
+        Ok((status, body, _)) => json!({"status":status,"body":String::from_utf8(body).unwrap()}),
+        Err(_) => unavailable,
     }
-    let Some(split) = response.windows(4).position(|w| w == b"\r\n\r\n") else {
-        return unavailable;
-    };
-    let head = std::str::from_utf8(&response[..split]).unwrap();
-    let status: u16 = head.split_whitespace().nth(1).unwrap().parse().unwrap();
-    json!({"status":status,"body":String::from_utf8(response[split+4..].to_vec()).unwrap()})
 }
 impl Drop for Lab {
     fn drop(&mut self) {
@@ -543,6 +674,20 @@ impl Drop for Lab {
     }
 }
 fn main() {
+    let args: Vec<_> = std::env::args().collect();
+    if args.get(1).is_some_and(|s| s == "peer-probe") {
+        let mut stream = UnixStream::connect(&args[2]).expect("unprivileged probe must connect");
+        stream
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let bytes = fs::read(&args[3]).unwrap();
+        let _ = stream.write_all(&bytes);
+        let _ = stream.shutdown(std::net::Shutdown::Write);
+        let mut result = Vec::new();
+        let _ = stream.take(65537).read_to_end(&mut result);
+        println!("{}", json!({"connected":true,"reply_bytes":result.len()}));
+        return;
+    }
     let mut lab = Lab::new();
     println!("{}", json!({"ready":true}));
     for line in std::io::stdin().lock().lines() {

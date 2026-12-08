@@ -1,8 +1,9 @@
 #![allow(dead_code)]
 //! Synthetic integration support. Never included in runtime binaries.
+pub mod http;
 use std::{
     fs,
-    io::{BufRead, BufReader, Read, Write},
+    io::{BufRead, BufReader},
     os::unix::{fs::DirBuilderExt, net::UnixStream},
     path::PathBuf,
     process::{Child, Command, Stdio},
@@ -151,17 +152,7 @@ impl Harness {
             "{method} {path} HTTP/1.1\r\nHost: {host}\r\nContent-Length: {}\r\nContent-Type: application/json\r\n{headers}\r\n",
             body.len()
         );
-        stream.write_all(request.as_bytes()).unwrap();
-        stream.write_all(body).unwrap();
-        let mut result = Vec::new();
-        stream.take(100000).read_to_end(&mut result).unwrap();
-        let split = result
-            .windows(4)
-            .position(|s| s == b"\r\n\r\n")
-            .expect("HTTP response");
-        let head = String::from_utf8(result[..split].to_vec()).unwrap();
-        let status = head.split_whitespace().nth(1).unwrap().parse().unwrap();
-        (status, result[split + 4..].to_vec(), head)
+        http::exchange(&mut stream, request.as_bytes(), body).expect("complete test HTTP response")
     }
 }
 impl Drop for Harness {

@@ -22,6 +22,7 @@ redis = { version = "=1.8.4", default-features = false }
 tokenforge-gateway = { path = "../gateway" }
 
 [dependencies]
+tokenforge-transport = { path = "../transport" }
 tokenforge-protocol = { path = "../protocol" }
 rusqlite = { version = "=0.43.0", features = ["bundled"] }
 getrandom = "=0.4.3"

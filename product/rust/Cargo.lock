@@ -1234,6 +1234,7 @@ dependencies = [
  "tokenforge-gateway",
  "tokenforge-issuer",
  "tokenforge-protocol",
+ "tokenforge-transport",
  "tokio",
 ]
 
@@ -1251,6 +1252,7 @@ dependencies = [
  "serde_json",
  "tokenforge-issuer",
  "tokenforge-protocol",
+ "tokenforge-transport",
  "tokio",
  "zeroize",
 ]
@@ -1279,6 +1281,7 @@ dependencies = [
  "serde_json",
  "tokenforge-gateway",
  "tokenforge-protocol",
+ "tokenforge-transport",
  "tokio",
  "zeroize",
 ]
@@ -1294,6 +1297,13 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "tokenforge-transport"
+version = "0.1.0"
+dependencies = [
+ "tokio",
 ]
 
 [[package]]

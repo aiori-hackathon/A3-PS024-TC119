@@ -28,9 +28,15 @@ provisioning and local service startup require explicit commands.
 The separate `interop` feasibility tool uses pinned cryptographic dependencies;
 it is not a deployed issuer or gateway.
 
+The local [security hardening guide](docs/SECURITY_HARDENING.md) explains the
+strict parser/crypto corpus checks, bounded slow-body handling, native private
+admin boundary probes and hostile-workload evidence. Deployed TLS/native CORS
+and final release performance remain separate gates.
+
 | Path | Responsibility |
 | --- | --- |
 | `rust/protocol` | Frozen holder-v2 encodings, validation and shared fixtures |
+| `rust/transport` | Bounded raw-header rejection before HTTP normalization |
 | `rust/issuer` | Restricted issuance and durable admission/result recovery |
 | `rust/gateway` | Holder/token verification, atomic replay claims and forwarding |
 | `rust/admin` | Private activation, fencing, rotation and recovery |

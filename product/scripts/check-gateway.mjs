@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { publicVerif,TokenChallenge } from '../web/node_modules/@cloudflare/privacypass-ts/lib/src/index.js';
 import * as c from '../web/src/protocol.ts';
+import { nonceValidationTime } from '../web/src/sdk-clock.ts';
 const exec=promisify(execFile);
 const context=process.platform==='win32'?['--context','desktop-linux']:[];
 const prefix=`tokenforge-part6-${randomBytes(8).toString('hex')}`;
@@ -38,13 +39,13 @@ async function startHarness(label){
     '--tmpfs','/tmp:rw,nosuid,size=256m','--mount',`type=bind,source=${fileURLToPath(new URL('../rust',import.meta.url))},target=/workspace,readonly`,
     '--mount',`type=volume,source=${volume},target=/redis`,'--env','TOKENFORGE_TEST_REDIS_SOCKET=/redis/redis.sock',
     'tokenforge-product-toolchain:rust-1.89.0','/workspace/target/debug/examples/gateway-harness'],{stdio:['pipe','pipe','pipe']});
-  let pending,failure,stderr=0,diagnostic='';
-  const fail=error=>{failure=error;if(pending){clearTimeout(pending.timer);const active=pending;pending=undefined;active.reject(error);}};
+  let pending,failure,stderr=0,diagnostic='',phase='startup';
+  const fail=error=>{failure??=error;if(pending){clearTimeout(pending.timer);const active=pending;pending=undefined;active.reject(failure);}};
   child.on('error',()=>fail(new Error('gateway harness spawn failed')));child.stdin.on('error',()=>fail(new Error('harness input closed')));
   child.stderr.on('data',chunk=>{stderr+=chunk.length;diagnostic=(diagnostic+chunk.toString()).slice(-8192);});
-  child.on('exit',code=>{
+  child.on('close',code=>{
     const location=diagnostic.match(/panicked at ([\w/.-]+:\d+:\d+)/)?.[1]??'unavailable';
-    fail(new Error(`gateway harness exited ${code}; stderr bytes=${stderr}; panic location=${location}`));
+    if(code!==0||pending)fail(new Error(`gateway harness exited ${code}; phase=${phase}; stderr bytes=${stderr}; panic location=${location}`));
   });
   const lines=createInterface({input:child.stdout});
   lines.on('line',line=>{if(!pending)return;const active=pending;pending=undefined;clearTimeout(active.timer);
@@ -52,8 +53,15 @@ async function startHarness(label){
   return {
     call(command){if(failure)throw failure;assert.ok(!pending,'serialized test bridge');return new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>{fail(new Error('gateway check timeout'));child.stdin.end();},60000);
-      pending={resolve,reject,timer};child.stdin.write(JSON.stringify(command)+'\n');});},
-    async stop(){child.stdin.end();lines.close();if(child.exitCode===null)await new Promise(resolve=>child.once('exit',resolve));},
+      phase=command.op??command.path??'gateway';pending={resolve,reject,timer};child.stdin.write(JSON.stringify(command)+'\n');});},
+    async stop(){
+      child.stdin.end();
+      if(child.exitCode===null){
+        let timer;const done=await Promise.race([new Promise(resolve=>child.once('close',()=>resolve(true))),new Promise(resolve=>{timer=setTimeout(()=>resolve(false),5000);})]);clearTimeout(timer);
+        if(!done){await docker('rm','-f',name);lines.close();throw new Error('gateway harness required forced cleanup');}
+      }
+      lines.close();
+    },
   };
 }
 const post=(h,kind,value,endpoint,headers='')=>h.call({op:endpoint==='issue'?'issuer':'gateway',path:`/v2/holder/${endpoint}`,body:text(c.encode(kind,value)),headers});
@@ -94,7 +102,7 @@ async function proof(h,w,entry,token=entry.token,key=entry.key,holder=entry.hold
   const response=await post(h,'NonceRequest',request,'nonce');check('real authenticated nonce',response.status===200);
   const nonce=c.decode('Nonce',new TextEncoder().encode(response.body));
   const context={profile:c.spec.profile,policy_digest:w.digest,token_b64url:token,holder_key_spki_b64url:holder,nonce};
-  const signature=new Uint8Array(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key.privateKey,await c.proofInput(context,w.p,Date.now())));
+  const signature=new Uint8Array(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key.privateKey,await c.proofInput(context,w.p,nonceValidationTime(nonce.body.issued_ms,Date.now()))));
   return {...context,signature_b64url:c.b64(signature)};
 }
 let redisProcess,first,second;

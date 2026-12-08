@@ -505,10 +505,14 @@ async fn accept(
                 .max_headers(32)
                 .max_buf_size(8192)
                 .keep_alive(false);
-            let _ = tokio::time::timeout(
-                Duration::from_secs(10),
-                builder.serve_connection(TokioIo::new(stream), service),
-            )
+            let _ = tokio::time::timeout(Duration::from_secs(10), async move {
+                let Ok(stream) = tokenforge_transport::check(stream).await else {
+                    return;
+                };
+                let _ = builder
+                    .serve_connection(TokioIo::new(stream), service)
+                    .await;
+            })
             .await;
         });
     }

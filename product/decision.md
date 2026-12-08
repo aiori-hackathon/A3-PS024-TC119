@@ -165,3 +165,21 @@ technical authority for exact interfaces and security boundaries.
 | Build/test all workspace targets together | Separate package example builds repeatedly changed the unified Tokio feature set and relinked the same dependencies on this laptop | Required-feature fault examples remain disabled; this changes verification orchestration, not runtime cryptography |
 
 See [LIFECYCLE.md](docs/LIFECYCLE.md) for exact commands and trust boundaries.
+
+## Part 10 — security hardening decisions
+
+| Decision | Why | Boundary / tradeoff |
+| --- | --- | --- |
+| Establish a deterministic failure mechanism before changing the harness | Twelve paired passes did not explain the historical exit 101 | The discarded historical stderr cannot be reconstructed; do not claim a proven historical source line |
+| Read complete bounded HTTP frames instead of unwrapping read-to-EOF | Linux AF_UNIX can return a full BUSY response followed by reset when a rejected body remains unread; the targeted reproducer established this | Complete errors are valid observations; truncated/ambiguous responses, early reset and write-failed success still fail |
+| Preserve the first diagnostic, operation phase and drained-stderr panic location; bound cleanup | An intermittent failure must stay diagnosable instead of being overwritten or hanging teardown | No raw request/token material is printed and no unavailable counter becomes zero |
+| Reuse the existing SDK nonce-time helper in the gateway test | The reproduced test-client raw-clock assumption differed from the actual client | No extra gateway/Redis clock or expiry tolerance was introduced |
+| Reserve crypto workers after bounded body collection | Four slow bodies demonstrably occupied all gateway crypto capacity; the issuer shared the same ordering | Keep 32 connection slots, 64 KiB/two-second bounds and one/four crypto workers; connection/CPU exhaustion can still refuse clients |
+| Preserve rather than strip a UTF-8 BOM in TypeScript decoding | The old TS decoder demonstrably accepted noncanonical BOM-prefixed wire bytes Rust refused | This corrects existing canonical conformance without changing protocol version, accepted cryptography or replay identity |
+| Add a shared bounded rejection-only raw header guard before Hyper | The actual HTTP campaign proved identical duplicate lengths were normalized before handler validation | Hyper remains the HTTP parser; preserve original bytes, cap headers/time/count, and keep the outer deadline. External TLS/proxy behavior still needs deployment tests |
+| Pin the public P-256/P1363 Wycheproof corpus and license without changing crypto dependencies | Independent negative vectors cover arithmetic/scalar/encoding edge cases beyond self-generated happy paths | Corpus checks and Node WebCrypto do not establish an audit, constant-time behavior or unexecuted browser support |
+| Run focused differential cases, two fixed 10,000-mutation seeds and bounded ten-minute parser targets | Reproducible finite exploration is inspectable and can be executed offline | Mutation smoke fuzzing is neither exhaustive nor coverage-guided; accepted structure is never authorization |
+| Probe actual admin peer credentials under a different UID, independently of filesystem permissions | Private-directory denial alone would not prove the implemented same-UID check | Only synthetic container tmpfs permissions are temporarily relaxed/restored; no host account or permission change |
+| Reconcile hostile-workload results with origin and Redis state | HTTP/client PASS alone could conceal unauthorized forwarding or lost evidence | Small debug-workload RSS/fd observations and BUSY counts are not production capacity or Rust speedup claims |
+| Keep deployed TLS/CA/SNI/native CORS at the deployment gate | Routed local browser checks cannot prove those properties | Do not call full T10 or final release acceptance complete on local HTTP evidence alone |
+| Leave the signer adapter unchanged after inspecting its bounds | Existing pre-reservation batch validation already rejects zero/out-of-range and duplicate blinded requests; the library checks size/range and self-checks private operations | Do not invent another signing-oracle feature or add unnecessary cryptographic state to address an already enforced boundary |

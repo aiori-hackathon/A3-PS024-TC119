@@ -1,0 +1,8 @@
+{
+    "repository":  "https://github.com/C2SP/wycheproof",
+    "commit":  "c0cfeee0654850a5f407628a00381e6e685227cd",
+    "path":  "testvectors_v1/ecdsa_secp256r1_sha256_p1363_test.json",
+    "sha256":  "c60de693930e386c3a5472d08081623ef8504decc54b38ac01ec6b2a2575c986",
+    "license":  "Apache-2.0",
+    "modified":  false
+}

@@ -165,6 +165,16 @@ async fn handle(
     if !post || path != expected {
         return Ok(error("INVALID_REQUEST"));
     }
+    let body = match tokio::time::timeout(
+        Duration::from_secs(2),
+        Limited::new(request.into_body(), 65536).collect(),
+    )
+    .await
+    {
+        Ok(Ok(body)) => body.to_bytes(),
+        _ => return Ok(error("INVALID_REQUEST")),
+    };
+    // The 32-connection/two-second body bounds apply before reserving RSA work.
     let permit = match state.worker.clone().try_acquire_owned() {
         Ok(permit) => permit,
         Err(_) => {
@@ -174,15 +184,6 @@ async fn handle(
                 "ISSUANCE_BUSY"
             }));
         }
-    };
-    let body = match tokio::time::timeout(
-        Duration::from_secs(2),
-        Limited::new(request.into_body(), 65536).collect(),
-    )
-    .await
-    {
-        Ok(Ok(body)) => body.to_bytes(),
-        _ => return Ok(error("INVALID_REQUEST")),
     };
     let private = state.private;
     // The worker owns capacity even if the HTTP peer disconnects. No SQL
@@ -268,10 +269,17 @@ async fn accept(listener: UnixListener, state: State) -> Result<()> {
                 .max_headers(32)
                 .max_buf_size(8192)
                 .keep_alive(false);
-            let connection = builder.serve_connection(
-                TokioIo::new(stream),
-                service_fn(move |request| handle(request, state.clone())),
-            );
+            let connection = async move {
+                let Ok(stream) = tokenforge_transport::check(stream).await else {
+                    return;
+                };
+                let _ = builder
+                    .serve_connection(
+                        TokioIo::new(stream),
+                        service_fn(move |request| handle(request, state.clone())),
+                    )
+                    .await;
+            };
             // Dropping the connection does not cancel a durable signing worker.
             let _ = tokio::time::timeout(Duration::from_secs(10), connection).await;
         });

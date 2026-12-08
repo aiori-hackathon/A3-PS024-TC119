@@ -145,10 +145,6 @@ async fn handle(
     {
         return Ok(error(GatewayError::Invalid));
     }
-    let permit = match state.worker.clone().try_acquire_owned() {
-        Ok(p) => p,
-        Err(_) => return Ok(error(GatewayError::Busy)),
-    };
     let bytes = match tokio::time::timeout(
         Duration::from_secs(2),
         Limited::new(request.into_body(), 65536).collect(),
@@ -157,6 +153,12 @@ async fn handle(
     {
         Ok(Ok(body)) => body.to_bytes(),
         _ => return Ok(error(GatewayError::Invalid)),
+    };
+    // Connection/body limits bound readers independently. Slow peers must not
+    // occupy cryptographic capacity before a complete bounded body exists.
+    let permit = match state.worker.clone().try_acquire_owned() {
+        Ok(p) => p,
+        Err(_) => return Ok(error(GatewayError::Busy)),
     };
     let gateway = state.gateway.clone();
     let work = tokio::task::spawn_blocking(move || -> Result<(Vec<u8>, bool)> {
@@ -261,10 +263,17 @@ pub async fn serve_shared(
                 .max_headers(32)
                 .max_buf_size(8192)
                 .keep_alive(false);
-            let connection = builder.serve_connection(
-                TokioIo::new(accepted.0),
-                service_fn(move |r| handle(r, state.clone())),
-            );
+            let connection = async move {
+                let Ok(stream) = tokenforge_transport::check(accepted.0).await else {
+                    return;
+                };
+                let _ = builder
+                    .serve_connection(
+                        TokioIo::new(stream),
+                        service_fn(move |r| handle(r, state.clone())),
+                    )
+                    .await;
+            };
             let _ = tokio::time::timeout(Duration::from_secs(10), connection).await;
         });
     }

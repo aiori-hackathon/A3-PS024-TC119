@@ -434,3 +434,93 @@ whole-deployment/browser readiness, broader hostile-load hardening, metrics,
 matched release benchmarks and final rehearsal remain subsequent parts. The
 single-process managed recovery tradeoff is explicit in the lifecycle guide;
 this work does not promise HA or separate managed issuer-process continuation.
+
+## Part 10 — implementation
+
+- Investigated the earlier gateway-harness failure with a finite 12-round paired
+  campaign and targeted Linux-socket reproduction. Added complete-frame test
+  response handling, continued truncation/ambiguity refusal, first-failure/phase
+  diagnostics, drained-stderr panic locations and bounded gateway cleanup.
+- Corrected the gateway test's raw-client-clock assumption using the existing
+  SDK helper; authoritative server time/expiry semantics remain unchanged.
+- Demonstrated slow-body worker starvation before changing issuer/gateway
+  ordering, then moved crypto permit acquisition after bounded body reading.
+- Reproduced and corrected TypeScript's acceptance of BOM-prefixed canonical
+  messages. Recorded the existing-profile conformance fix in the changelog.
+- Reproduced identical duplicate Content-Length normalization hiding the
+  duplicate from handler checks. Added a small shared raw-header rejection guard
+  for issuer, gateway and app/origin HTTP, preserving bytes and outer deadlines.
+- Added a pinned, unmodified public Wycheproof corpus/license/provenance, Rust
+  corpus checks, a bounded private parser tool and Node WebCrypto verification.
+- Added focused Rust/TS parser differential checks, two deterministic 10,000-case
+  mutation seeds and separate ten-minute Rust/TS mutation-fuzz targets with
+  process budgets, source identities and cleanup on failure.
+- Added real malformed-HTTP, malformed holder-key, invalid-proof, slow-body,
+  hostile-mix and native admin-peer-UID probes with independent origin/spend and
+  process resource observations. Shared private test helpers do not add runtime
+  admin/fault endpoints or change legacy services.
+- Added [hardening scope and operating evidence](docs/SECURITY_HARDENING.md) and
+  recorded the decisions/reasons in [decision.md](decision.md).
+
+## Part 10 — verification, 8 December 2026
+
+- Final workspace formatting, deny-warning Clippy, all-target builds, **39 Rust
+  tests**, help/version and bare-startup refusal passed. The intentional ledger
+  process helper remains exercised separately by its owning tests.
+- The deterministic Linux regression reproduced the old read-to-EOF reset error
+  with a complete BUSY response. The new collector passed that case and continued
+  to reject truncated, ambiguous, oversized and unsupported-framing responses.
+  The historical Part 9 panic's exact line remains unknowable from its discarded
+  stderr; this is a proven crash-path fix, not a retrospective trace claim.
+- The initial **12 paired issuer/gateway runs** passed after correcting the
+  separate raw-client-clock test defect. After the final fixes, **three paired
+  rounds** passed again: 24-check issuer and 54-check gateway campaigns each,
+  including the copied-proof race and Redis uncertainty closure.
+- **196 focused parser cases + 20,000 seeded mutations = 20,196 Rust/TS
+  agreements.** BOM-prefixed TypeScript decode changed from accepted to refused;
+  the canonical contract and Rust behavior remain unchanged.
+- All **262 pinned Wycheproof cases** passed in Rust and Node WebCrypto (173
+  valid, 89 invalid). The unmodified 242,550-byte corpus, Apache-2.0 license,
+  source commit and SHA-256 are retained. Nested Git attributes preserve the
+  upstream bytes across platform line-ending settings. No new runtime dependency
+  download, image or browser installation was required.
+- Both mutation-fuzz targets completed their full **600,000 ms** intervals:
+  **11,076,109 Rust mutations** and **14,814,430 TypeScript mutations**, with no
+  observed panic/hang. The Rust process had one CPU/512 MiB limits; Node had a
+  192 MiB old-heap limit and observed peak RSS 273,384 KiB. Heap limit is not a
+  total process RSS bound. Structurally accepted mutations are not authorizations.
+- The final native campaign passed **87 checks**, including **64 malformed HTTP
+  cases**, malformed P-256 keys/proofs and a connected UID-65534 client denied by
+  actual admin peer credentials without lifecycle change. Synthetic tmpfs test
+  permissions were restored. No host account/permission changes were made.
+- The slow-body control changed from **503 with four incomplete peers before
+  the fix to 200 afterward**. Real admission/signing also succeeded with an
+  incomplete issuer body. The owner reached the origin with eight slow peers.
+- In the final 20-request crypto burst, all 17 invalid attempts were rejected;
+  the three mixed honest requests delivered **0/3** in that run. The separate
+  slow-peer owner control delivered one resource, agreeing with one Redis spend
+  and one origin arrival. This PASS concerns bounded refusal/safety, not a claim
+  of honest availability under CPU saturation. An earlier burst delivered 3/3;
+  no preferred outcome was selected for the final report.
+- Process descriptors drained **19 -> 27 -> 19** and observed RSS was
+  **10,364 -> 11,628 -> 11,632 KiB** in the final small controlled workload.
+  These snapshots do not establish a production capacity or memory-leak bound.
+- The actual installed Chrome **158.0.8127.108** journey passed **28 checks**
+  with four independently observed origin arrivals. The browser routing bridge
+  still does not prove deployed CA/SNI/DNS/native CORS or Firefox/WebKit support.
+- Final lifecycle campaign passed **103 assertions/nine cases**, preserving
+  fresh-key/quota continuity, real fence behavior and committed-claim ACK-loss
+  refusal after the HTTP changes.
+- Web typecheck/build, 128 contract checks and six SDK clock checks passed.
+  Cached Rust audit covered 158 workspace/dependency entries with zero
+  vulnerabilities/warnings. Selected credential scan passed 313 text files and
+  whitespace checks passed. Legacy `src/`, `config/` and `infra/` are unchanged.
+- Ignored development evidence: `product/evidence/parser.json`,
+  `parser-fuzz.json`, `hardening.json` and refreshed `lifecycle.json`, with actual
+  execution time, source hash, parent commit and dirty-tree metadata. The final
+  campaigns agree on source hash
+  `987c839f497aa7a36f025962c4ab488b8c6eb7da508fa5456c161fd18d1efa29`.
+
+Aggregate metrics, matched release benchmarks,
+Docker/TLS/offline packaging and final rehearsal remain Parts 11–14. Full native
+TLS/CORS and capacity acceptance are deliberately not claimed by local tests.

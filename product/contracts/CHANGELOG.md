@@ -11,3 +11,10 @@
 
 Changes to accepted bytes or meanings require explicit migration and new
 fixtures; this file records protocol decisions, not implemented service features.
+
+## Implementation conformance fixes, 8 December 2026
+
+- Kept TF-HOLDER-2.0.0 and its bytes unchanged. TypeScript now rejects a leading
+  UTF-8 BOM instead of silently stripping it; Rust already rejected it.
+- Added independent pinned P-256/P1363 vectors and parser differential/mutation
+  gates. These do not extend the accepted cryptographic profile or replay ID.

@@ -1,0 +1,3 @@
+# Preserve upstream bytes and the recorded corpus hash across Git platforms.
+ecdsa_secp256r1_sha256_p1363_test.json -text
+LICENSE -text

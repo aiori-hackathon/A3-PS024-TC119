@@ -57,17 +57,10 @@ pub mod local {
             "{method} {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{headers}\r\n",
             body.len()
         );
-        stream.write_all(head.as_bytes()).unwrap();
-        stream.write_all(body.as_bytes()).unwrap();
-        let mut result = Vec::new();
-        stream.take(100000).read_to_end(&mut result).unwrap();
-        let split = result
-            .windows(4)
-            .position(|s| s == b"\r\n\r\n")
-            .expect("test HTTP response");
-        let headers = String::from_utf8(result[..split].to_vec()).unwrap();
-        let status: u16 = headers.split_whitespace().nth(1).unwrap().parse().unwrap();
-        json!({"status":status,"headers":headers,"body":String::from_utf8(result[split+4..].to_vec()).unwrap()})
+        let (status, body, headers) =
+            support::http::exchange(&mut stream, head.as_bytes(), body.as_bytes())
+                .expect("complete test HTTP response");
+        json!({"status":status,"headers":headers,"body":String::from_utf8(body).unwrap()})
     }
     pub type OriginSetup<'a> = dyn FnMut(&Path, &p::Policy) -> Child + 'a;
     impl Harness {
