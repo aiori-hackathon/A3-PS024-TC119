@@ -580,3 +580,88 @@ The dashboard is a manually regenerated private snapshot. Metrics are
 best-effort, bounded aggregate observations, not billing, client-delivery proof
 or measured language speedup. Matched benchmarks, Docker/TLS/offline packaging
 and final rehearsal remain Parts 12–14.
+
+## Part 12 — implementation
+
+- Added an offline release build command, source/binary build identity checks,
+  a frozen benchmark plan and a Linux-only direct-socket protocol driver.
+- Added five alternating load batches with bounded preparation/measurement,
+  full acquisition and exact-retry timing, scheduled/actual access latency,
+  complete outcomes and independent origin/Redis reconciliation.
+- Added paired same-input TS/Rust primitive measurements and a two-minute
+  hostile HTTP workload with a 30-second drain. No runtime profile, quota,
+  dependency or public endpoint was added.
+- Added exact sample statistics, pooled histograms, five-pair ratio summaries,
+  p99 suppression, numeric evidence bundles and file/source/build manifests.
+- Added focused statistic/scheduler checks and
+  [benchmark commands and interpretation](docs/BENCHMARKS.md).
+
+### Measurement gate and investigation
+
+- Initial driver failures were corrected: private admission requires the
+  `issuer-admission.local` Host name, and early timer wakeups must not dispatch
+  before the planned send time. A focused scheduler regression covers the latter.
+- The earlier strict metrics command could panic when its observer was
+  unavailable. Benchmark collection now uses a safe observation command and
+  retains missing telemetry/process-exit state. The test supervisor also keeps
+  draining child stderr after readiness instead of closing its diagnostic pipe.
+- A focused Astra read-only review helped distinguish request-side closure from
+  heartbeat expiry. No delegated edits or concurrent Docker workload were used.
+- Fixed, credential-free fault categories identified `clock-rollback` while
+  the local lease was still positive. Independent Redis evidence showed
+  `last_now=1796742857532` followed by Redis time approximately
+  `1796742857439`: a real backwards wall-clock step of about 93 ms.
+- A separate clock-only minute on this Docker VM (`tsc` clocksource), without
+  credentials or service load, observed backwards steps of 104 and 100 ms while
+  monotonic sample intervals remained about five milliseconds. Another minute
+  observed 92 and 63 ms steps. This is an environment prerequisite failure,
+  not evidence for weakening the rollback refusal or increasing the lease.
+- Added automatic one-minute clock preflight. A detected rollback stops scored
+  traffic, emits INCONCLUSIVE / NOT_RUN evidence and exits 2. No host clock or
+  shared Docker/WSL setting was changed. A passing preflight alone does not
+  prove future stability.
+- Isolated primitive timings remain useful because their measurement clocks
+  are monotonic. Five alternating matched pairs completed with identical
+  blind-response digests. Exploratory and final runs show that the verification
+  winner varies, while the selected Rust blind signer is faster in this scope.
+  These are implementation-specific primitive results, not full-service or
+  general language speedups. Final values are below; aborted development
+  attempts are not pooled with them.
+- Added manifest/statistics verification and `--require-pass`; an inconclusive
+  report is never promoted to PASS. Full results stay in ignored evidence,
+  with actual parent commit, dirty development source and artifact hashes.
+
+### Final verification
+
+- Formatting, Clippy with warnings denied, all-target build, startup checks and
+  46 Rust tests passed; the one separate opt-in fault test remains ignored in
+  the default suite. All five benchmark utility checks passed.
+- Final matched primitive evidence:
+  `product/evidence/benchmark-93b09682e056/report.md` and `report.json`.
+  Five pairs contain 5,000 verification and 250 signing samples per
+  implementation, plus separately excluded warmup. Blind-response digests
+  agree. Median paired TS/Rust p50 ratios: verification **0.994** (range
+  **0.830–1.230**), signing **127.063** (range **116.619–139.827**). Verification
+  is approximately at parity in this run; this is no general Rust speedup claim.
+- Its minute-long prerequisite check observed backwards steps of **110 ms**
+  and **94 ms**. Overall result is INCONCLUSIVE, with zero scored gateway
+  batches and no completed hostile-load acceptance. The command exits 2.
+- The report verifier accepted the manifest and independently recomputed its
+  statistics. `--require-pass` refused this inconclusive report with exit 2;
+  changing the report Markdown caused hash verification to fail with exit 1.
+- Evidence records parent `96999c3`, dirty development source, source hash
+  `39f4c8643c661dd60e0a7493f9857b33e2b0af960d33792d664bee67f3e037b3`,
+  Rust-source/binary/lock hashes and actual Docker/host metadata. No report is
+  presented as clean release evidence or signed execution proof.
+- No dependencies, images or toolchains were downloaded. Legacy `src/`,
+  `config/` and `infra/` remain unchanged. Shared host/VM clock settings and
+  other application containers were not modified.
+- The default preflight gate was exercised independently: it observed backwards
+  steps, wrote a verified INCONCLUSIVE report and started no scored requests.
+
+**Part 12 performance acceptance remains incomplete.** B03 scored load and B04
+hostile-load results need a stable VM clock before a fresh frozen campaign.
+B01 legacy endpoint/TLS parity, B02 paired issuer transport, native browser/TLS
+latency and B05 fresh legacy context are explicitly NOT_RUN; the primitive test
+does not replace them. Packaging/rehearsal and those release measurements remain
+open; no final performance claim is authorized by this part.

@@ -216,14 +216,17 @@ impl Replay {
             self.close();
             return Err(GatewayError::Uncertain);
         }
+        let mut fault_label = "redis-lock";
         let result = (|| {
             let mut connection = self
                 .connection
                 .lock()
                 .map_err(|_| GatewayError::Uncertain)?;
             if self.is_closed() || Instant::now() >= deadline {
+                fault_label = "redis-before-send-deadline";
                 return Err(GatewayError::Uncertain);
             }
+            fault_label = "redis-io";
             let outcome: i64 = redis::cmd("EVAL")
                 .arg(include_str!("claim.lua"))
                 .arg(2)
@@ -248,8 +251,10 @@ impl Replay {
                 .query(&mut *connection)
                 .map_err(|_| GatewayError::Uncertain)?;
             if Instant::now() >= deadline || self.is_closed() {
+                fault_label = "redis-after-reply-deadline";
                 return Err(GatewayError::Uncertain);
             }
+            fault_label = "redis-guard-refused";
             match outcome {
                 1 => Ok(()),
                 0 => Err(GatewayError::Spent),
@@ -258,7 +263,11 @@ impl Replay {
             }
         })();
         if matches!(result, Err(GatewayError::Uncertain)) {
+            let was_open = !self.is_closed();
             self.close();
+            if was_open {
+                crate::fault(fault_label);
+            }
         }
         result
     }

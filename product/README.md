@@ -154,4 +154,9 @@ cargo test -p tokenforge-protocol -p tokenforge-issuer -p tokenforge-gateway --l
 Keep runtime secrets, databases and evidence out of Git. Existing Type 2 token
 bytes and legacy contracts stay unchanged; the holder product gets its own
 versioned application contract. Firefox acceptance, deployed TLS, persistent
-wallet recovery and product latency benchmarks are still pending.
+wallet recovery and deployed browser/TLS latency benchmarks are still pending.
+
+Local optimized protocol/primitive benchmarks use the private commands in
+[BENCHMARKS.md](docs/BENCHMARKS.md). Their reports separate Unix-socket timings,
+durable batch retries and crypto microbenchmarks; they do not claim deployed
+TLS performance or a complete legacy-to-product language speedup.

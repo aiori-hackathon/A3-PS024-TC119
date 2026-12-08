@@ -34,6 +34,12 @@ pub enum GatewayError {
     Configuration,
 }
 pub type Result<T> = std::result::Result<T, GatewayError>;
+// Fixed operational fault category only; never include request/credential data.
+// A failed diagnostic sink must not panic or change authorization.
+pub(crate) fn fault(label: &'static str) {
+    use std::io::Write;
+    let _ = writeln!(std::io::stderr(), "tf-fault:{label}");
+}
 impl From<p::ContractError> for GatewayError {
     fn from(_: p::ContractError) -> Self {
         Self::Invalid
@@ -161,13 +167,19 @@ impl Gateway {
         if self.is_closed() || self.authority.as_ref().is_some_and(|a| !a.ready()) {
             return Err(GatewayError::Uncertain);
         }
+        let mut fault_label = None;
         let result = (|| {
             let mut clock = self.clock.lock().map_err(|_| GatewayError::Uncertain)?;
             let wall = now()?;
             let monotonic = Instant::now();
             let elapsed = u64::try_from(monotonic.duration_since(clock.monotonic).as_millis())
                 .map_err(|_| GatewayError::Uncertain)?;
-            if wall < clock.wall || wall.abs_diff(clock.wall.saturating_add(elapsed)) > 1000 {
+            if wall < clock.wall {
+                fault_label = Some("clock-rollback");
+                return Err(GatewayError::Uncertain);
+            }
+            if wall.abs_diff(clock.wall.saturating_add(elapsed)) > 1000 {
+                fault_label = Some("clock-divergence");
                 return Err(GatewayError::Uncertain);
             }
             clock.wall = wall;
@@ -179,6 +191,11 @@ impl Gateway {
         })();
         if matches!(result, Err(GatewayError::Uncertain)) {
             self.close();
+            // Close authority before any diagnostic I/O, outside its clock
+            // mutex. A slow/broken sink must never postpone the safety fence.
+            if let Some(label) = fault_label {
+                fault(label);
+            }
         }
         result
     }

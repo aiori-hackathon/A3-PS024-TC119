@@ -268,6 +268,12 @@ impl Lab {
             }
         }
         self.child = Some(child);
+        // Keep the managed child's diagnostic pipe open after readiness.
+        // Dropping it can turn a later, deliberately fail-closed diagnostic
+        // into a BrokenPipe panic instead of preserving its actual exit.
+        std::thread::spawn(move || {
+            let _ = std::io::copy(&mut log, &mut std::io::stderr());
+        });
     }
     fn command(&self) -> Command {
         let bin = support::Harness::binary()
@@ -330,6 +336,12 @@ impl Lab {
     }
     fn handle(&mut self, v: &Value) -> Value {
         match v["op"].as_str().unwrap() {
+            // Test-only Linux driver uses actual local HTTP sockets, avoiding
+            // Docker exec / JSON bridge overhead in timed requests. No secret
+            // or principal is exported in benchmark evidence.
+            "benchmark-targets" => {
+                json!({"root":self.h.root,"policy":self.h.policy,"pid":self.child.as_ref().unwrap().id(),"origin_body":"protected brief"})
+            }
             "metrics" => {
                 let runtime = tokio::runtime::Builder::new_current_thread()
                     .enable_all()
@@ -341,7 +353,7 @@ impl Lab {
                     ))
                     .expect("private operator snapshot")
             }
-            "metrics-try" => {
+            "metrics-try" | "benchmark-observation" => {
                 let runtime = tokio::runtime::Builder::new_current_thread()
                     .enable_all()
                     .build()
@@ -349,7 +361,13 @@ impl Lab {
                 let value = runtime.block_on(tokenforge_admin::observer::read(
                     &self.h.root.join("admin/metrics.sock"),
                 ));
-                json!({"available":value.is_ok()})
+                if v["op"] == "benchmark-observation" {
+                    let exit = self.child.as_mut().unwrap().try_wait().unwrap();
+                    let error_kind = value.as_ref().err().map(|e| format!("{:?}", e.kind()));
+                    json!({"available":value.is_ok(),"error_kind":error_kind,"snapshot":value.ok(),"process_exited":exit.is_some(),"exit_code":exit.and_then(|s|s.code())})
+                } else {
+                    json!({"available":value.is_ok()})
+                }
             }
             "observer-unlink" => {
                 fs::remove_file(self.h.root.join("admin/metrics.sock")).unwrap();
