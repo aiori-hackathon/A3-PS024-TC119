@@ -1,6 +1,7 @@
 // Linux-only private benchmark driver. Never packaged with runtime services.
 // Actual HTTP/1.1 over UDS, forced close. Timed requests never cross Docker CLI.
 import assert from 'node:assert/strict';
+import{pathToFileURL}from'node:url';
 import{spawn}from'node:child_process';import{createInterface}from'node:readline';
 import{request}from'node:http';import{connect}from'node:net';
 import{readFile,writeFile}from'node:fs/promises';import{randomBytes,createHash,verify as nativeVerify,createPublicKey}from'node:crypto';
@@ -13,8 +14,8 @@ const pilot=process.argv.includes('--pilot'),primitiveOnly=process.argv.includes
 const sleep=ms=>new Promise(r=>setTimeout(r,Math.max(0,ms))),hex=b=>Buffer.from(b).toString('hex'),sha=b=>createHash('sha256').update(b).digest('hex');
 const allowedErrors=new Set(['INVALID_REQUEST','ACCESS_DENIED','ALREADY_SPENT','BUSY','EXPIRED','DEPENDENCY_UNCERTAIN','RESOURCE_OUTCOME_UNCERTAIN','GENERATION_RETIRED','ADMISSION_DENIED','ISSUANCE_CONFLICT']);
 const id=()=>randomBytes(16).toString('hex');let h,lastHttp;
-function bridge(binary){
- const child=spawn(binary,[],{stdio:['pipe','pipe','pipe']}),queue=[];let dead=false,diagnosticBytes=0,tail='',exitCode,exitSignal;
+function bridge(binary,args=[],env=process.env){
+ const child=spawn(binary,args,{env,stdio:['pipe','pipe','pipe']}),queue=[];let dead=false,diagnosticBytes=0,tail='',exitCode,exitSignal;
  child.stderr.on('data',b=>{diagnosticBytes+=b.length;tail=(tail+b.toString()).slice(-8192);});
  const lines=createInterface({input:child.stdout});
  const fail=()=>{dead=true;for(const p of queue.splice(0)){clearTimeout(p.timer);p.reject(Error(`private runner closed; stderr_bytes=${diagnosticBytes}`));}};
@@ -36,6 +37,7 @@ async function close(){if(h){try{
  // through the test supervisor; discard this synthetic deployment, never resume.
  }finally{await h.stop();h=undefined;}}}
 async function http(t,role,path,body,method='POST'){
+ if(t.transport&&role!=='admission')return t.transport(role,path,body,method);
  const start=performance.now(),socketPath=t.root+({gateway:'/gateway/gateway.sock',issuer:'/public/issuer.sock',admission:'/private/admission.sock'}[role]);
  const host=role==='admission'?'issuer-admission.local':(role==='gateway'?t.policy.gateway_origin:t.policy.issuer_origin).slice(8),bytes=body===undefined?Buffer.alloc(0):Buffer.from(c.canonical(body));
  t.connections[role]=(t.connections[role]??0)+1;
@@ -68,10 +70,12 @@ async function acquire(t,count=5){
  const batch=entries.map(e=>e.blinded),voucher=randomBytes(32);
  const descriptor={profile:c.spec.profile,registration_id:id(),operation_id:id(),service_id:p.service_id,generation_id:p.generation_id,quota_epoch_id:p.quota_epoch_id,
   policy_digest:t.digest,issuer_key_id:p.issuer_key_id,suite:c.spec.suite,batch_count:count,batch_digest:await c.batchDigest(p,batch),voucher_commitment:await c.hash(voucher)};
- const registration=await post(t,'admission','register-grant',{profile:c.spec.profile,admission_principal:id(),descriptor});
+ const registrationInput={profile:c.spec.profile,admission_principal:id(),descriptor};
+ const registration=await post(t,'admission','register-grant',registrationInput);
  assert.equal(registration.status,200,'benchmark admission');times.admission_http_ms=registration.ms;
  const ack=c.decode('GrantAck',new TextEncoder().encode(registration.body));await c.validateAck(ack,descriptor,p);
  const req={profile:c.spec.profile,grant_id:ack.grant_id,descriptor,voucher_b64url:c.b64(voucher),blinded_requests_b64url:batch};
+ if(t.onIssue)await t.onIssue(registrationInput,ack,req);
  const issue=await post(t,'issuer','issue',req);assert.equal(issue.status,200,'benchmark issuance');times.issuance_http_ms=issue.ms;
  const response=c.decode('IssueResponse',new TextEncoder().encode(issue.body));await c.validateIssueResponse(response,req,p);
  const issuerKey=await crypto.subtle.importKey('spki',Uint8Array.from(publicVerif.convertRSASSAPSSToEnc(spki)),{name:'RSA-PSS',hash:'SHA-384'},false,['verify']);
@@ -232,7 +236,7 @@ async function hostile(){
    safety:'PASS',pools_drained:drained?true:null,availability:honest.accepted===count?'all offered legitimate requests completed':'supported offered workload not met; do not claim saturation availability'};
  }finally{await close();}
 }
-try{
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)try{
  let result;
  if(pilot){const batchResult=await batch(plan.pilot_tokens,plan.loads[0],0);const projected=batchResult.preparation_ms/plan.pilot_tokens*plan.target_tokens_per_batch;
   result={schema:'tf-benchmark-pilot-1',batch:batchResult,projected_preparation_1000_ms:projected,recommended_tokens:projected<=60000?plan.target_tokens_per_batch:plan.fallback_tokens_per_batch};
@@ -259,3 +263,5 @@ try{
  await writeFile(`${out}/failure.json`,JSON.stringify({state:'FAILED',phase,location,runner:h?.diagnostics(),client_rss_bytes:process.memoryUsage().rss})+'\n');
  console.error(JSON.stringify({state:'FAILED',phase,location,message:'no PASS report emitted; numeric progress preserved'}));process.exitCode=1;}
 finally{await close().catch(()=>{});}
+export{bridge,start,close,http,post,acquire,access,scheduled,workload,proc};
+export const harnessCall=v=>h.call(v);

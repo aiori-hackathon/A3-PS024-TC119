@@ -729,3 +729,79 @@ lease or rollback acceptance rule was weakened. No OS/browser certificate store
 was changed. Native browser journey, sustained readiness, clean offline
 rehearsal and Part 12's outstanding benchmark gates still need completion;
 Part 14 has not started.
+
+## Part 12 follow-up - current-protocol comparisons (9 December 2026)
+
+### Work implemented
+
+- Extended the bounded clock prerequisite to support a five-minute observation,
+  with Docker startup/teardown outside the sampling interval. The first extended
+  attempt timed out and produced no result. After the user's Docker Desktop
+  update to 4.102.0, a fresh five-minute observation passed with zero backward
+  wall-clock steps. Strict product rollback protection and lease bounds remain.
+- Added a benchmark-only TS holder-v2 issuer/gateway reference with a signer
+  worker, authenticated context/nonce/token/proof checks, private admission
+  binding, whole-batch exact-response caching and unchanged real Redis claim
+  Lua. Its volatile issuance state is explicitly weaker than Rust durability.
+- Added a separate common verified TLS 1.3 frontend and a five-pair benchmark
+  driver for identical current-protocol requests, full access, fresh issuance
+  and exact retries. Independent origin and separate Redis spend counters must
+  reconcile. No legacy IP/ARC runtime or production authorization rule changed.
+- Added paired JSON/Markdown evidence, source/lock/binary identities, raw numeric
+  samples, per-process CPU/RSS scope and a verifier that recomputes statistics
+  and independent counter deltas. Pilots cannot satisfy its release PASS gate.
+- Documented the approved B01-v2-reference / B02-v2-memory-vs-durable amendment.
+  The original historical regional compatibility comparisons were not executed
+  and are not relabelled as completed migration measurements.
+
+### Checks completed before scoring
+
+- Five benchmark statistics/scheduler tests passed.
+- The optimized binaries were rebuilt offline against the current Rust source.
+- The unscored real TLS pilot passed all twelve comparison prerequisites and
+  its valid paired workload. These include invalid crypto with exact refusal,
+  owner survival, concurrent copied-proof replay and real Redis claim-ACK loss.
+- Development failures exposed certificate-volume ownership, a RESP3/RESP2
+  mismatch in the private reference connection and incorrectly formed negative
+  test fixtures. They were corrected before the successful pilot. Astra's
+  focused read-only review caught two fixtures that rejected at the wrong
+  validation layer; the corrected tests require cryptographic ACCESS_DENIED.
+
+### Scored paired result
+
+The earlier five-minute observation aged out during development. A fresh
+five-minute prerequisite passed with zero backwards steps. All five scored
+pairs and twelve safety prerequisites completed; the evidence verifier passed.
+Rust delivered 250/250 offered accesses and TS delivered 233/250. The remaining
+TS outcomes were six capacity misses and eleven BUSY refusals. The strict
+completion state remains **INCONCLUSIVE**, with no load adjustment or selected
+rerun to hide them. The public [results](docs/BENCHMARK_RESULTS.md) include
+pooled quantiles, scope and raw-evidence location. This is not a historical
+migration or unqualified latency-speedup claim.
+
+### Rust B03/B04 execution and remaining acceptance
+
+All ten 1000-token batches and the two-minute hostile workload plus thirty-second
+drain completed. Raw-evidence integrity and statistic reconciliation passed.
+Rust delivered 9866/10000 load requests: 133 could not start at the configured
+concurrency and one received BUSY. All final batch snapshots were available
+and ready; independent spends and origin arrivals reconcile. Strict load
+completion remains **INCONCLUSIVE**, not a fabricated full PASS.
+
+The bounded hostile-workload safety check passed: 240/240 honest deliveries,
+480 invalid proofs denied, 960 valid prepare responses and 480 bounded
+incomplete-body fixture attempts. Origin arrivals/spends were exactly 240 and
+the instrumented pools drained. This is healthy-Redis direct HTTP evidence,
+not Internet DDoS or deployed browser/TLS capacity.
+
+Public results and evidence locations are in [BENCHMARK_RESULTS.md](docs/BENCHMARK_RESULTS.md).
+Five scheduler/statistics tests, twelve paired security prerequisites, both
+evidence verifiers, selected credential scanning and whitespace checks passed.
+After scoring, diagnostic exception values were redacted and the paired
+identity inventory gained the explicit web dependency lock; timed behavior
+was unchanged and original measurement identities remain intact.
+
+The benchmark execution backlog is now measured within the documented amended
+scope. Full-load acceptance is not green and final release acceptance is not
+claimed. Persistent-disk/dependency capacity, native browser journey, offline
+rehearsal and Part 14 remain separate. No main merge or legacy IP/ARC changes.

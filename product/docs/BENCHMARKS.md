@@ -125,6 +125,81 @@ It is not the planned legacy regional-v1 HTTP/TLS parity benchmark B01, nor the
 in-memory-versus-durable transport comparison B02. Those remain explicitly
 NOT_RUN rather than being replaced by an invalid speedup claim.
 
+## Current-protocol reference comparison (approved plan amendment)
+
+The original historical regional-v1 B01 adapter is retired from this campaign.
+The user approved comparing **the same current holder-v2 protocol** in both
+implementations. The new scopes are **B01-v2-reference** (full access) and
+**B02-v2-memory-vs-durable** (issuance). The original historical comparisons were
+not executed; the new measurements do not establish a regional-to-finals
+migration speedup.
+
+```powershell
+node product/scripts/check-benchmark-clock.mjs --seconds 300
+node product/scripts/benchmark-paired.mjs --pilot
+node product/scripts/benchmark-paired.mjs
+node product/scripts/verify-paired-benchmark.mjs product/evidence/paired-RUN_DIRECTORY --require-pass
+```
+
+The paired runner requires a passing five-minute clock observation completed
+less than thirty minutes earlier. The pilot is unscored and never satisfies
+`--require-pass`. A unique ignored directory contains the readable report,
+raw JSON and integrity manifest; `product/evidence/paired-latest.json` points to
+the latest completed execution. The existing Rust B03/B04 runner and its
+independent `benchmark-latest.json` remain separate.
+
+The TS backend is a newly constructed, benchmark-only reference using the
+existing protocol validators and pinned Cloudflare cryptographic library. It
+checks the authenticated holder context, nonce HMAC, RSA token and P-256 proof
+before invoking the unchanged atomic Redis claim Lua. A single signing worker
+keeps its heartbeat independent of blind signing. It admits one issuance job
+and four gateway flows, retaining a gateway slot through origin completion.
+It explicitly uses RESP2 to match the Rust client and private fault proxy;
+reconnection, offline queues and command resend are disabled.
+
+Rust uses its real SQLite WAL/FULL ledger. TS uses volatile grant accounting
+and whole-response caching and **does not offer crash recovery**. Both use
+the same key, authorized descriptor, voucher and blinded batch; the TS
+registration is privately bound to the actual Rust admission acknowledgement
+outside issuance timing. A changed voucher is refused; a successful exact
+retry must return identical bytes. This comparison includes those different
+storage guarantees and cryptographic libraries, so it cannot isolate language
+cost. SQLite lives on fixture tmpfs, not the intended persistent deployment disk.
+
+A separate common Node process terminates actual TLS 1.3 and forwards HTTP/1.1
+to each backend's Unix socket. Each request uses a fresh connection with
+verified fixture CA and the correct issuer/gateway DNS name; no session reuse
+or upstream retry is used. This common benchmark frontend is not the production
+Nginx deployment or a native browser timing measurement. A disposable certificate
+is generated using the cached runtime OpenSSL; it never enters an OS trust store.
+
+Each of five alternating pairs uses ten fresh five-token issuance requests,
+with exact retries measured separately. The access samples split those fifty
+tokens between concurrency limits one and eight (25 samples each), offered at
+10/s and 40/s. Both lanes spend each token in independent Redis namespaces but
+share the Redis primary, background heartbeat load and counted 15-byte origin.
+The driver checks all origin arrivals and each namespace's actual spend count.
+CPU ticks and RSS include the controller, common TLS frontend, TS backend
+(including its worker) and Rust managed process. The fixture origin/harness and
+Redis CPU are not independently isolated by these per-process observations.
+The common container shares two CPUs and 1 GiB; Redis is separately uncapped.
+
+Before any scored pair, twelve checks cover invalid holder proof, a correctly
+shaped but incorrect nonce MAC, an RSA-signature mutation with matching nonce
+and holder proof, wrong policy, an eight-request copied-proof race, fresh-nonce
+replay refusal and a real lost-claim-ACK fault for each backend. Invalid crypto
+must reach `ACCESS_DENIED`; malformed framing alone is not crypto evidence.
+Failed attempts must leave origin/spend counts unchanged and the owner usable.
+The ACK-loss check proves a real spend with zero origin arrivals and subsequent
+refusal. These are comparison prerequisites, not exhaustive certification of
+the constructed TS service or a replacement for product security gates.
+
+The verifier recomputes raw nearest-rank quantiles, paired ratios, sample
+counts and independent counter deltas and checks every manifest hash. As with
+the other reports, these are integrity aids, not an independent attestation.
+Prior failed development fixtures and successful pilots are never pooled with
+the scored evidence. No runtime image or legacy IP/ARC source changes are made.
+
 The hostile workload lasts two minutes, then drains for 30 seconds: legitimate
 traffic at 2/s plus 16/s attacker traffic (50% valid prepare, 25% altered holder
 signatures, 25% incomplete HTTP bodies). Valid prepare responses are expected;
