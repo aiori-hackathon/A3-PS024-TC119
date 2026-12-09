@@ -6,11 +6,13 @@ share one process; this is not distributed fencing or high availability.
 The browser wallet remains tab-local TypeScript/WebCrypto. No Node runtime,
 compiler or test harness is shipped in the application image.
 
-**Current release gate:** the development Docker VM has demonstrated backwards
-wall-clock steps. Activation and benchmark preflights refuse that environment.
-TLS boundary checks can run with the managed generation STAGED, but do not
-establish a working release browser journey. Fix the VM clock and rerun the
-preflight and acceptance checks before presenting this as release-ready.
+**Current local validation:** the repaired Docker environment passed activation,
+37 real TLS/container checks and 31 native Chrome browser assertions, including
+quota/replay refusal and sixty seconds of idle readiness. The optimized Part 12
+campaigns also passed. These are finite local observations, not a guarantee of
+future clock stability, universal browser support or high availability. The
+final offline rehearsal and release freeze remain Part 14 work. Runtime clock,
+lease and dependency checks remain authoritative and unchanged.
 
 ## Build once with internet
 
@@ -103,6 +105,49 @@ Remove that trust when finished. Never bypass certificate validation or trust
 an unverified CA from another team's bundle. Native Node TLS checks use this
 explicit CA file without changing OS/browser trust.
 
+### Reproduce native browser acceptance without changing ordinary trust
+
+With port 8443 free, cached deployment/Node images, Node 24 and installed Chrome
+or Edge:
+
+```powershell
+node product/scripts/check-native-deployment.mjs
+node product/scripts/verify-native-deployment.mjs
+```
+
+The checker uses a fresh `tokenforge-check-*` deployment and disposable browser
+profile. It verifies the exported CA against the operator's public CA, first
+proves native certificate refusal, then adds only that CA to the temporary
+profile's Chromium certificate database. It refuses an unknown database schema
+or existing profile certificate inventory. Chromium's profile-local service is
+described in its [profile service factory](https://chromium.googlesource.com/chromium/src/+/main/chrome/browser/net/server_certificate_database_service_factory.cc).
+This helper is test tooling tied to the checked schema, not a stable Chromium
+import API or a change to the application's trust policy.
+
+The browser uses real DNS/loopback HTTPS, TLS 1.3, Nginx, Rust services and Redis.
+It does not ignore certificate errors, fulfill browser requests, install a
+Windows root, change normal browser profiles or use a mock transport. Network
+events are observed read-only through Chrome to include native CORS preflights.
+Removal of the profile CA must restore native certificate refusal before cleanup.
+The temporary profile and only the checker-owned volumes are removed afterward.
+
+Native checks cover login, five-token acquisition, protected delivery, copied
+request replay, quota after exhaustion/reload/alias login, an independent honest
+principal, cookie/credential boundaries, logout, a sixty-second idle interval
+and explicit acknowledged fencing. Origin arrivals and real Redis spends are
+independently reconciled. This is not fault recovery, browser timing or an
+extended availability test. A check may wait for the next real quota epoch if
+too little of the current fixed window remains; it never moves the clock or
+refills an existing principal's allowance.
+
+Evidence is ignored `product/evidence/native-deployment-check.json` with a
+SHA-256 sidecar. The verifier checks integrity and recorded invariants; it is
+not an independent attestation. Only credential-free metadata is retained.
+The successful Chrome 158 run recorded 31 assertions, seven origin deliveries,
+seven spends and 42 native preflight requests. Earlier setup failures were
+corrected before this PASS; neither certificate refusal nor missing high-level
+automation events were treated as a service success.
+
 The local CA private key and login codes remain in the operator-only volume;
 only the leaf key/certificate reach Nginx. The CA lasts 90 days and the leaf
 30 days. Certificate renewal is an explicit operator maintenance action, not a
@@ -176,6 +221,7 @@ and remove only their own synthetic volumes after stopping all their containers.
 
 `check-deployment.mjs` records actual native Node TLS, SNI/Host, CORS, framing,
 private-route and image/mount boundary checks in ignored
-`product/evidence/deployment-check.json`. Native browser trust/journey, sustained
-clock stability, offline rehearsal and final benchmarks remain separate release
-acceptance; do not infer them from a TLS-boundary PASS.
+`product/evidence/deployment-check.json`. The separate native-browser check
+records actual trusted HTTPS and a finite idle observation; Part 12 retains
+its own performance evidence. Final offline rehearsal and extended/other-browser
+coverage remain separate; do not infer them from a TLS-boundary PASS.

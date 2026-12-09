@@ -876,3 +876,59 @@ the cached offline Rust toolchain and image layers. The packaged client now
 contains the optimization. Build metadata retains its real development parent
 and dirty-tree status; existing offline archives must be regenerated for the
 final rehearsal. No authoritative volumes were provisioned, reset or changed.
+
+## Part 13 follow-up - packaged activation and native browser acceptance
+
+### Work completed
+
+- Reran the actual packaged deployment after Docker repair and the client
+  optimization. All 37 TLS/container checks passed with real activation true
+  and a passing clock gate. Rotation and image archive export/import were
+  exercised on isolated synthetic volumes; ordinary deployment data was untouched.
+- Added a native Chromium acceptance checker using real loopback DNS/HTTPS,
+  TLS 1.3, Nginx, Rust app/issuer/gateway and Redis. No browser routing bridge,
+  mock response, certificate bypass, server policy relaxation or Node runtime
+  in the production image was introduced.
+- Added guarded public-CA import/removal for a disposable profile's Chromium
+  certificate database. The installed browser created schema v1, checked before
+  any edit; only a fresh checker profile with zero certificate entries is
+  accepted. Unknown schema fails rather than falling back to ignored TLS errors.
+  Windows trust and normal browser profiles were not changed.
+- Added credential-free native evidence, checksum/invariant verification and
+  updated the deployment runbook with reproduction and remaining boundaries.
+
+### Verification
+
+- **31 native browser assertions passed** on Chrome 158.0.8127.108. The browser
+  rejected the untrusted CA, accepted real HTTPS after profile-local trust and
+  again rejected it after trust removal. The profile was then removed.
+- Actual browser login and five-token acquisition succeeded; Secure/HttpOnly/
+  SameSite=Strict host-only session cookies stayed on the app origin. Anonymous
+  issuer/gateway traffic carried no session credentials. Forty-two real CORS
+  preflights were observed without altering requests or responses.
+- Copied redemption received 403 ALREADY_SPENT and added no origin arrival or
+  spend. Exhaustion, tab reload and alias login did not refill the principal.
+  Another admitted principal obtained its independent allowance and resource.
+- During sixty idle seconds the gateway remained ready with no additional
+  origin deliveries or spends; subsequent native browser access still worked.
+  Logout cleared session cookies and explicit manual stop acknowledged fencing.
+- Seven independent protected-origin deliveries matched exactly seven real
+  Redis spends. Frontend had no uncaught errors. The native report verifier
+  passed its checksum, trust boundaries, recorded checks and counter invariants.
+- Initial checker failures were test-observation issues: navigating certificate
+  manager from an expected certificate-error page, then relying on high-level
+  Playwright events for frame-less CORS preflights. A fresh internal page and
+  read-only native Chrome network events corrected these before PASS.
+- Actual execution evidence is `product/evidence/deployment-check.json` and
+  `product/evidence/native-deployment-check.json` with SHA-256 sidecar
+  `efe8c4860e88c5b4693cfa12a90cc82b6ff1235a86bef279b4605945642f2338`.
+  Native run measured source hash
+  `e71223f1106f3ae41d6240ca1d00f077e57a946749355334685f3022d9eca196`
+  at development parent 313b6c9/dirty source. The later verifier and dynamic
+  dirty-status collection do not relabel that original run as a final-commit run.
+
+**Part 13's local activation/browser validation is now PASS.** This does not
+establish other-browser support, extended uptime, production-disk behavior or
+high availability. No default demo deployment was left provisioned/running and
+no ordinary browser CA was installed. Part 14's final freeze, regenerated
+offline bundle and live/offline rehearsal remain.
