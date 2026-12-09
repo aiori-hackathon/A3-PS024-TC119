@@ -665,3 +665,67 @@ B01 legacy endpoint/TLS parity, B02 paired issuer transport, native browser/TLS
 latency and B05 fresh legacy context are explicitly NOT_RUN; the primitive test
 does not replace them. Packaging/rehearsal and those release measurements remain
 open; no final performance claim is authorized by this part.
+
+## Part 13 — implementation
+
+- Added a trusted Rust operator for one-time provisioning, fixed-path service
+  execution, targeted controls, exclusive offline retirement/rotation and
+  staged stale-socket cleanup. No public admin or reset endpoint was added.
+- Added pinned Debian/Nginx bases, an explicit production image context,
+  precompiled assets and non-root Compose deployment. Only TLS binds
+  `127.0.0.1:8443`; private roles use permissioned Unix sockets.
+- Added persistent role-specific volumes, a generated local CA/leaf,
+  finite private inventory and real fifteen-minute quota epochs. Initial
+  generation remains STAGED until explicit clock-gated activation.
+- Added image-identity checks, startup/configuration/trusted-handshake checks,
+  offline image export/import and package inventories. Secrets and current
+  authoritative volumes are not part of the archive.
+- Added isolated checks for real Node TLS, CA/SNI/Host refusal, CORS, framing,
+  private routes, cookies, non-root/read-only mounts and runtime contents.
+- Added [the deployment runbook](docs/DEPLOYMENT.md) covering CA trust,
+  start/stop/recovery/rotation, offline use and residual limits.
+
+### Verification and remaining gates
+
+- Formatting, Clippy with warnings denied, all-target compilation, 46 Rust tests
+  and startup checks passed. One opt-in fault test remains ignored by the
+  default suite. The new operator's help/version/bare-startup behavior is now
+  included; bare startup refuses with exit 78 and cannot provision implicitly.
+- The final real deployment campaign passed **37 checks**. These used explicit
+  CA verification over native TLS 1.3, not a browser routing bridge or disabled
+  certificate validation. CA/SNI/Host refusal, actual CORS, ambiguous framing,
+  private-route denial, cookie attributes and role mounts were exercised.
+  Checks require actual certificate-chain/unrecognized-name alert reasons and
+  exact 400/403 refusals, so inactive upstream 503s cannot stand in for policy.
+- Repeated provisioning refused existing private state. Offline rotation
+  refused running containers; after stop, it produced a fresh signing key and
+  generation, retained the inventory and kept/advanced only the real epoch.
+  The successor was actually started, remained STAGED, published its new
+  approved key and served the trusted TLS page without automatic activation.
+- Actual image archive export/import and exact-role image ID verification
+  passed on this host. No private volumes were exported or restored. This is
+  an archive round-trip, not an independently rehearsed fresh-machine install.
+  A deliberately mismatched archive checksum was refused before image loading.
+- Native runtime containers are non-root/read-only; only TLS publishes the
+  loopback port. The runtime image inspection found no Node, Cargo, workspace
+  or test harness tree. Installed package inventories accompany image IDs.
+- Initial packaging failures exposed an invalid Nginx directive, unused module
+  temporary paths outside tmpfs, and Docker Desktop's internal-bridge host-port
+  behavior. Configuration validation, all temporary paths and the TLS bridge
+  were corrected before the final passing campaign. Startup now requires a
+  verified TLS handshake, rather than trusting container creation.
+- First builds downloaded the pinned runtime/TLS bases and certificate tools.
+  No new external Cargo dependency was introduced: the lockfile adds only the
+  local operator package. Legacy `src/`, `config/` and `infra/` are unchanged.
+- Ignored execution evidence is `product/evidence/deployment-check.json`;
+  immutable image/binary/package records are in
+  `product/.runtime/release-build.json`. They retain their actual development
+  parent commit and dirty-tree status, not a clean release claim.
+
+**Release acceptance remains INCONCLUSIVE.** Today's initial clock preflight
+still observed backwards steps of 36 and 56 ms; the final activation gate also
+refused the unstable clock and left the deployment STAGED. No clock setting,
+lease or rollback acceptance rule was weakened. No OS/browser certificate store
+was changed. Native browser journey, sustained readiness, clean offline
+rehearsal and Part 12's outstanding benchmark gates still need completion;
+Part 14 has not started.

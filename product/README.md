@@ -22,16 +22,19 @@ The admin now supplies a managed local runtime with explicit activation,
 without quota refill. See [lifecycle commands and limits](docs/LIFECYCLE.md).
 Managed issuer/gateway readiness follows activation and authority; standalone
 component mode remains separate. The managed runtime hosts both logical roles
-in one process; a supervisor crash retires their generation. Deployed TLS and
-the final packaging are still pending. Bare issuer/gateway/application startup refuses work:
+in one process; a supervisor crash retires their generation. Native browser
+acceptance and final readiness are still pending. The Docker/TLS package and
+offline commands are described in [DEPLOYMENT.md](docs/DEPLOYMENT.md).
+Bare issuer/gateway/application startup refuses work:
 provisioning and local service startup require explicit commands.
 The separate `interop` feasibility tool uses pinned cryptographic dependencies;
 it is not a deployed issuer or gateway.
 
 The local [security hardening guide](docs/SECURITY_HARDENING.md) explains the
 strict parser/crypto corpus checks, bounded slow-body handling, native private
-admin boundary probes and hostile-workload evidence. Deployed TLS/native CORS
-and final release performance remain separate gates.
+admin boundary probes and hostile-workload evidence. Real Node TLS/CORS boundary
+checks now pass through the packaged proxy. Native browser and final release
+performance acceptance remain separate gates.
 
 The managed runtime also offers [private aggregate observations and an operator
 dashboard snapshot](docs/OPERATOR_OBSERVABILITY.md). It exposes recent counters,
@@ -45,6 +48,7 @@ histories. Viewing/exporting observations does not renew leases or reset quota.
 | `rust/issuer` | Restricted issuance and durable admission/result recovery |
 | `rust/gateway` | Holder/token verification, atomic replay claims and forwarding |
 | `rust/admin` | Private activation, fencing, rotation and recovery |
+| `rust/operator` | Trusted Docker provisioning and explicit offline/online lifecycle commands |
 | `rust/example-app` | Application sessions, admission adapter, static frontend and protected GET |
 | `rust/interop` | Local feasibility checks; ephemeral keys, stdin/stdout, no authorization service |
 
@@ -153,8 +157,8 @@ cargo test -p tokenforge-protocol -p tokenforge-issuer -p tokenforge-gateway --l
 
 Keep runtime secrets, databases and evidence out of Git. Existing Type 2 token
 bytes and legacy contracts stay unchanged; the holder product gets its own
-versioned application contract. Firefox acceptance, deployed TLS, persistent
-wallet recovery and deployed browser/TLS latency benchmarks are still pending.
+versioned application contract. Native browser acceptance, persistent wallet
+recovery and deployed browser/TLS latency benchmarks are still pending.
 
 Local optimized protocol/primitive benchmarks use the private commands in
 [BENCHMARKS.md](docs/BENCHMARKS.md). Their reports separate Unix-socket timings,

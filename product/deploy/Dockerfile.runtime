@@ -1,0 +1,10 @@
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+# First online build obtains the distribution's current security-patched tools.
+# The built image ID and installed package versions are frozen in the bundle.
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY --chmod=0755 bin/tokenforge-issuer bin/tokenforge-admin bin/tokenforge-example-app bin/tokenforge-operator /usr/local/bin/
+COPY assets/app.js assets/sdk.js assets/index.html assets/style.css /opt/tokenforge/assets/
+USER 10001:10001
+WORKDIR /opt/tokenforge
+ENTRYPOINT ["/usr/local/bin/tokenforge-operator"]
+CMD ["--help"]

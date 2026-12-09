@@ -1287,6 +1287,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tokenforge-operator"
+version = "0.1.0"
+dependencies = [
+ "getrandom",
+ "serde_json",
+ "tokenforge-issuer",
+ "tokenforge-protocol",
+]
+
+[[package]]
 name = "tokenforge-protocol"
 version = "0.1.0"
 dependencies = [

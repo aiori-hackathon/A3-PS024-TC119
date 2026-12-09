@@ -17,7 +17,7 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 cargo build --workspace --all-targets --locked --offline
 cargo test --workspace --locked --offline
-for component in issuer gateway admin example-app; do
+for component in issuer gateway admin example-app operator; do
   binary="target/debug/tokenforge-$component"
   "$binary" --help
   "$binary" --version

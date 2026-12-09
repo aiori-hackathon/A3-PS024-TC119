@@ -216,3 +216,21 @@ See [LIFECYCLE.md](docs/LIFECYCLE.md) for exact commands and trust boundaries.
 | Refuse scored traffic after a clock-only preflight observes wall-clock rollback | Actual gateway closure correlated with a roughly 93 ms backwards Redis/host time step; an independent minute saw steps of 104 and 100 ms | Do not weaken the production rollback check, lease or RPC bounds; VM repair and fresh measured campaigns remain required |
 | Keep draining the managed child's stderr after test readiness and preserve missing telemetry as unavailable | Dropping that pipe can hide diagnostics or introduce BrokenPipe panics; the earlier snapshot command panicked when the viewer was unavailable | Test-only collection must survive an expected closure; missing telemetry is not zero and cannot become PASS |
 | Add fixed credential-free fault categories with a nonpanicking sink after terminal closure | The initial generic uncertainty could not distinguish clock rollback from Redis guard/transport loss | Close the relevant authority/replay path before diagnostic I/O and release its clock lock; no token/request data or per-principal label; error category never authorizes work |
+
+## Part 13 — deployment packaging decisions
+
+| Decision | Why | Boundary / tradeoff |
+| --- | --- | --- |
+| Keep the managed issuer/gateway process and add a separate Rust operator binary | Reuse the tested ownership/fence model without a new network control plane | One trusted Linux host; no distributed authority or automatic failover |
+| Ship an explicit four-binary/four-asset allowlist | Build caches, test harnesses and credentials must never enter runtime layers | Node remains host build/operator tooling; no Node or compiler in the runtime image |
+| Run services as UID 10001 with read-only roots, dropped capabilities and bounded tmpfs | Preserve Unix ownership checks and reduce writable/runtime surface | A scoped root bootstrap changes only unused root-owned volume directories |
+| Give only TLS a loopback-published bridge network | Docker Desktop refused the published listener on the internal bridge despite Nginx running | Private roles have network mode none; proxy egress is not separately firewalled, but its upstream is a fixed socket |
+| Keep role-specific key, ledger, inventory, operator and socket volumes | Public routing must not grant private admission/admin/origin or signing-key access | Managed roles still share a process; privileged host operators remain trusted |
+| Generate a local CA and leaf certificate; never auto-install trust | TLS tests need real verification, and users must control certificate-store changes | Node uses an explicit CA; native browser trust/journey is a separate gate; no validation bypass |
+| Require explicit provisioning, activation and stopped-service rotation | Starting containers must not refill quota or resume uncertain authority | Init refuses existing/partial state; activation is clock-gated; rotation retains the real epoch and uses fresh keys |
+| Use persistent volumes and fixed fifteen-minute epochs | Durable accounting needs persistent storage; restart must not move the window | Five uses per provisioned principal; advancing requires a real elapsed boundary |
+| Validate proxy configuration and trusted TLS handshake before reporting startup | Container creation is not a usable listener | Reports started/STAGED, not activated or end-to-end ready |
+| Preserve partial rotation files and refuse automatic repair | Durable staging and policy-file replacement are not one transaction | Interrupted replacement can require private reconciliation; no ledger reset or rollback restore |
+| Export only images and integrity manifests | Offline startup must not download dependencies or leak running-service secrets | Export is not a state backup; hashes do not authenticate an untrusted bundle author |
+| Use three dedicated local image tags bound individually to frozen image IDs | An archive must remain usable without registry metadata and must reject swapped role tags | Redis's source registry digest remains recorded; local tags alone never establish image identity |
+| Keep clock/browser acceptance open after TLS checks | The VM still regresses and no browser trust store was modified | TLS boundary PASS is not sustained readiness, full browser support or final benchmark acceptance |

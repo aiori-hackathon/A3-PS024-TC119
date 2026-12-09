@@ -1,0 +1,75 @@
+name: tokenforge-product
+x-runtime: &runtime
+  image: tokenforge-product:finals
+  pull_policy: never
+  user: "10001:10001"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  network_mode: none
+  restart: "no"
+  stop_signal: SIGINT
+  stop_grace_period: 10s
+  pids_limit: 128
+  mem_limit: 512m
+  cpus: 2
+  tmpfs: ["/tmp:rw,nosuid,noexec,size=32m,uid=10001,gid=10001,mode=0700"]
+services:
+  redis:
+    image: tokenforge-product-redis:finals
+    pull_policy: never
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    network_mode: none
+    restart: "no"
+    pids_limit: 32
+    mem_limit: 96m
+    cpus: 1
+    entrypoint: [redis-server]
+    command: ["--port", "0", "--unixsocket", /redis/redis.sock, "--unixsocketperm", "600", "--save", "", "--appendonly", "no", "--maxmemory", "33554432", "--maxmemory-policy", noeviction, "--protected-mode", "yes", "--loglevel", warning]
+    volumes: ["redis:/redis"]
+  app:
+    <<: *runtime
+    command: [serve-app]
+    volumes: ["config:/config:ro", "inventory:/inventory:ro", "issuer-public:/issuer-public", "issuer-private:/issuer-private", "gateway:/gateway", "edge:/edge", "origin:/origin"]
+  managed:
+    <<: *runtime
+    command: [serve-managed]
+    depends_on: [redis, app]
+    volumes: ["config:/config:ro", "ledger:/ledger", "issuer-secrets:/issuer-secrets:ro", "holder-secrets:/holder-secrets:ro", "issuer-public:/issuer-public", "issuer-private:/issuer-private", "gateway:/gateway", "admin:/admin", "origin:/origin", "redis:/redis"]
+  tls:
+    image: tokenforge-product-tls:finals
+    pull_policy: never
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+    stop_grace_period: 5s
+    pids_limit: 32
+    mem_limit: 64m
+    cpus: 1
+    tmpfs: ["/tmp:rw,nosuid,noexec,size=8m,uid=10001,gid=10001,mode=0700"]
+    ports: ["127.0.0.1:8443:8443"]
+    networks: [public]
+    volumes: ["tls:/tls:ro", "edge:/edge"]
+networks:
+  public:
+    driver: bridge
+volumes:
+  ledger:
+  issuer-secrets:
+  holder-secrets:
+  config:
+  inventory:
+  operator:
+  tls:
+  issuer-public:
+  issuer-private:
+  gateway:
+  admin:
+  edge:
+  origin:
+  redis:
