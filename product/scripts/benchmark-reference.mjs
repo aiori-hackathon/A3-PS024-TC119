@@ -17,7 +17,7 @@ if(!isMainThread){
 }else{
  const root=process.env.TF_BENCH_ROOT;if(!/^\/tmp\/tokenforge-issuer-[a-f0-9]{32}$/.test(root??''))throw Error('synthetic root required');
  const m=await lstat(root);if(!m.isDirectory()||m.uid!==process.getuid()||(m.mode&0o777)!==0o700)throw Error('private root refused');
- const p=JSON.parse(text(await readFile(root+'/policy.json')));await c.validatePolicy(p);const digest=await c.policyDigest(p);
+ const p=Object.freeze(JSON.parse(text(await readFile(root+'/policy.json'))));await c.validatePolicy(p);const digest=await c.policyDigest(p);
  const contextKey=await privateFile(root+'/gateway-secrets/context.key',32),nonceKey=await privateFile(root+'/gateway-secrets/nonce.key',32);
  const pub=await crypto.subtle.importKey('spki',bytes(publicVerif.convertRSASSAPSSToEnc(c.unb64(p.issuer_key_spki_b64url,342))),{name:'RSA-PSS',hash:'SHA-384'},false,['verify']);
  const require=createRequire(new URL('../../src/services/gateway/package.json',import.meta.url)),Redis=require('ioredis');

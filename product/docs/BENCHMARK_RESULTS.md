@@ -1,12 +1,94 @@
 # Local holder-v2 measurements - 9 December 2026
 
 These are finite laptop measurements of the current holder-bound protocol.
-The matched comparison completed all five pairs and its evidence verifier
-passed, but its strict workload-completion state is **INCONCLUSIVE** because
-the TS reference did not deliver every offered access request. No historical
-regional-to-finals or general programming-language speedup is established.
+Initial runs and the optimized follow-up are preserved separately below.
+The latest matched comparison and full Rust workload campaign are **PASS**
+after removing repeated static policy validation.
+No historical regional-to-finals or general programming-language speedup
+is established.
 
-## Matched verified TLS comparison
+## Optimized matched comparison
+
+The SDK now shares static validation, issuer-key parsing and digest work only
+for frozen flat plain-data policies. Expiry, nonce and request bindings still
+run every time. The real SDK already freezes its policy; the private driver
+and reference now exercise that same path. Mutable objects and frozen getters
+are not memoized. New regression tests, typecheck and browser asset build pass.
+
+At unchanged offered rates and limits, all five pairs and twelve security
+prerequisites passed; **both lanes delivered 250/250**. The evidence verifier
+passed with `--require-pass`.
+
+| Measurement | TS reference | Rust product |
+| --- | ---: | ---: |
+| Fresh issuance: 50 five-token batches, p50 / p95 | 1511.28 / 2061.90 ms | 20.91 / 38.81 ms |
+| Exact issuance retry: 50 requests, p50 / p95 | 7.47 / 12.43 ms | 6.93 / 12.73 ms |
+| Full access, max concurrency 1: delivered / offered | 125 / 125 | 125 / 125 |
+| Full access, max concurrency 1: successful p50 / p95 | 33.42 / 66.74 ms | 24.00 / 36.85 ms |
+| Full access, max concurrency 8: delivered / offered | 125 / 125 | 125 / 125 |
+| Full access, max concurrency 8: successful p50 / p95 | 22.01 / 44.65 ms | 16.73 / 24.39 ms |
+
+These are pooled raw successful quantiles, with the same verified TLS fixture,
+independent counts, resource sharing and storage caveats as the initial matched
+run below. The modification changes avoidable validation work in the client
+and reference, not Rust's proof/claim authorization logic. Issuance signing is
+unchanged; its different observed values illustrate run-to-run variation.
+
+Evidence: `product/evidence/paired-250b325c0bee/`; original source hash
+`c9a49e7b4c4265dc568986888e94735ed2ab5d169dc9c2307245993a01116590`.
+
+```powershell
+node product/scripts/verify-paired-benchmark.mjs product/evidence/paired-250b325c0bee --require-pass
+```
+
+## Optimized independent Rust load campaign
+
+All ten unchanged 1000-token batches delivered **10000/10000**, with no capacity
+skips, scheduler skips or BUSY responses. Every final batch snapshot was
+available and ready; actual Redis spends and independently counted origin
+arrivals reconcile with every success. Strict campaign state and the evidence
+verifier with `--require-pass` are **PASS**.
+
+| Offered load | Initial delivered / offered | Optimized delivered / offered | Initial p50 / p95 | Optimized p50 / p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Max concurrency 1, 20/s | 4982 / 5000 | 5000 / 5000 | 22.07 / 30.69 ms | 12.64 / 17.03 ms |
+| Max concurrency 8, 80/s | 4884 / 5000 | 5000 / 5000 | 11.26 / 95.99 ms | 8.07 / 12.13 ms |
+
+This is full nonce/proof/resource access over direct HTTP/1.1 Unix sockets,
+not TLS or browser timing. Quantiles are recomputed from each population's raw
+successful observations. Initial populations excluded their explicitly counted
+misses; optimized populations include all offered work. Do not average these
+percentiles or combine different loads into a p99 claim. These sequential
+laptop measurements demonstrate improvement in this fixture, not a guarantee
+of zero future scheduling pauses or general deployment capacity.
+
+The unchanged two-minute hostile workload plus thirty-second drain also passed:
+**240/240 honest deliveries**, **480 invalid proofs ACCESS_DENIED**, exactly
+240 independent origin arrivals and Redis spends, and all instrumented pools
+drained. Valid prepare and bounded incomplete-body attempts retain the same
+interpretation and limitations as the original hostile workload below.
+
+Both optimized campaigns measured source hash
+`c9a49e7b4c4265dc568986888e94735ed2ab5d169dc9c2307245993a01116590`.
+The full campaign evidence is `product/evidence/benchmark-40d6422d9c51/`;
+its report SHA-256 is
+`694c9dba02b99cb8dcf616a26b6629ec570b0813749d9b8d2f4accc004571cee`.
+The Windows Balanced plan was observed; AC state was not verified and no
+power setting changed. Both campaigns retain original development parent
+commit/dirty-tree identities. Old, diagnostic and scored samples are separate.
+
+```powershell
+node product/scripts/verify-benchmark.mjs product/evidence/benchmark-40d6422d9c51 --require-pass
+```
+
+The earlier short unscored diagnostic delivered 1497/1500; its three skips
+clustered around a client scheduler pause. It was not hidden or pooled into
+this full result. The static validator check reduced issuer RSA imports from
+330 to one over 110 calls. Mutable/frozen-accessor rejection and fresh expiry
+checks are covered by the 139 passing contract checks. No quota, lease,
+deadline, signature, atomic claim or concurrency rule was relaxed.
+
+## Initial matched verified TLS comparison
 
 | Measurement | TS reference | Rust product |
 | --- | ---: | ---: |
@@ -75,7 +157,7 @@ Integrity verification succeeds; `--require-pass` deliberately exits 2 for
 this incomplete offered workload. Prior pilots and failed development
 fixtures are separate and excluded.
 
-## Independent optimized Rust load campaign
+## Initial independent optimized Rust load campaign
 
 All ten frozen 1000-token batches completed, followed by the hostile workload.
 Overall workload-completion state is **INCONCLUSIVE**, not a security failure

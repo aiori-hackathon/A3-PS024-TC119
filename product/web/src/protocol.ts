@@ -74,7 +74,36 @@ function validOrigin(origin: string): boolean {
   } else if(!/^[a-z]/.test(labels[labels.length-1])) return false;
   return parts.length===1 || (/^[1-9][0-9]*$/.test(parts[1]) && Number(parts[1])<=65535 && Number(parts[1])!==443);
 }
+// Only frozen, flat plain data is immutable enough to memoize. Frozen getters
+// can still change values; mutable policies must be revalidated on every call.
+const immutablePolicies=new WeakSet<M.Policy>();
+const policyChecks=new WeakMap<M.Policy,Promise<void>>();
+const policyDigests=new WeakMap<M.Policy,Promise<string>>();
+const issuerModuli=new WeakMap<M.Policy,Promise<Uint8Array<ArrayBuffer>>>();
+function immutablePolicy(p: M.Policy): boolean {
+  if(immutablePolicies.has(p)) return true;
+  if(p===null || typeof p!=='object' || !Object.isFrozen(p)
+    || ![Object.prototype,null].includes(Object.getPrototypeOf(p))) return false;
+  for(const name of Reflect.ownKeys(p)) {
+    const d=Object.getOwnPropertyDescriptor(p,name)!;
+    if(typeof name!=='string' || !Object.hasOwn(d,'value') || !['string','number'].includes(typeof d.value)) return false;
+  }
+  immutablePolicies.add(p); return true;
+}
+function memoPolicy<T>(p: M.Policy,cache: WeakMap<M.Policy,Promise<T>>,work:()=>Promise<T>): Promise<T> {
+  if(!immutablePolicy(p)) return work();
+  let pending=cache.get(p);
+  if(!pending) {
+    pending=work(); cache.set(p,pending);
+    const current=pending;
+    void pending.catch(()=>{if(cache.get(p)===current) cache.delete(p);});
+  }
+  return pending;
+}
 async function issuerKey(p: M.Policy): Promise<Uint8Array<ArrayBuffer>> {
+  return memoPolicy(p,issuerModuli,()=>readIssuerKey(p));
+}
+async function readIssuerKey(p: M.Policy): Promise<Uint8Array<ArrayBuffer>> {
   const spki=unb64(p.issuer_key_spki_b64url,342);
   const key=await crypto.subtle.importKey('spki',Uint8Array.from(publicVerif.convertRSASSAPSSToEnc(spki)),{name:'RSA-PSS',hash:'SHA-384'},true,['verify']);
   const algorithm=key.algorithm as RsaHashedKeyAlgorithm;
@@ -84,13 +113,18 @@ async function issuerKey(p: M.Policy): Promise<Uint8Array<ArrayBuffer>> {
 }
 export async function epochId(service: string,start: number,end: number): Promise<string> { return hash(frame('epoch',[service,start,end])); }
 export async function validatePolicy(p: M.Policy): Promise<void> {
+  return memoPolicy(p,policyChecks,()=>validatePolicyData(p));
+}
+async function validatePolicyData(p: M.Policy): Promise<void> {
   validateShape('Policy',p); ensure(validOrigin(p.issuer_origin) && validOrigin(p.gateway_origin) && p.issuer_origin!==p.gateway_origin);
   const duration=p.window_end_ms-p.window_start_ms;
   ensure(duration>=spec.limits.min_window_ms && duration<=spec.limits.max_window_ms && p.window_end_ms<=spec.limits.max_safe_integer-spec.limits.guard_ms);
   ensure(p.quota_epoch_id===await epochId(p.service_id,p.window_start_ms,p.window_end_ms)); await issuerKey(p);
 }
 export async function requireWindow(p: M.Policy,now: number): Promise<void> { await validatePolicy(p); ensure(Number.isSafeInteger(now) && now>=p.window_start_ms && now<p.window_end_ms); }
-export async function policyDigest(p: M.Policy): Promise<string> { await validatePolicy(p); return hash(frame('policy',[p])); }
+export async function policyDigest(p: M.Policy): Promise<string> {
+  return memoPolicy(p,policyDigests,async()=>{await validatePolicy(p); return hash(frame('policy',[p]));});
+}
 export async function batchDigest(p: M.Policy,batch: readonly string[]): Promise<string> {
   const digest=await policyDigest(p); ensure(batch.length>0 && batch.length<=p.quota && new Set(batch).size===batch.length);
   const n=hex(await issuerKey(p));

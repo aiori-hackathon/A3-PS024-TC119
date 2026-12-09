@@ -28,6 +28,7 @@ async function start(){
  phase='managed-startup';
  h=bridge('/repo/product/rust/target/release/examples/lifecycle-harness');assert.equal((await h.ready).ready,true);
  const t=await h.call({op:'benchmark-targets'});assert.equal((await h.call({op:'admin',action:'activate'})).state,'ACTIVE');
+ Object.freeze(t.policy); // Match the actual SDK's immutable approved policy.
  return{...t,digest:await c.policyDigest(t.policy),connections:{},acquisition:[]};
 }
 async function close(){if(h){try{
@@ -263,5 +264,5 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)try{
  await writeFile(`${out}/failure.json`,JSON.stringify({state:'FAILED',phase,location,runner:h?.diagnostics(),client_rss_bytes:process.memoryUsage().rss})+'\n');
  console.error(JSON.stringify({state:'FAILED',phase,location,message:'no PASS report emitted; numeric progress preserved'}));process.exitCode=1;}
 finally{await close().catch(()=>{});}
-export{bridge,start,close,http,post,acquire,access,scheduled,workload,proc};
+export{bridge,start,close,http,post,acquire,access,scheduled,workload,proc,batch};
 export const harnessCall=v=>h.call(v);

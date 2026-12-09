@@ -72,4 +72,29 @@ let deep=null; for(let i=0;i<18;i++) deep=[deep]; await refuses('excess depth',(
 await refuses('oversize JSON',()=>c.decode('Policy',new Uint8Array(65537).fill(32)));
 await refuses('noncanonical pad bits',()=>c.unb64('AB',1)); await refuses('base64 padding',()=>c.unb64('AA==',1));
 check('lexicographic numeric keys',new TextDecoder().decode(c.canonical({'2':0,'10':1}))==='{"10":1,"2":0}');
+// Immutable static policy work may be shared; time and request bindings may not.
+const frozen=Object.freeze(clone(p)),originalImport=crypto.subtle.importKey;
+let rsaImports=0;
+crypto.subtle.importKey=function(...args){if(args[2]?.name==='RSA-PSS')rsaImports++;return originalImport.apply(this,args);};
+try {
+  await Promise.all(Array.from({length:8},()=>c.policyDigest(frozen)));
+  check('frozen policy gives identical proof bytes',c.hex(await c.proofInput(proof,frozen,f.now_ms))===expected.proof_input_hex);
+  await c.validatePolicy(frozen); await c.policyDigest(frozen);
+  check('concurrent static validation imports issuer key once',rsaImports===1);
+} finally {crypto.subtle.importKey=originalImport;}
+await refuses('cached policy still expires',()=>c.requireWindow(frozen,frozen.window_end_ms));
+await refuses('cached policy still rejects future window',()=>c.requireWindow(frozen,frozen.window_start_ms-1));
+await refuses('cached policy still rejects expired nonce',()=>c.proofInput(proof,frozen,proof.nonce.body.expires_ms));
+await refuses('cached policy still rejects changed token binding',()=>c.proofInput({...proof,nonce:{...proof.nonce,body:{...proof.nonce.body,token_hash:'00'.repeat(32)}}},frozen,f.now_ms));
+const mutable=clone(p);await c.validatePolicy(mutable);mutable.issuer_key_id='ff'.repeat(32);
+await refuses('mutable policy is revalidated after key mutation',()=>c.policyDigest(mutable));
+let changingOrigin=p.issuer_origin;const accessor=clone(p);
+Object.defineProperty(accessor,'issuer_origin',{get:()=>changingOrigin,enumerable:true});Object.freeze(accessor);
+await c.validatePolicy(accessor);changingOrigin='http://issuer.example';
+await refuses('frozen accessors are never memoized',()=>c.validatePolicy(accessor));
+const invalidFrozen=Object.freeze({...p,issuer_key_id:'ff'.repeat(32)});
+await refuses('invalid frozen policy rejected initially',()=>c.validatePolicy(invalidFrozen));
+await refuses('invalid frozen policy remains rejected',()=>c.validatePolicy(invalidFrozen));
+const successor=Object.freeze({...p,generation_id:'aa'.repeat(16)});
+check('new immutable generation has independent digest',await c.policyDigest(successor)!==await c.policyDigest(frozen));
 console.log(JSON.stringify({suite:'holder-v2-contracts',checks:count,passed:true,syntheticFixture:true,authorizationImplemented:false}));

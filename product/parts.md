@@ -805,3 +805,74 @@ The benchmark execution backlog is now measured within the documented amended
 scope. Full-load acceptance is not green and final release acceptance is not
 claimed. Persistent-disk/dependency capacity, native browser journey, offline
 rehearsal and Part 14 remain separate. No main merge or legacy IP/ARC changes.
+
+## Part 12 performance fix - immutable policy validation
+
+### Diagnosis and implementation
+
+- Old load records showed 133 driver-side capacity misses and one gateway BUSY.
+  At concurrency one, the Node client used about three times the managed
+  issuer/gateway process CPU. Trace review found repeated full static policy
+  validation and RSA import/export while building the same holder proof.
+- Added weak, object-identity memoization of static policy validation, issuer
+  modulus and policy digest. Only frozen flat plain data objects are eligible.
+  Mutable policies, nested values and frozen getter objects are revalidated.
+  Concurrent callers share pending work; rejected results are evicted.
+- The actual SDK already freezes its cloned policy. Private load-driver and
+  TS-reference policies now use that same supported immutable path.
+- Window checks, nonce expiry, token/holder/request bindings, signature checks,
+  Redis claims, quota, leases, request deadlines and concurrency stay active
+  and unchanged. No automatic retries, allowance refill or token refunds.
+- Added a finite unscored capacity diagnostic using unchanged 20/s and 80/s
+  offered rates, maxima one/eight, the same two-CPU/1 GiB fixture and independent
+  origin/spend reconciliation. It records cgroup CPU and driver event-loop data.
+
+### Focused verification
+
+- TypeScript typecheck, browser asset build and all 139 contract checks passed.
+  Regression checks cover concurrent static validation, unchanged golden proof
+  bytes, policy/nonce expiry, changed binding, mutable key changes, frozen
+  accessors, rejected policies and independent generation digests.
+- A host-only diagnostic of 110 proof-input calls reduced RSA issuer imports
+  from 330 to one. Its 100 post-warmup observations had p50 2.65 to 0.54 ms
+  and p95 4.76 to 1.20 ms. These are validator timings, not service benchmarks.
+- Three unscored 250-token rounds per load delivered 1497/1500. All started
+  requests succeeded, with no gateway BUSY. Concurrency-eight delivered 750/750;
+  concurrency-one delivered 747/750. A roughly 150 ms scheduler pause caused
+  two late skips and one subsequent occupied-slot skip. Cgroup CPU throttling
+  was zero. This does not prove the operating-system cause of that pause.
+- Successful unscored access p50/p95 was 11.52/19.28 ms at concurrency one and
+  8.01/15.01 ms at concurrency eight. The smaller diagnostic is not pooled with
+  old scored results and cannot replace the full campaign.
+
+The fresh five-minute clock prerequisite passed with zero backward steps.
+All five optimized matched pairs and twelve security prerequisites passed:
+both lanes delivered 250/250. Its evidence verifier passed, including
+`--require-pass`. This resolves the matched comparison's prior completion
+failure at the unchanged rates and limits. Original evidence remains separate.
+The full optimized Rust campaign also passed at unchanged settings: all ten
+1000-token batches delivered 10000/10000 with no driver skips or BUSY, and all
+final observer snapshots were available and ready. Actual spends and origin
+arrivals reconcile. Pooled full-access p50/p95 was 12.64/17.03 ms at concurrency
+one (previously 22.07/30.69), and 8.07/12.13 ms at concurrency eight (previously
+11.26/95.99). The unchanged hostile check passed: 240/240 honest deliveries,
+480 invalid proofs denied, exactly 240 origin arrivals/spends and pools drained.
+Both new evidence verifiers passed with `--require-pass`.
+
+Evidence is `product/evidence/paired-250b325c0bee/` and
+`product/evidence/benchmark-40d6422d9c51/`; public tables and interpretation are
+in [BENCHMARK_RESULTS.md](docs/BENCHMARK_RESULTS.md). Both campaigns measured
+source hash `c9a49e7b4c4265dc568986888e94735ed2ab5d169dc9c2307245993a01116590`.
+Windows Balanced power plan was observed; AC status was not verified and no
+power setting changed. Results do not guarantee zero future OS pauses.
+
+This resolves both previously INCONCLUSIVE performance-completion results
+within the amended local benchmark scope. Initial runs and the imperfect
+unscored diagnostic remain visible. Delayed-dependency/persistent-disk capacity,
+native browser/deployment readiness and Part 14 remain separate acceptance.
+
+The browser assets and local deployment images were rebuilt successfully using
+the cached offline Rust toolchain and image layers. The packaged client now
+contains the optimization. Build metadata retains its real development parent
+and dirty-tree status; existing offline archives must be regenerated for the
+final rehearsal. No authoritative volumes were provisioned, reset or changed.

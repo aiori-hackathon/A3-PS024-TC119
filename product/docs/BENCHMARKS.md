@@ -226,6 +226,16 @@ not users. Exported files require operator-managed retention.
 
 ## Latest execution
 
+For a short unscored investigation, run
+`node product/scripts/check-benchmark-capacity.mjs`. It executes three
+250-token batches per existing load with the same limits, reconciles actual
+spends/origin deliveries and records cgroup CPU and client event-loop data.
+It does not replace the full frozen campaign or its hostile workload.
+
+The SDK memoizes static validation only for frozen flat plain-data policy
+objects. Expiry and request authentication remain dynamic. The private driver
+and reference freeze their approved policy to match the real SDK path.
+
 Actual results and any incomplete gates are recorded in
 [parts.md](../parts.md). Use the evidence report for measured values; do not copy
 an old run's numbers into a new release claim without its manifest and scope.
