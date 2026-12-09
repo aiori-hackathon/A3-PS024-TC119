@@ -932,3 +932,40 @@ establish other-browser support, extended uptime, production-disk behavior or
 high availability. No default demo deployment was left provisioned/running and
 no ordinary browser CA was installed. Part 14's final freeze, regenerated
 offline bundle and live/offline rehearsal remain.
+
+## Part 14 - release tooling and source freeze
+
+### Implemented before the freeze
+
+- Found and closed an offline dependency gap: deployment activation's clock
+  probe previously depended on a Node Docker image not in the three-image
+  archive. Added bounded read-only `check-clock 60|300` to the existing Rust
+  operator and selected it explicitly for activation. Default developer Node
+  benchmark probing remains available. Request/authority paths are unchanged.
+- Added clean-commit/image-bound portable packaging, file/config/image hashes
+  and a verifier. Runtime delivery includes three images, two Node built-in
+  operator scripts and public guides; no compiler, npm dependency install,
+  private state or fourth image is needed for startup.
+- Added two-rehearsal receipt verification and a six-minute native browser
+  schedule against copied bundle deployment scripts and imported images.
+  External browser DNS is blocked without disconnecting the laptop. Each run
+  gets a fresh isolated fixture, verifies native CA trust/removal and fences
+  explicitly. Real epochs and allowance accounting remain unchanged.
+- Added [FINAL_DEMO.md](docs/FINAL_DEMO.md) with startup/stop/recovery commands,
+  presenter sequence, optional native replay, evidence locations and honest
+  fallback boundaries. Updated the product entry point and deployment guide.
+
+### Pre-freeze checks
+
+- Formatting, Clippy with warnings denied, all-target compilation, 49 Rust
+  tests and CLI startup checks passed. One pre-existing opt-in fault test
+  remains ignored by the default workspace suite. The three added tests cover
+  rollback detection, equal/forward samples and unsupported duration refusal.
+- All 139 TypeScript contract checks, typecheck and selected credential scan
+  passed. No new dependency or image/browser download was needed.
+- The rebuilt runtime's real sixty-second clock probe passed with zero
+  backwards steps and `implementation=bundled-rust-runtime`.
+
+Source/tooling will now be committed before the final clean build and archive.
+Two frozen-bundle rehearsals and their receipts are still pending; this entry
+does not claim final release acceptance yet.

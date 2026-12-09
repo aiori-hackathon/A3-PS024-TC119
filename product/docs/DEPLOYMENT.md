@@ -83,6 +83,9 @@ rollback refuses activation. Even a passing observation cannot guarantee future
 clock stability: the runtime's strict checks, leases and Redis scripts remain
 authoritative. Clock/dependency uncertainty closes the generation. `status`
 reports durable state; ACTIVE alone is not an end-to-end readiness certificate.
+Deployment uses `check-benchmark-clock.mjs --runtime`: the observer is part of
+the bundled Rust operator, so no Node Docker image is required. The developer
+benchmark's default Node-based clock observation remains a separate option.
 
 ## TLS and browser trust
 
@@ -213,6 +216,23 @@ then verifies actual image IDs before provisioning. It requires project services
 stopped. Integrity hashes do not authenticate an untrusted author: import only
 a bundle from a trusted source. A new machine runs `init` and creates its own
 keys/CA/codes; image import does not restore an existing service's authority.
+
+For a complete portable directory from a clean code freeze:
+
+```powershell
+node product/scripts/build-release.mjs
+node product/scripts/package-release.mjs
+node product/scripts/verify-release.mjs BUNDLE_DIRECTORY
+```
+
+The packager requires clean committed product source and images built from that
+exact commit. It adds the two Node built-in deployment scripts, pinned Compose
+configuration, public guides and verified earlier evidence to the image archive.
+It excludes private volumes, CA keys, login codes and browser profiles. The
+result and its immutable file manifest are under ignored `.runtime/releases/`;
+`product/evidence/release-latest.json` identifies the output. Node, Docker and
+a browser must already be installed; no compiler/npm install is required to
+start the exported runtime. See [FINAL_DEMO.md](FINAL_DEMO.md) for actual commands.
 
 Do not run `docker compose down -v` against an authoritative deployment: that
 would destroy quota/recovery history. The deployment CLI supplies no reset

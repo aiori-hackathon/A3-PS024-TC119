@@ -1,0 +1,22 @@
+// Package a clean, already-built source freeze. No private volumes or dependencies.
+import{execFile}from'node:child_process';import{promisify}from'node:util';import{readFile,writeFile,mkdir,copyFile}from'node:fs/promises';import{fileURLToPath}from'node:url';import{randomBytes,createHash}from'node:crypto';import{join}from'node:path';
+import{verifyRelease,hashFile}from'./verify-release.mjs';import * as d from'./deploy.mjs';
+const exec=promisify(execFile),repo=fileURLToPath(new URL('../../',import.meta.url));
+const dirty=(await exec('git',['status','--porcelain','--','product'],{cwd:repo})).stdout.trim();if(dirty)throw Error('commit the product freeze before packaging');
+const commit=(await exec('git',['rev-parse','HEAD'],{cwd:repo})).stdout.trim(),build=await d.identity();if(build.commit!==commit||build.working_tree_dirty)throw Error('build release images from this clean source freeze first');
+const root=fileURLToPath(new URL(`../.runtime/releases/tokenforge-${commit.slice(0,12)}-${randomBytes(3).toString('hex')}/`,import.meta.url));await mkdir(root,{recursive:true});const files=[];
+async function copy(from,to){await mkdir(join(root,to,'..'),{recursive:true});await copyFile(from,join(root,to));files.push({file:to,sha256:await hashFile(join(root,to))});}
+for(const file of['scripts/deploy.mjs','scripts/check-benchmark-clock.mjs','deploy/compose.yaml','deploy/nginx.conf','deploy/images.json','README.md'])await copy(join(repo,'product',file),'product/'+file);
+for(const file of(await exec('git',['ls-files','product/docs'],{cwd:repo})).stdout.trim().split(/\r?\n/)){if(!/^product\/docs\/[A-Z0-9_]+\.md$/.test(file))throw Error('documentation path refused');await copy(join(repo,file),file);}
+await writeFile(join(root,'README.md'),'# TokenForge offline bundle\n\nStart with [the six-minute demo and startup guide](product/docs/FINAL_DEMO.md).\n\nPrerequisites already installed: Node 24, Docker Linux engine and a browser. No npm install, compiler, registry pull or cloud API is needed for runtime startup.\n\nFrom this folder:\n\n```powershell\nnode product/scripts/deploy.mjs import .\nnode product/scripts/deploy.mjs init\nnode product/scripts/deploy.mjs start\nnode product/scripts/deploy.mjs activate\n```\n\nProvision once. Preserve existing private volumes and follow the guide for browser CA trust, codes, stopping and rotation. Image import does not restore users or authority. Check the release-files manifest against the trusted original; checksums do not authenticate an unknown sender. Earlier evidence keeps its original source identities.\n');files.push({file:'README.md',sha256:await hashFile(join(root,'README.md'))});
+const exported=await d.main('export');await copy(join(exported.directory,'images.tar'),'images.tar');await copy(join(exported.directory,'manifest.json'),'manifest.json');
+for(const [pointer,label]of[['benchmark-latest.json','rust-benchmark'],['paired-latest.json','paired-benchmark']]){
+ const p=JSON.parse(await readFile(new URL('../evidence/'+pointer,import.meta.url),'utf8')),m=JSON.parse(await readFile(join(p.directory,'manifest.json'),'utf8'));
+ const report=JSON.parse(await readFile(join(p.directory,'report.json'),'utf8'));if(report.results.state!=='PASS')throw Error('passing scoped evidence required');
+ for(const f of[...m.files,{file:'manifest.json',sha256:await hashFile(join(p.directory,'manifest.json'))}]){if(!/^[a-z0-9.-]+$/.test(f.file))throw Error('evidence path refused');if(await hashFile(join(p.directory,f.file))!==f.sha256)throw Error('evidence hash mismatch');await copy(join(p.directory,f.file),`evidence/${label}/${f.file}`);}
+}
+for(const name of['native-deployment-check.json','native-deployment-check.sha256','deployment-check.json'])await copy(join(repo,'product/evidence',name),'evidence/'+name);
+const manifest={schema:'tf-release-files-1',at:new Date().toISOString(),source_commit:commit,includes_private_state:false,
+ scope:'prebuilt single-host runtime and Node built-in operator scripts; Node/Docker/browser must already be installed; earlier scoped evidence retains original development identities',files};
+const bytes=JSON.stringify(manifest,null,2)+'\n';await writeFile(join(root,'release-files.json'),bytes);await writeFile(join(root,'release-files.sha256'),createHash('sha256').update(bytes).digest('hex')+'\n');
+const result=await verifyRelease(root);await writeFile(new URL('../evidence/release-latest.json',import.meta.url),JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify(result));

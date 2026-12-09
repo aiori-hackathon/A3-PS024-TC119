@@ -1,5 +1,6 @@
 //! Trusted deployment provisioning. Fixed mounted paths, explicit mutations.
 //! Never activated by container startup; no public network listener.
+mod clock;
 use std::{
     fs::{self, OpenOptions},
     io::Write,
@@ -404,6 +405,16 @@ fn cleanup() -> Result<()> {
 }
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == "check-clock") {
+        return match args.as_slice() {
+            [_, duration] => match duration.parse().ok().and_then(|s| clock::run(s).ok()) {
+                Some(true) => ExitCode::SUCCESS,
+                Some(false) => ExitCode::from(2),
+                None => ExitCode::from(78),
+            },
+            _ => ExitCode::from(78),
+        };
+    }
     let result = match args
         .iter()
         .map(String::as_str)
@@ -418,7 +429,7 @@ fn main() -> ExitCode {
         [a] if ["status", "activate", "fence"].contains(a) => control(a),
         ["--help"] => {
             println!(
-                "TokenForge trusted operator: provision | status | activate | fence | rotate | cleanup-sockets | serve-managed | serve-app. Fixed deployment mounts only. Provision refuses existing/partial state; no reset or automatic activation."
+                "TokenForge trusted operator: provision | status | activate | fence | rotate | cleanup-sockets | serve-managed | serve-app | check-clock 60|300 (read-only). Fixed deployment mounts only. Provision refuses existing/partial state; no reset or automatic activation."
             );
             Ok(())
         }

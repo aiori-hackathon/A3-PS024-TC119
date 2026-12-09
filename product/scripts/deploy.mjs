@@ -51,9 +51,9 @@ async function exportBundle(){const build=await identity();await mkdir(directory
  const files={};for(const name of['compose.yaml','nginx.conf','images.json'])files[name]=createHash('sha256').update(await readFile(new URL('../deploy/'+name,import.meta.url))).digest('hex');
  await writeFile(directory+'/offline/manifest.json',JSON.stringify({schema:'tf-offline-bundle-1',at:new Date().toISOString(),tar_sha256:hash.digest('hex'),build,deployment_files:files},null,2)+'\n');return{exported:true,directory:directory+'/offline',includes_private_volumes:false};
 }
-async function importBundle(){
+async function importBundle(folderOverride){
  await stopped();
- const folder=process.argv[3]??directory+'/offline',manifest=JSON.parse(await readFile(folder+'/manifest.json','utf8'));
+ const folder=folderOverride??process.argv[3]??directory+'/offline',manifest=JSON.parse(await readFile(folder+'/manifest.json','utf8'));
  if(manifest.schema!=='tf-offline-bundle-1')throw Error('invalid bundle');
  if(JSON.stringify(Object.keys(manifest.deployment_files).sort())!==JSON.stringify(['compose.yaml','images.json','nginx.conf']))throw Error('incomplete deployment manifest');
  const hash=createHash('sha256');for await(const b of createReadStream(folder+'/images.tar'))hash.update(b);if(hash.digest('hex')!==manifest.tar_sha256)throw Error('bundle checksum mismatch');
@@ -61,10 +61,10 @@ async function importBundle(){
  await exec('docker',[...context,'load','--input',folder+'/images.tar'],{timeout:300000,maxBuffer:65536});
  await mkdir(new URL('../.runtime/',import.meta.url),{recursive:true});await writeFile(new URL('../.runtime/release-build.json',import.meta.url),JSON.stringify(manifest.build,null,2)+'\n');await identity();return{imported:true,private_state_restored:false};
 }
-export async function main(action){switch(action){
+export async function main(action,options={}){switch(action){
  case'init':return init();case'start':return start();case'stop':return stop();case'rotate':await stopped();return operator('rotate');
- case'activate':{const check=await exec(process.execPath,[fileURLToPath(new URL('./check-benchmark-clock.mjs',import.meta.url))],{timeout:90000,maxBuffer:65536});if(JSON.parse(check.stdout).state!=='PASS')throw Error('clock preflight refused activation');return operator('activate');}
- case'status':return operator('status');case'codes':return operator('/operator/access-codes.json',{raw:true});case'export':return exportBundle();case'import':return importBundle();
+ case'activate':{const check=await exec(process.execPath,[fileURLToPath(new URL('./check-benchmark-clock.mjs',import.meta.url)),'--runtime'],{timeout:150000,maxBuffer:65536});if(JSON.parse(check.stdout).state!=='PASS')throw Error('clock preflight refused activation');return operator('activate');}
+ case'status':return operator('status');case'codes':return operator('/operator/access-codes.json',{raw:true});case'export':return exportBundle();case'import':return importBundle(options.bundleDirectory);
  default:throw Error('usage: node product/scripts/deploy.mjs init|start|activate|status|stop|rotate|codes|export');}}
 if(process.argv[1]&&fileURLToPath(import.meta.url).toLowerCase()===process.argv[1].toLowerCase()){
  try{const result=await main(process.argv[2]);console.log(typeof result==='string'?result:JSON.stringify(result));}catch{console.error('deployment command refused; inspect private configuration, image identity, service state and clock preflight; no reset performed');process.exitCode=1;}}

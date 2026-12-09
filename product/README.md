@@ -23,7 +23,10 @@ without quota refill. See [lifecycle commands and limits](docs/LIFECYCLE.md).
 Managed issuer/gateway readiness follows activation and authority; standalone
 component mode remains separate. The managed runtime hosts both logical roles
 in one process; a supervisor crash retires their generation. Native browser
-acceptance and final readiness are still pending. The Docker/TLS package and
+acceptance passed 31 native Chrome assertions after 37 packaged TLS/container
+checks and real activation. The optimized local performance campaigns passed
+10000/10000 load deliveries and 250/250 accesses per comparison lane. The final
+offline freeze/rehearsal is recorded separately below. The Docker/TLS package and
 offline commands are described in [DEPLOYMENT.md](docs/DEPLOYMENT.md).
 Bare issuer/gateway/application startup refuses work:
 provisioning and local service startup require explicit commands.
@@ -33,8 +36,10 @@ it is not a deployed issuer or gateway.
 The local [security hardening guide](docs/SECURITY_HARDENING.md) explains the
 strict parser/crypto corpus checks, bounded slow-body handling, native private
 admin boundary probes and hostile-workload evidence. Real Node TLS/CORS boundary
-checks now pass through the packaged proxy. Native browser and final release
-performance acceptance remain separate gates.
+checks pass through the packaged proxy, and native browser acceptance now uses
+real verified HTTPS without response fulfillment. See the actual scoped
+[benchmark results](docs/BENCHMARK_RESULTS.md), rather than treating local
+measurements as production guarantees.
 
 The managed runtime also offers [private aggregate observations and an operator
 dashboard snapshot](docs/OPERATOR_OBSERVABILITY.md). It exposes recent counters,
@@ -62,8 +67,17 @@ Private admission is available only through its separate permissioned socket.
 
 The browser SDK/frontend is TypeScript with native WebCrypto and the pinned
 Privacy Pass library. Rust serves prebuilt assets; there is no Node runtime
-service. Node remains build/test tooling. Local browser integration does not
-establish deployed TLS or whole-product lifecycle readiness.
+service. Node remains build/test tooling. The earlier routing-bridge integration
+did not establish deployed TLS or whole-product lifecycle readiness;
+the separate native deployment checker covers the real local HTTPS journey.
+
+For the finals, use [the offline startup and six-minute demo guide](docs/FINAL_DEMO.md).
+The release bundle carries three prebuilt images, Node built-in operator
+scripts, public runbooks and credential-free historical evidence. Activation's
+clock observation runs in the bundled Rust operator, so startup requires no
+additional Node Docker image, npm installation or compiler. Private users,
+keys, ledgers and browser trust are created locally, never exported as factory
+state. Final rehearsal receipts keep their exact frozen source/image identity.
 
 Implementation progress is recorded in [parts.md](parts.md), with decisions and
 their reasons in [decision.md](decision.md).
