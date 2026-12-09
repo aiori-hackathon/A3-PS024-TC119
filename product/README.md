@@ -82,6 +82,13 @@ state. Final rehearsal receipts keep their exact frozen source/image identity.
 Implementation progress is recorded in [parts.md](parts.md), with decisions and
 their reasons in [decision.md](decision.md).
 
+The final local bundle is frozen at **9c8a6f3** and passed two automated
+six-minute native-browser rehearsals, 34 assertions per run. Exact artifact,
+receipt hashes, startup pointers and scope are in
+[RELEASE_ACCEPTANCE.md](docs/RELEASE_ACCEPTANCE.md). Test services are stopped;
+use the demo guide to prepare the actual presentation deployment. The bundle
+and earlier evidence retain their original source identities.
+
 [Issuer recovery evidence](docs/ISSUER_RECOVERY.md) covers actual process-kill
 checkpoints, exact retry and terminal storage/time refusal. Its private fault
 examples require a separate explicit build; they are not runtime services.

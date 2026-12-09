@@ -969,3 +969,36 @@ offline bundle and live/offline rehearsal remain.
 Source/tooling will now be committed before the final clean build and archive.
 Two frozen-bundle rehearsals and their receipts are still pending; this entry
 does not claim final release acceptance yet.
+
+### Frozen delivery and final rehearsal result
+
+The source/tooling freeze was committed and pushed as **9c8a6f3**, then built
+with clean product source. Packaging verified three images and 36 hashed files
+at `product/.runtime/releases/tokenforge-9c8a6f35307d-729691`. Private authority
+and browser state are excluded. The issuer, managed admin/gateway and app
+executables are byte-for-byte unchanged from the prior package; only the
+operator gained its read-only clock command.
+
+Both scheduled six-minute native rehearsals passed **34 assertions** each:
+demo durations were 362205.8807 ms and 361843.5254 ms. Each imported the image
+archive and ran copied bundle scripts, with actual TLS 1.3, Chromium, Rust
+services and Redis. Seven independent deliveries matched seven spends per run.
+Both captured copied-proof replay refusal, principal quota across reload/alias,
+independent honest access, sixty idle seconds, continued delivery and manual
+fenced stop. Browser external DNS was blocked; the laptop remained connected.
+The second run waited for the real epoch rather than resetting quota/time.
+
+The final verifier passed core file/config/image hashes and both receipt hashes,
+clean frozen-source identity, clock implementation, trust removal and counters.
+Receipts and `verification/acceptance.json` are in the bundle; their exact hashes
+and scope are in [RELEASE_ACCEPTANCE.md](docs/RELEASE_ACCEPTANCE.md). Normal user
+data/trust were untouched; temporary profiles, test containers/volumes and
+public checker CA folders were removed. Services are stopped safely.
+
+**Part 14 is complete for the documented local release.** The guide, bundle
+and finite evidence satisfy the agreed stop condition. Earlier benchmark/fault
+records keep their original identities; no unrelated load campaign or legacy
+IP/ARC change was added. No fresh-OS/physically-disconnected-host, HA, extended
+uptime or production performance guarantee is implied. The final receipt
+documentation commit does not change the frozen executable/source artifact.
+Main remains untouched; presentation preparation/startup is in FINAL_DEMO.md.
