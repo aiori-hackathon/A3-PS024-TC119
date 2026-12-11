@@ -9,8 +9,8 @@ the local F03 shared-egress proxy proof and read-only preflight, see
 [SHARED_EGRESS.md](SHARED_EGRESS.md). For F04 metadata retention, threat
 boundaries, PS-024 coverage, and the runnable integration guide, see
 [PRIVACY_THREAT_MODEL.md](PRIVACY_THREAT_MODEL.md),
-[REQUIREMENTS_EVIDENCE.md](REQUIREMENTS_EVIDENCE.md), [INTEGRATION.md](INTEGRATION.md), [DEPLOYED_TIMING_PLAN.md](DEPLOYED_TIMING_PLAN.md), and
-[DEPLOYED_TIMING_RESULTS.md](DEPLOYED_TIMING_RESULTS.md).
+[REQUIREMENTS_EVIDENCE.md](REQUIREMENTS_EVIDENCE.md), [INTEGRATION.md](INTEGRATION.md), [DEPLOYED_TIMING_PLAN.md](DEPLOYED_TIMING_PLAN.md),
+[DEPLOYED_TIMING_RESULTS.md](DEPLOYED_TIMING_RESULTS.md), and [FINALS_PRESENTER_RUNBOOK.md](FINALS_PRESENTER_RUNBOOK.md).
 
 | Area | Implemented scope | Boundary |
 | --- | --- | --- |

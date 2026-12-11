@@ -1,5 +1,13 @@
 # TokenForge finals: offline startup and six-minute demo
 
+> **Current F06 Presenter Path:** For the updated ~5-minute live presentation
+> sequence (single pre-activated native browser deployment + labelled F02/F03
+> recorded receipts + fallback MP4), see [FINALS_PRESENTER_RUNBOOK.md](FINALS_PRESENTER_RUNBOOK.md)
+> and `product/presentation/finals/` (`TokenForge-Finals-2026.pptx` / `.pdf`,
+> `speech.md`, `TokenForge-Finals-Fallback.mp4`). The sequence below preserves
+> the original 6-minute `9c8a6f3` bundle rehearsal runbook (including the
+> optional manual DevTools replay snippet for standalone bundle testing).
+
 Run commands from the repository root, or the root of the exported bundle.
 For the separate F02 automated/interactive local judge harness exercising
 token-only theft resistance against the packaged services, see

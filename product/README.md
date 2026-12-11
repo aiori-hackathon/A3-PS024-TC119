@@ -25,6 +25,10 @@ verification (`check-integration-sinks.mjs` and `verify-integration-sinks.mjs`).
 Finals F05 adds a bounded native-Chromium HTTPS + Nginx + persistent named-volume
 SQLite timing slice ([plan](docs/DEPLOYED_TIMING_PLAN.md) and
 [results](docs/DEPLOYED_TIMING_RESULTS.md)) against the unchanged `9c8a6f3` images.
+Finals F06 completes the presenter package under `product/presentation/finals/`
+([presenter runbook](docs/FINALS_PRESENTER_RUNBOOK.md), editable PPTX/PDF deck,
+architecture diagram, 5-minute speech, and offline fallback recording) and refreshes
+the replacement offline runtime freeze while preserving `9c8a6f3` intact.
 
 The issuer now implements durable admission/quota allocation, exact-batch Type 2
 signing and complete-response persistence, with a permissioned local HTTP mode.
@@ -91,7 +95,9 @@ service. Node remains build/test tooling. The earlier routing-bridge integration
 did not establish deployed TLS or whole-product lifecycle readiness;
 the separate native deployment checker covers the real local HTTPS journey.
 
-For the finals, use [the offline startup and six-minute demo guide](docs/FINAL_DEMO.md).
+For the finals presenter flow, use [FINALS_PRESENTER_RUNBOOK.md](docs/FINALS_PRESENTER_RUNBOOK.md)
+and the slide/script/fallback assets in `product/presentation/finals/` (built around
+[the offline startup guide](docs/FINAL_DEMO.md)).
 The release bundle carries three prebuilt images, Node built-in operator
 scripts, public runbooks and credential-free historical evidence. Activation's
 clock observation runs in the bundled Rust operator, so startup requires no
