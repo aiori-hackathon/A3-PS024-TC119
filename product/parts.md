@@ -1045,3 +1045,63 @@ Main remains untouched; presentation preparation/startup is in FINAL_DEMO.md.
 F01 is complete after its commit. F02 (theft/owner/replay judge evidence view)
 has not started; remaining readiness work is in the parent
 `finals_readiness_plan.md`.
+
+## Finals readiness F02 - completed 11 December 2026
+
+### Changes
+
+- Reviewed, fixed, and hardened the host-side F02 judge harness under
+  `product/scripts/`: `judge-demo.mjs`, `judge-actor.mjs`, `judge-report.mjs`,
+  and `check-judge-report.mjs`.
+- Fixed two test-actor defects uncovered during inspection and first live runs:
+  replaced `Uint8Array` object-identity policy comparison in `judge-actor.mjs`
+  with exact canonical byte equality (`policiesEqual`), and fixed `makeProof`
+  calling `key.privateKey` on an already-unwrapped `CryptoKey` (`signProof`).
+- Hardened `judge-demo.mjs` and `judge-report.mjs`: repo-root `git` status
+  resolution, truncated HTTP response handling, recording unexpected `200`
+  replay responses accurately, partial-init Docker volume cleanup, allowlisted
+  preflight refusal reasons (`controller-lock-held`, `port-8443-occupied`,
+  `insufficient-quota-window`), `.json` CLI extension check, and distinct
+  `Stopped receipt` HTML labelling for failed/incomplete receipts.
+- Expanded `check-judge-report.mjs` with regressions for `policiesEqual`,
+  `signProof`, missing `after` observer, missing `deployment`, zero issued
+  tokens, wrong phase outcomes, race accounting mismatches, nested unexpected
+  keys, output redaction, HTML state rendering, and `judge-report.mjs` CLI
+  checksum/refusal checks.
+- Added [JUDGE_DEMO.md](docs/JUDGE_DEMO.md) and discoverable references from
+  `product/README.md`, [SUPPORTED_SCOPE.md](docs/SUPPORTED_SCOPE.md),
+  [FINAL_DEMO.md](docs/FINAL_DEMO.md), and `product/web/package.json`
+  (`test:judge-report`).
+
+### Verification and limits
+
+- Syntax checks (`node --check`) and focused regression/receipt suite
+  (`node product/scripts/check-judge-report.mjs` and
+  `npm.cmd --prefix product/web run test:judge-report`): **53 assertions
+  passed**, including verifying `judge-report.mjs` refuses the retained failed
+  receipt `product/evidence/judge-d5e72389b9e5/report.json`.
+- Preserved earlier failed/refused receipts honestly:
+  `judge-d5e72389b9e5` (initial policy-comparison failure),
+  `judge-cf4fce8e7bb4` (`token-theft` failure from the `makeProof` `CryptoKey`
+  bug), and `judge-e08e41e00e5f` (`insufficient-quota-window` refusal).
+- Automated live `--race` sequence (`product/evidence/judge-99234b0f25d2/`):
+  **PASS across all 6 steps** against the real packaged TLS/Nginx/Rust/Redis
+  containers after 60-second VM clock observation: `issuance` (`5` tokens,
+  `0/0`), `token-theft` (`403 ACCESS_DENIED`, `0/0`), `holder-substitution`
+  (`403 ACCESS_DENIED`, `0/0`), `owner-redemption` (`200`, `+1/+1`),
+  `request-replay` (`403 ALREADY_SPENT`, `1/1`), `copied-proof-race` (`20`
+  attempts: `1` accepted, `14` replays, `5` busy; `2/2` total), confirmed
+  fencing and cleanup, verified by `judge-report.mjs`.
+- Interactive `--interactive` CLI flow via Windows ConPTY
+  (`product/evidence/judge-4af827eddd91/`): verified non-TTY refusal (`exit
+  78`), passed all 5 steps (`PASS`, `1/1`), ran `owner-redemption` and
+  `request-replay` together without pause, held the 4 containers warm
+  (`RUNNING`/`PENDING`) at the final prompt until Enter triggered fencing and
+  removal (`fixture_stopped: true`), verified by `judge-report.mjs`.
+- Confirmed `tokenforge-product:finals` runtime image still matches release
+  freeze `9c8a6f35307d6b4b37d2d89bb27a1e86645372a4` with no Node, Cargo, or
+  judge scripts; `judge-controller.lock` is absent and no `tokenforge-check-*`
+  containers or volumes remain.
+- These runs exercise isolated Node/WebCrypto actors over real TLS 1.3 rather
+  than native Chromium UI; `9c8a6f3` remains the accepted offline bundle, and
+  F03–F06 have not started.

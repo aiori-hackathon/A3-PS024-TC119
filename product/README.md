@@ -8,9 +8,12 @@ Privacy Pass Type 2. The existing implementation, IP baseline and ARC remain in
 
 Start with [supported scope and evidence boundaries](docs/SUPPORTED_SCOPE.md).
 Component-stage records below describe their original modes and checks; managed
-deployment and the accepted frozen bundle have separate evidence. Finals F01
-corrects logout confirmation in source; it does not replace the accepted bundle
-or relabel its browser receipts as tests of this change.
+deployment and the accepted frozen bundle have separate evidence. Finals F01 corrects logout confirmation in source; it does not replace the accepted bundle
+or relabel its browser receipts as tests of this change. Finals F02 adds the
+local host-side [judge demonstration controller](docs/JUDGE_DEMO.md) to exercise
+token-only theft resistance, owner redemption, immediate replay refusal, and
+optional concurrency against the packaged services without modifying runtime
+images or the browser SDK.
 
 The issuer now implements durable admission/quota allocation, exact-batch Type 2
 signing and complete-response persistence, with a permissioned local HTTP mode.

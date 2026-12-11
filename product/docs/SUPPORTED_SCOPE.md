@@ -3,7 +3,8 @@
 This is a single-host reference integration, not a highly available service or
 a claim of general production readiness. Use [RELEASE_ACCEPTANCE.md](RELEASE_ACCEPTANCE.md)
 for the accepted executable freeze and its exact receipts. Later source changes
-do not update that accepted bundle automatically.
+do not update that accepted bundle automatically. For the local F02 token-theft
+and single-redemption judge harness, see [JUDGE_DEMO.md](JUDGE_DEMO.md).
 
 | Area | Implemented scope | Boundary |
 | --- | --- | --- |
