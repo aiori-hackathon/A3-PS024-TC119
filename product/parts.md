@@ -1105,3 +1105,62 @@ has not started; remaining readiness work is in the parent
 - These runs exercise isolated Node/WebCrypto actors over real TLS 1.3 rather
   than native Chromium UI; `9c8a6f3` remains the accepted offline bundle, and
   F03–F06 have not started.
+
+## Finals readiness F03 - completed 11 December 2026
+
+### Changes
+
+- Reviewed and finalized the host-side F03 shared-egress fixture and read-only
+  preflight under `product/scripts/`: `shared-egress.mjs`,
+  `egress-network.mjs`, `egress-client.mjs`, `egress-report.mjs`,
+  `preflight.mjs`, and `check-egress.mjs`.
+- Fixed two concrete defects found during focused cancellation and RPC review:
+  - Added pre-aborted `AbortSignal` rejection in `createProxyFetch` and
+    `ProxyAgent.createConnection`, plus a `if (finished)` guard on `req.on('connect')`
+    and timeout clearing on `secureConnect` in `egress-client.mjs`.
+  - Extracted `attachJsonLineRpc` in `shared-egress.mjs`, prevented post-ready
+    `{ready: true}` messages from stalling pending RPCs, killed timed-out
+    sidecars on deadline, and added private `/inventory/accounts.json`
+    verification that `client-1` and `client-1-alias` share a principal while
+    `client-2` is distinct (without exporting any identifier).
+- Expanded `check-egress.mjs` from 41 to **63 assertions**, adding prompt
+  settlement regressions for malformed JSON, extra keys, wrong request IDs,
+  `ok: false` child errors, mid-call child exit, and post-ready stray lines;
+  local ephemeral `127.0.0.1` adapter cancellation tests before connection,
+  during `CONNECT`, and during `TLS` setup; HTTP body/method/header/redirect/CA/SNI/no-fallback/no-anonymous-credential
+  contracts; receipt redaction; and `egress-report.mjs` CLI checks.
+- Added [SHARED_EGRESS.md](docs/SHARED_EGRESS.md) and links from
+  `product/README.md`, [SUPPORTED_SCOPE.md](docs/SUPPORTED_SCOPE.md),
+  [FINAL_DEMO.md](docs/FINAL_DEMO.md), and `product/web/package.json`
+  (`test:egress`).
+
+### Verification and limits
+
+- Syntax checks (`node --check`) across all six F03 scripts,
+  `node product/scripts/check-egress.mjs` / `npm.cmd --prefix product/web run test:egress`
+  (**63 assertions passed**), `npm.cmd --prefix product/web run typecheck`, and
+  `npm.cmd --prefix product/web run test:contracts` (**139 assertions passed**)
+  all passed.
+- Verified standalone `node product/scripts/preflight.mjs` against an
+  unprovisioned environment fails closed (`exit 1`,
+  `{"state":"UNAVAILABLE","reason":"read-only-preflight-unavailable","authority_changed":false}`)
+  without creating `tokenforge-product` volumes.
+- Retained earlier receipts honestly: `product/evidence/egress-d8ab31fd6292/`
+  (`FAILED`, missing `--network-alias` before the alias fix, confirmed cleanup,
+  refused by `egress-report.mjs` with `exit 1`) and
+  `product/evidence/egress-3eed17585ab3/` (initial `PASS` across all six
+  checkpoints, verified by `egress-report.mjs`).
+- Post-fix bounded live sequence (`product/evidence/egress-747e2afd4ba5/`):
+  **PASS across all 6 checkpoints** against the packaged TLS/Nginx/Rust/Redis
+  services after 60-second VM clock activation (`topology` `0/0`,
+  `route-controls` `0/0`, `shared-access` `0/0`, `client-a-exhaustion` `5/5`,
+  `alias-refusal` `5/5`, `client-b-independent` `6/6`; `53` witness/proxy
+  connections; confirmed fencing and cleanup), verified by
+  `node product/scripts/egress-report.mjs product/evidence/egress-747e2afd4ba5/report.json`.
+- Confirmed `judge-controller.lock` is absent, zero `tokenforge-check-*`
+  containers, networks, or volumes remain, and `tokenforge-product:finals`
+  images/SDK public API/cryptography/legacy `src/` remain unchanged (`9c8a6f3`
+  accepted bundle preserved).
+- This exercises the compiled TS SDK in isolated Node containers rather than
+  native browser proxy/CORS settings, public VPNs, or unique-human identity.
+  F04–F06 have not started.

@@ -1,0 +1,125 @@
+// Isolated client container: actual compiled SDK with a fixed CONNECT transport.
+import {request as httpsRequest,Agent} from 'node:https';
+import {request as httpRequest} from 'node:http';
+import {connect as tlsConnect} from 'node:tls';
+import {connect as tcpConnect} from 'node:net';
+import {createInterface} from 'node:readline';
+import {resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {createClient,TokenForgeError} from '../web/src/sdk.ts';
+import * as c from '../web/src/protocol.ts';
+
+const allowed=new Set(['app.localhost:8443','issuer.localhost:8443','gateway.localhost:8443']);
+let ca,policy,client,cookie='',csrf='',configured=false,busy=false,anonymousCredentials=0,tlsVerified=0,testSni,lastAdmissionStatus=null;
+
+export class ProxyAgent extends Agent{
+  constructor(options={}){
+    super(options);
+    this.proxyHost=options.proxyHost??'proxy';
+    this.proxyPort=options.proxyPort??8080;
+    this.targetPort=options.targetPort??8443;
+    this.getCa=options.getCa??(()=>ca);
+    this.getTestSni=options.getTestSni??(()=>testSni);
+    this.onTlsVerified=options.onTlsVerified??(()=>{tlsVerified++;});
+    this.pendingConnections=new Set();
+  }
+  destroy(){for(const item of [...this.pendingConnections])item.cancel();super.destroy();}
+  createConnection(options,callback){
+    if(options.signal?.aborted){callback(Object.assign(Error('tunnel unavailable'),{code:'TRANSPORT_UNAVAILABLE'}));return;}
+    if(!allowed.has(options.servername+':8443')){callback(Error('unapproved TLS authority'));return;}
+    const req=httpRequest({hostname:this.proxyHost,port:this.proxyPort,path:options.servername+':'+this.targetPort,method:'CONNECT',agent:false,headers:{host:options.servername+':'+this.targetPort}});
+    let finished=false,secured;const item={cancel:()=>fail()};this.pendingConnections.add(item);
+    const fail=(code='TRANSPORT_UNAVAILABLE')=>{if(finished)return;finished=true;this.pendingConnections.delete(item);req.destroy();secured?.destroy();callback(Object.assign(Error('tunnel unavailable'),{code}));};
+    req.setTimeout(2500,()=>{req.destroy();fail();});req.on('error',()=>fail());
+    req.on('connect',(response,socket,head)=>{
+      if(finished){socket.destroy();return;}
+      if(response.statusCode!==200||head.length){socket.destroy();fail();return;}
+      secured=tlsConnect({socket,servername:this.getTestSni()??options.servername,ca:this.getCa(),rejectUnauthorized:true,minVersion:'TLSv1.3',maxVersion:'TLSv1.3'});
+      secured.setTimeout(5000,()=>secured.destroy());
+      secured.on('error',error=>fail(['UNABLE_TO_VERIFY_LEAF_SIGNATURE','SELF_SIGNED_CERT_IN_CHAIN','UNABLE_TO_GET_ISSUER_CERT_LOCALLY','DEPTH_ZERO_SELF_SIGNED_CERT'].includes(error.code)?'UNTRUSTED_CA':/unrecognized[_ ]name/i.test(error.message)?'SNI_REJECTED':'TRANSPORT_UNAVAILABLE'));
+      secured.once('close',()=>{if(!finished)fail();});
+      secured.once('secureConnect',()=>{if(finished){secured.destroy();return;}finished=true;this.pendingConnections.delete(item);secured.setTimeout(0);this.onTlsVerified();callback(null,secured);});
+    });req.end();
+  }
+}
+
+export function createProxyFetch({proxyHost='proxy',proxyPort=8080,targetPort=8443,getCa=()=>ca,getTestSni=()=>testSni,onAnonymousCredential=()=>{anonymousCredentials++;},onTlsVerified=()=>{tlsVerified++;}}={}){
+  return async function throughProxy(url,options={}){
+    const u=new URL(url);if(u.protocol!=='https:'||!allowed.has(u.host)||u.username||u.password||u.hash)throw Error('unapproved request');
+    if(options.redirect&&options.redirect!=='error')throw Error('redirect policy refused');
+    const headers=new Headers(options.headers);headers.set('host',u.host);headers.set('origin','https://app.localhost:8443');headers.set('connection','close');
+    if(u.hostname!=='app.localhost'&&(headers.has('cookie')||headers.has('authorization'))){onAnonymousCredential();throw Error('identity on anonymous route');}
+    const body=options.body===undefined?undefined:typeof options.body==='string'?Buffer.from(options.body):Buffer.from(options.body);
+    if(body){if(body.length>65536)throw Error('request bound');headers.set('content-length',String(body.length));}
+    if(options.signal?.aborted)throw Object.assign(Error('proxy transport unavailable'),{code:'TRANSPORT_UNAVAILABLE'});
+    const agent=new ProxyAgent({keepAlive:false,maxSockets:1,proxyHost,proxyPort,targetPort,getCa,getTestSni,onTlsVerified});
+    try{return await new Promise((resolvePromise,reject)=>{
+      let settled=false;const fail=error=>{if(settled)return;settled=true;reject(Object.assign(Error('proxy transport unavailable'),{code:['UNTRUSTED_CA','SNI_REJECTED'].includes(error?.code)?error.code:'TRANSPORT_UNAVAILABLE'}));};
+      const req=httpsRequest({hostname:u.hostname,port:targetPort,servername:u.hostname,path:u.pathname+u.search,method:options.method??'GET',agent,headers:Object.fromEntries(headers),signal:options.signal},r=>{
+        if(r.statusCode>=300&&r.statusCode<400){req.destroy();fail();return;}
+        let size=0;const chunks=[];r.on('data',b=>{size+=b.length;if(size>65536)req.destroy();else chunks.push(b);});r.on('error',fail);r.on('close',()=>{if(!settled&&!r.complete)fail();});
+        r.on('end',()=>{if(settled)return;settled=true;const h=new Headers();for(const [k,v] of Object.entries(r.headers))if(v!==undefined)h.set(k,Array.isArray(v)?v.join(', '):v);
+          resolvePromise(new Response([204,304].includes(r.statusCode)?null:Buffer.concat(chunks),{status:r.statusCode,headers:h}));});
+      });req.setTimeout(5000,()=>{req.destroy();fail();});req.on('error',fail);req.end(body);
+    });}finally{agent.destroy();}
+  };
+}
+
+const throughProxy=createProxyFetch();
+const app=path=>'https://app.localhost:8443'+path;
+async function login(code){
+  const r=await fetch(app('/app/login'),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code}),redirect:'error'});
+  if(!r.ok)throw Error('login refused');cookie=r.headers.get('set-cookie')?.split(';')[0]??'';if(!cookie)throw Error('cookie unavailable');
+  const s=await fetch(app('/app/session'),{headers:{cookie},redirect:'error'});if(!s.ok)throw Error('session unavailable');csrf=(await s.json()).csrf;
+}
+const admit=async descriptor=>{
+  const r=await fetch(app('/app/admit'),{method:'POST',headers:{cookie,'content-type':'application/json','x-tokenforge-csrf':csrf},body:c.encode('GrantDescriptor',descriptor),redirect:'error'});
+  lastAdmissionStatus=r.status;
+  if(!r.ok)throw new TokenForgeError(r.status===403?'ADMISSION_DENIED':'ADMISSION_UNAVAILABLE');return r.json();
+};
+async function probeDirect(host,port){return new Promise(resolvePromise=>{let done=false;const socket=tcpConnect({host,port});const finish=connected=>{if(done)return;done=true;socket.destroy();resolvePromise({connected});};socket.once('connect',()=>finish(true));socket.once('error',()=>finish(false));socket.setTimeout(1500,()=>finish(false));});}
+async function command(op,input){
+  if(op==='setup'){
+    if(configured||!input||Object.keys(input).sort().join(',')!=='ca,code,policy')throw Error('invalid setup');
+    ca=input.ca;policy=input.policy;await login(input.code);client=await createClient({policy});configured=true;return {configured:true};
+  }
+  if(op==='transport-init'){
+    if(configured||!input||Object.keys(input).sort().join(',')!=='ca,policy')throw Error('invalid init');ca=input.ca;policy=input.policy;return {configured:true};
+  }
+  if(!ca)throw Error('not initialized');
+  if(op==='route-probe'){
+    try{const r=await fetch('https://issuer.localhost:8443/v2/holder/config',{redirect:'error'});return {available:r.ok};}catch{return {available:false};}
+  }
+  if(op==='direct-probe'){
+    if(!input||Object.keys(input).sort().join(',')!=='host,port'||!/^172\.|^10\.|^192\.168\./.test(input.host)||![8443,9443].includes(input.port))throw Error('invalid direct probe');return probeDirect(input.host,input.port);
+  }
+  if(op==='unexpected-target')return new Promise(resolvePromise=>{const q=httpRequest({hostname:'proxy',port:8080,method:'CONNECT',path:'example.invalid:443',agent:false});q.on('connect',(r,s)=>{s.destroy();resolvePromise({refused:r.statusCode===403});});q.on('error',()=>resolvePromise({refused:false}));q.setTimeout(2500,()=>q.destroy());q.end();});
+  if(op==='tls-negative'){
+    const original=ca;let bad_ca=false,bad_sni=false;
+    try{ca=undefined;try{await fetch('https://issuer.localhost:8443/v2/holder/config',{redirect:'error'});}catch(error){bad_ca=error.code==='UNTRUSTED_CA';}
+      ca=original;testSni='wrong.localhost';try{await fetch('https://issuer.localhost:8443/v2/holder/config',{redirect:'error'});}catch(error){bad_sni=error.code==='SNI_REJECTED';}
+    }finally{ca=original;testSni=undefined;}return {bad_ca,bad_sni};
+  }
+  if(!configured)throw Error('not configured');
+  if(op==='acquire'){
+    lastAdmissionStatus=null;
+    try{const count=await client.acquire({admit});return {accepted:true,count,admission_status:lastAdmissionStatus,reason:null};}
+    catch(error){return {accepted:false,count:client.status.available,admission_status:lastAdmissionStatus,reason:error instanceof TokenForgeError&&error.code==='ADMISSION_DENIED'?'ADMISSION_DENIED':'UNAVAILABLE'};}
+  }
+  if(op==='read'){
+    const data=await client.readResource();return {delivered:data==='TokenForge protected research brief',remaining:client.status.available};
+  }
+  if(op==='stats')return {anonymous_credentials:anonymousCredentials,tls_verified:tlsVerified,available:client.status.available};
+  throw Error('unknown command');
+}
+if(process.argv[1]&&resolve(process.argv[1]).toLowerCase()===fileURLToPath(import.meta.url).toLowerCase()){
+  globalThis.fetch=throughProxy;
+  createInterface({input:process.stdin}).on('line',async line=>{
+    let id=0;try{if(busy||line.length>20000)throw Error('busy');busy=true;const message=JSON.parse(line);
+      if(!message||Object.keys(message).sort().join(',')!=='id,input,op'||!Number.isSafeInteger(message.id))throw Error('invalid');id=message.id;
+      console.log(JSON.stringify({id,ok:true,data:await command(message.op,message.input)}));
+    }catch{console.log(JSON.stringify({id,ok:false,error:'client-operation-failed'}));}finally{busy=false;}
+  });
+  process.stdin.on('end',()=>process.exit(0));
+  console.log(JSON.stringify({ready:true,role:'client'}));
+}

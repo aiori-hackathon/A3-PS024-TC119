@@ -3,7 +3,9 @@
 Run commands from the repository root, or the root of the exported bundle.
 For the separate F02 automated/interactive local judge harness exercising
 token-only theft resistance against the packaged services, see
-[JUDGE_DEMO.md](JUDGE_DEMO.md) in the full repository.
+[JUDGE_DEMO.md](JUDGE_DEMO.md) in the full repository. For the F03
+shared-egress proxy fixture and read-only preflight, see
+[SHARED_EGRESS.md](SHARED_EGRESS.md).
 Docker Desktop's Linux engine, Node 24 and a browser must already be installed.
 Application startup needs no npm install, Rust compiler, registry pull or
 Cloudflare API. The browser SDK is precompiled into the runtime image.

@@ -13,7 +13,11 @@ or relabel its browser receipts as tests of this change. Finals F02 adds the
 local host-side [judge demonstration controller](docs/JUDGE_DEMO.md) to exercise
 token-only theft resistance, owner redemption, immediate replay refusal, and
 optional concurrency against the packaged services without modifying runtime
-images or the browser SDK.
+images or the browser SDK. Finals F03 adds the bounded
+[shared-egress fixture and read-only preflight](docs/SHARED_EGRESS.md)
+exercising the compiled TS SDK through one controlled CONNECT proxy and TCP
+witness against the packaged services without modifying runtime images or the
+accepted `9c8a6f3` release bundle.
 
 The issuer now implements durable admission/quota allocation, exact-batch Type 2
 signing and complete-response persistence, with a permissioned local HTTP mode.
