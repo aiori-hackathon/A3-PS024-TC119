@@ -6,6 +6,12 @@ Privacy Pass Type 2. The existing implementation, IP baseline and ARC remain in
 
 ## Current status
 
+Start with [supported scope and evidence boundaries](docs/SUPPORTED_SCOPE.md).
+Component-stage records below describe their original modes and checks; managed
+deployment and the accepted frozen bundle have separate evidence. Finals F01
+corrects logout confirmation in source; it does not replace the accepted bundle
+or relabel its browser receipts as tests of this change.
+
 The issuer now implements durable admission/quota allocation, exact-batch Type 2
 signing and complete-response persistence, with a permissioned local HTTP mode.
 See [issuer commands, boundaries and checks](docs/ISSUER_SERVICE.md). It has no
@@ -178,8 +184,12 @@ cargo test -p tokenforge-protocol -p tokenforge-issuer -p tokenforge-gateway --l
 
 Keep runtime secrets, databases and evidence out of Git. Existing Type 2 token
 bytes and legacy contracts stay unchanged; the holder product gets its own
-versioned application contract. Native browser acceptance, persistent wallet
-recovery and deployed browser/TLS latency benchmarks are still pending.
+versioned application contract. Native Chromium acceptance of the packaged TLS
+deployment and the frozen rehearsals passed within their recorded scope.
+Persistent wallet recovery and packaged native-browser/persistent-disk latency
+measurements remain outside the accepted release. See the
+[current scope table](docs/SUPPORTED_SCOPE.md) and
+[release acceptance](docs/RELEASE_ACCEPTANCE.md) for the exact distinction.
 
 Local optimized protocol/primitive benchmarks use the private commands in
 [BENCHMARKS.md](docs/BENCHMARKS.md). Their reports separate Unix-socket timings,

@@ -1,8 +1,11 @@
 # Local security hardening and evidence
 
 This gate covers the holder product's local parsers, primitives, HTTP boundaries
-and bounded hostile workloads. It is not a security audit or a claim that the
-final TLS/deployment bundle is already tested. Legacy IP/ARC code is unchanged.
+and bounded hostile workloads. It is not a security audit. These component-stage
+checks do not themselves establish deployed TLS acceptance. Subsequent packaged
+TLS/native-browser evidence and the accepted freeze are recorded separately in
+[DEPLOYMENT.md](DEPLOYMENT.md) and [RELEASE_ACCEPTANCE.md](RELEASE_ACCEPTANCE.md).
+Legacy IP/ARC code is unchanged.
 
 ## Harness panic investigation
 
@@ -129,11 +132,13 @@ Aggregate development reports are ignored files under `product/evidence/`.
 They carry actual results, source/time information and declared scope; they
 never embed tokens, vouchers, proofs, raw private admission data or secret keys.
 A missing report or an earlier PASS is not evidence a new run succeeded. Read
-the actual process exit status and source identity. Release evidence still needs
-the clean final artifact/environment at the final freeze.
+the actual process exit status and source identity. The clean final freeze and
+its environment are recorded separately in [RELEASE_ACCEPTANCE.md](RELEASE_ACCEPTANCE.md).
 
 Actual CA/SNI failures, trusted TLS and native browser CORS across the packaged
-deployment remain the deployment gate. Existing routed Chrome tests cannot
-prove those properties. Firefox/WebKit support is not claimed without execution.
-Matched performance/capacity measurements, operational retention/pruning and
-release packaging remain separate later parts.
+deployment passed the separate deployment gate. Existing routed Chrome tests
+cannot prove those properties. Firefox/WebKit support is not claimed without
+execution. Matched performance/capacity results and release packaging are
+recorded in [BENCHMARK_RESULTS.md](BENCHMARK_RESULTS.md) and
+[RELEASE_ACCEPTANCE.md](RELEASE_ACCEPTANCE.md). Automatic operational
+retention/pruning remains unimplemented; see [SUPPORTED_SCOPE.md](SUPPORTED_SCOPE.md).

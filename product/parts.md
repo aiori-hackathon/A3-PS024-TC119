@@ -1002,3 +1002,46 @@ IP/ARC change was added. No fresh-OS/physically-disconnected-host, HA, extended
 uptime or production performance guarantee is implied. The final receipt
 documentation commit does not change the frozen executable/source artifact.
 Main remains untouched; presentation preparation/startup is in FINAL_DEMO.md.
+
+## Finals readiness F01 - completed 11 December 2026
+
+### Changes
+
+- Corrected the actual example frontend logout handler: successful HTTP
+  acknowledgement is required before displaying confirmed sign-out. HTTP
+  refusal, network failure and five-second timeout explicitly leave logout
+  unconfirmed and preserve the tab wallet. No retry/refund is automatic.
+- Confirmed logout discards wallet/resource display and shows `Signed out`.
+  It no longer makes a new issuer/config request as part of logout. The next
+  explicit sign-in creates an empty client; existing principal quota is retained.
+- Added `check-logout-ui.mjs` / `npm.cmd --prefix product/web run test:logout`
+  against the actual frontend with synthetic DOM/SDK/session transport.
+- Extended the existing real Chrome/Rust bridge to verify HTTP 403/500 refusal,
+  response loss after real session revocation, reload session truth and sign-in
+  after acknowledged logout without quota refill.
+- Added [SUPPORTED_SCOPE.md](docs/SUPPORTED_SCOPE.md). Corrected stale current
+  status wording in the entry point, lifecycle, browser and hardening guides;
+  historical checks retain their original scope and source identities.
+
+### Verification and limits
+
+- Focused logout UI suite: **53 assertions passed**. Includes successful logout,
+  HTTP refusal/server failure, transport loss before/after simulated revocation,
+  timeout, retained wallet and explicit next sign-in.
+- TypeScript typecheck, SDK/frontend bundling, all **139 contract checks** and
+  whitespace/diff checks passed.
+- Real Chrome 158.0.8127.108 / Rust / Redis routing-bridge journey: **38 assertions
+  passed**, with four independent resource deliveries. Logout failure checks
+  added no protected delivery. Synthetic containers and volume were cleaned by
+  the existing harness; ordinary demo state was not used.
+- The first integration attempt could not connect because Docker's Linux engine
+  was stopped. Docker Desktop was started, then the check passed. This was an
+  environment prerequisite failure, not a failed logout assertion.
+- These checks are not native-TLS acceptance of a new package. The frozen
+  `9c8a6f3` bundle remains the accepted fallback; no release or historical
+  benchmark was relabelled. No dependency download or Rust/backend change was
+  needed. Legacy IP/ARC and main remain untouched.
+
+F01 is complete after its commit. F02 (theft/owner/replay judge evidence view)
+has not started; remaining readiness work is in the parent
+`finals_readiness_plan.md`.

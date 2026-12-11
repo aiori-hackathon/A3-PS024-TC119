@@ -32,7 +32,7 @@ async function start(){
 function call(input){const next=chain.then(()=>{if(failed)throw new Error('private bridge closed');return new Promise((resolve,reject)=>{
   const timer=setTimeout(()=>reject(new Error('private bridge timeout')),60000);pending={resolve,reject,timer};bridge.stdin.write(JSON.stringify(input)+'\n');});});chain=next.catch(()=>{});return next;}
 function responseHeaders(raw){return Object.fromEntries(raw.split('\r\n').slice(1).filter(Boolean).map(line=>{const i=line.indexOf(':');return[line.slice(0,i).toLowerCase(),line.slice(i+1).trim()];}));}
-const records=[],publicKeys=new Set(),errors=[];let dropAdmission=true,dropIssuance=true,dropResource=false,lastDescriptor;
+const records=[],publicKeys=new Set(),errors=[];let dropAdmission=true,dropIssuance=true,dropResource=false,lastDescriptor,logoutFault;
 try{
   await start();const seed=await call({op:'bootstrap'}),appOrigin=seed.app_origin,allowed=new Set([appOrigin,seed.policy.issuer_origin,seed.policy.gateway_origin]);
   const executablePath=[process.env.TOKENFORGE_BROWSER_PATH,'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe','C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'].find(p=>p&&existsSync(p));
@@ -42,11 +42,16 @@ try{
       crypto.subtle.generateKey=async(...args)=>{const result=await original(...args);if(args[0]?.name==='ECDSA')globalThis.__tfKeyModes.push(result.privateKey.extractable);return result;};});
     await ctx.route('**/*',async route=>{
       const req=route.request(),url=new URL(req.url());if(!allowed.has(url.origin))return route.abort();
+      // Test-only HTTP refusals before revocation; production routes are unchanged.
+      if(url.pathname==='/app/logout'&&(logoutFault===403||logoutFault===500))
+        return route.fulfill({status:logoutFault,contentType:'application/json',body:'{}'});
       const headers=await req.allHeaders(),body=req.postData()??'';
       const forwarded=Object.entries(headers).filter(([k])=>['origin','cookie','authorization','x-tokenforge-csrf','access-control-request-method','access-control-request-headers'].includes(k))
         .map(([k,v])=>`${k}: ${v}\r\n`).join('');
       const result=await call({op:'edge',host:url.host,path:url.pathname+url.search,method:req.method(),headers:forwarded,body});
       records.push({origin:url.origin,path:url.pathname,method:req.method(),bodyHash:hash(body),credential:!!headers.cookie||!!headers.authorization,status:result.status});
+      // Lose a real Rust logout response after the session was actually revoked.
+      if(url.pathname==='/app/logout'&&logoutFault==='after'&&result.status===200){logoutFault=undefined;return route.abort('failed');}
       if(url.pathname==='/app/admit'&&req.method()==='POST')lastDescriptor=JSON.parse(body);
       if(url.pathname==='/v2/holder/prepare'&&req.method()==='POST')publicKeys.add(hash(JSON.parse(body).holder_key_spki_b64url));
       if(result.status===200&&((dropAdmission&&url.pathname==='/app/admit')||(dropIssuance&&url.pathname==='/v2/holder/issue')||(dropResource&&url.pathname==='/v2/holder/redeem'))){
@@ -117,8 +122,26 @@ try{
   check('another admitted principal keeps its own allowance',(await honest.locator('#balance').textContent())==='5');
   await honest.locator('#read').click();await honest.waitForFunction(()=>document.querySelector('#balance')?.textContent==='4');
   evidence=JSON.parse((await call({op:'observations'})).body);check('honest principal receives its protected resource',evidence.resources_served===4);
-  await honest.locator('#signout').click();await honest.waitForFunction(()=>!document.querySelector('#login')?.hidden);
-  check('sign out clears the application session cookie',!(await third.cookies(appOrigin)).some(c=>c.name==='__Host-tokenforge-session'));
+  for(const status of [403,500]){
+    logoutFault=status;step=`logout HTTP ${status}`;
+    await honest.locator('#signout').click();await honest.waitForFunction(()=>document.querySelector('#message')?.textContent?.startsWith('Sign out was not confirmed'));
+    check(`logout ${status} preserves the wallet and sign-in state`,(await honest.locator('#balance').textContent())==='4'&&await honest.locator('#login').evaluate(el=>el.hidden));
+    check(`logout ${status} leaves actual Rust session usable`,await honest.evaluate(async()=>(await fetch('/app/session',{credentials:'same-origin'})).ok));
+  }
+  logoutFault='after';step='lost logout response after real revocation';
+  await honest.locator('#signout').click();await honest.waitForFunction(()=>document.querySelector('#message')?.textContent?.startsWith('Sign out unconfirmed'));
+  check('lost logout response preserves wallet without claiming success',(await honest.locator('#balance').textContent())==='4'&&await honest.locator('#login').evaluate(el=>el.hidden));
+  check('lost logout response follows real Rust session revocation',await honest.evaluate(async()=>(await fetch('/app/session',{credentials:'same-origin'})).status===401));
+  await honest.reload();await honest.waitForFunction(()=>document.querySelector('#message')?.textContent?.includes('Sign in with'));
+  check('reload resolves lost logout response to actual signed-out session',(await honest.locator('#balance').textContent())==='0');
+  // Use the alias profile for ordinary acknowledged logout, then sign in again.
+  step='acknowledged logout';await other.locator('#signout').click();await other.waitForFunction(()=>!document.querySelector('#login')?.hidden);
+  check('sign out clears the application session cookie',!(await second.cookies(appOrigin)).some(c=>c.name==='__Host-tokenforge-session'));
+  check('acknowledged logout shows signed-out state',(await other.locator('#state').textContent())==='Signed out');
+  await other.locator('#code').fill(seed.alias);await other.locator('#signin').click();await other.waitForFunction(()=>document.querySelector('#login')?.hidden);
+  await other.locator('#acquire').click();await other.waitForFunction(()=>document.querySelector('#state')?.textContent==='refused');
+  check('sign-in after acknowledged logout does not refill quota',(await other.locator('#balance').textContent())==='0');
+  evidence=JSON.parse((await call({op:'observations'})).body);check('logout failure checks never deliver another resource',evidence.resources_served===4);
   check('frontend has no uncaught JavaScript errors',errors.length===0);
   console.log(JSON.stringify({suite:'actual-browser-sdk-rust-application',checks,passed:true,browser:browser.version(),originArrivals:evidence.resources_served,
     scope:'browser routing bridge to actual Rust app/issuer/gateway and Redis; deployed TLS/certificate/DNS behavior not tested'}));
