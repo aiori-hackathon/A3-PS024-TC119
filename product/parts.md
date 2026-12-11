@@ -1216,3 +1216,55 @@ has not started; remaining readiness work is in the parent
 - Runtime images (`9c8a6f3`), SDK public API, cryptography, and legacy `src/`
   are unchanged; `judge-controller.lock` is absent and zero `tokenforge-check-*`
   containers or volumes remain. F05, F06, and optional F07 remain untouched.
+
+## Finals readiness F04 follow-up - completed 11 December 2026
+
+### Changes
+
+- Corrected [PRIVACY_THREAT_MODEL.md](docs/PRIVACY_THREAT_MODEL.md) to
+  distinguish narrow `/app/admit` handler inputs from full `app` edge-proxy
+  and `tls` (Nginx `1.30.8-1~trixie`) process visibility over decrypted
+  `/v2/holder/*` payloads, remove fixed `127.0.0.1` Nginx peer claims, clarify
+  shared edge/operator correlation limits, separate transient RAM observation
+  from persistence/logging/exports, tie log-driver behavior to the host Docker
+  daemon, and use canonical `frame('context', ...)` / `frame('proof', ...)`
+  descriptions rather than literal concatenation.
+- Narrowed sink-audit claims across [PRIVACY_THREAT_MODEL.md](docs/PRIVACY_THREAT_MODEL.md)
+  and [REQUIREMENTS_EVIDENCE.md](docs/REQUIREMENTS_EVIDENCE.md) to finite
+  24-canary observations plus source/config inspection.
+- Updated [INTEGRATION.md](docs/INTEGRATION.md) with exact `sdk.ts` /
+  `contracts/holder-v2.json` retry rules (`202 ISSUANCE_PENDING` and
+  `503 ISSUANCE_BUSY` vs. terminal `503 DEPENDENCY_UNCERTAIN` / `503 BUSY`),
+  post-dispatch `DEPENDENCY_UNCERTAIN` vs. `RESOURCE_OUTCOME_UNCERTAIN`
+  behavior, and an explicit note that the packaged `9c8a6f3` frontend predates
+  F01 (`3e17fde`).
+- Updated `product/scripts/check-integration-sinks.mjs` to inspect Redis guard
+  hash fields and spent string values/TTLs, scan post-`stop` shutdown container
+  logs, verify quiescent SQLite only after `stop` + `compose down`, record
+  `controller.source_scope`, `sdk_bundle_hash`, `deployment`, `sink_audit`, and
+  sanitized failure `phase`/`reason`.
+- Added offline receipt verifier `product/scripts/verify-integration-sinks.mjs`
+  and wired `verify:integration-sinks` in `product/web/package.json`.
+
+### Verification and limits
+
+- `node product/scripts/verify-integration-sinks.mjs --self-test`
+  (`npm.cmd --prefix product/web run verify:integration-sinks`): **12
+  assertions passed** (missing check, canary hit, missing metrics/sink audit,
+  failed under `--require-pass`, unexpected extra fields, retained `FAILED`
+  receipt, and SHA-256 tamper check).
+- Targeted live rerun (`product/evidence/integration-sinks-865bc2c57b03/report.json`,
+  preserving earlier `integration-sinks-ad38aefed2ef` untouched): **16/16
+  checks passed** (`canary_markers_checked: 24`, `canary_hits: 0` across live
+  and shutdown logs, Nginx `nginx.conf`, `metrics.sock` `5/1/5/2`, Redis `6`
+  keys + guard/spent values/TTLs, and post-stop quiescent SQLite `0700`/`0600`
+  with `1` grant/`5` allocated). Verified by
+  `node product/scripts/verify-integration-sinks.mjs product/evidence/integration-sinks-865bc2c57b03/report.json`
+  (`PASS`, `checks: 16`).
+- Syntax checks, `93` markdown link checks, `typecheck`, `test:contracts`
+  (139), `test:logout` (53), `test:judge-report` (53), `test:egress` (63),
+  `git diff --check`, and credential pattern scan all passed.
+- Runtime images (`9c8a6f3`), SDK public API, cryptography, and legacy `src/`
+  remain unchanged; `judge-controller.lock` is absent and zero
+  `tokenforge-check-*` containers or volumes remain. F05, F06, and optional F07
+  have not started.

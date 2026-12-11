@@ -66,25 +66,38 @@ The complete runnable browser integration lives in
    is rejected (`400 INVALID_REQUEST`), and alias logins resolve to the same
    server principal (`403 ADMISSION_DENIED` once exhausted).
 4. **Exact issuance retry (no double quota debit)**:
-   If `admit` or `POST /v2/holder/issue` fails with a retryable error (`5xx`,
-   network uncertainty, or `202 ISSUANCE_PENDING`), SDK transitions to
-   `issuance-retry-available` and preserves the exact `descriptor`, `voucher`,
-   and blinded batch in tab memory. Calling `client.acquire({ admit })` again
-   resends the identical envelope and retrieves the durable `IssueResponse`
-   without charging quota a second time. (Tab reload loses pending state.)
+   If `admit` fails with `>= 500` (`ADMISSION_UNCERTAIN`) or `401` (`SIGN_IN_REQUIRED` in
+   `main.ts`), if `/v2/holder/issue` returns `202 ISSUANCE_PENDING` or `503 ISSUANCE_BUSY`
+   (`retry: "same-issuance"` in `contracts/holder-v2.json`), or if a transport/abort
+   failure prevents parsing an `Error` envelope (`TRANSPORT_UNCERTAIN`), the SDK
+   transitions to `issuance-retry-available` and preserves the exact `descriptor`,
+   `voucher`, and blinded batch in tab memory. Note that protocol errors with
+   `retry: "none"` (including `503 DEPENDENCY_UNCERTAIN` and `503 BUSY`) are terminal,
+   not retryable. Calling `client.acquire({ admit })` again resends the identical
+   envelope and retrieves the durable `IssueResponse` without charging quota a
+   second time. (Tab reload loses pending state.)
 5. **Resource access, expiry, refusal & uncertain outcome**:
    `client.readResource()` fetches a 30s `Nonce`, signs the canonical proof,
-   and removes the token from the tab wallet **before** sending `/v2/holder/redeem`.
+   and shifts the token out of the tab wallet **before** sending `/v2/holder/redeem`.
    - `200 text/plain` returns the protected body.
-   - `403`/`410` (`EXPIRED`, `ACCESS_DENIED`, `ALREADY_SPENT`, `GENERATION_RETIRED`)
-     sets `refused` or `expired`.
-   - Transport timeout or `502 RESOURCE_OUTCOME_UNCERTAIN` sets
-     `resource-outcome-uncertain` with zero automatic retry and zero refund.
+   - `403`/`410`/`400`/`503` protocol refusals (`ACCESS_DENIED`, `ALREADY_SPENT`,
+     `EXPIRED`, `GENERATION_RETIRED`, `INVALID_REQUEST`, `BUSY`, and
+     `DEPENDENCY_UNCERTAIN`, e.g. from a lost Redis claim ACK) set `state = 'refused'`
+     (or `'expired'`) and rethrow that `TokenForgeError` — note that if
+     `DEPENDENCY_UNCERTAIN` occurred during a claim ACK loss, the token was still
+     removed from the wallet and may already be spent in Redis.
+   - Origin failure after confirmed claim (`502 RESOURCE_OUTCOME_UNCERTAIN`) or a
+     transport drop/timeout after dispatch (`attempted && !refused`) sets
+     `state = 'resource-outcome-uncertain'` and throws
+     `TokenForgeError('RESOURCE_OUTCOME_UNCERTAIN')` with zero automatic retry or
+     refund.
 6. **Safe logout & wallet disposal**:
-   Send `POST /app/logout` with CSRF (`AbortSignal.timeout(5000)`). Only on a
-   confirmed `2xx` response call `client.dispose()`, clear session/resource state,
-   and leave server quota unchanged; on refusal or timeout, preserve the tab
-   wallet and warn the user that server logout is unconfirmed.
+   In the current source ([main.ts](../web/example/main.ts), updated in F01 `3e17fde`),
+   clicking Sign out sends `POST /app/logout` with CSRF (`AbortSignal.timeout(5000)`),
+   calls `client.dispose()` and clears session/resource state **only** on HTTP `2xx`,
+   and preserves the tab wallet with an unconfirmed warning on refusal or timeout.
+   Note: the packaged `tokenforge-product:finals` image (`9c8a6f3`) still carries
+   the pre-F01 compiled frontend bundle until a replacement freeze is built in F06.
 
 ## 3. Prerequisites & Operating Commands (Single-Host Package)
 
@@ -117,6 +130,9 @@ node product/scripts/preflight.mjs
 
 Trust `product/.runtime/tokenforge-product/ca.crt` in a dedicated browser profile
 only after verifying its SHA-256 fingerprint, then open `https://app.localhost:8443`.
+When running the `9c8a6f3` packaged image, note that its compiled frontend asset
+bundle predates F01 (`3e17fde` logout confirmation fix in `web/example/main.ts`);
+a replacement package freeze belongs to F06.
 
 ```powershell
 # Controlled stop (fences workers before stopping containers)
@@ -138,8 +154,11 @@ current 15-minute quota epoch and free port `8443`):
 
 ```powershell
 node product/scripts/check-integration-sinks.mjs
-# or via npm script:
+node product/scripts/verify-integration-sinks.mjs product/evidence/integration-sinks-RUN_ID/report.json
+node product/scripts/verify-integration-sinks.mjs --self-test
+# or via npm scripts:
 npm.cmd --prefix product/web run test:integration-sinks
+npm.cmd --prefix product/web run verify:integration-sinks
 ```
 
 This script compiles `product/web/src/sdk.ts` with `esbuild`, exercises
@@ -147,9 +166,11 @@ This script compiles `product/web/src/sdk.ts` with `esbuild`, exercises
 stack (including direct-origin `403` isolation, CORS preflight checks,
 browser-supplied `admission_principal` `400` refusal, simulated lost issuance
 response + exact retry recovery, 5 resource deliveries, alias non-refill, and
-confirmed logout), and audits live container logs, Nginx config, Redis keys,
-`metrics.sock`, and read-only SQLite tables for absence of synthetic canary
-credentials.
+confirmed logout), audits live/shutdown container logs, Nginx config, Redis keys
+and guard/spent values, and `metrics.sock`, then fences/stops the fixture before
+auditing the quiescent SQLite ledger for absence of 24 synthetic canary markers.
+Receipt verification (`verify-integration-sinks.mjs`) checks schema, expected
+checks, counts, and SHA-256 checksum (not third-party execution attestation).
 
 Browser-level UI tests (using Chrome `158.0.8127.108`) remain available via:
 

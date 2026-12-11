@@ -20,8 +20,8 @@ witness against the packaged services without modifying runtime images or the
 accepted `9c8a6f3` release bundle. Finals F04 adds the verified
 [privacy and threat model](docs/PRIVACY_THREAT_MODEL.md),
 [PS-024 requirements-to-evidence map](docs/REQUIREMENTS_EVIDENCE.md), and
-[single-host integration guide](docs/INTEGRATION.md) with canary sink
-verification (`check-integration-sinks.mjs`).
+[single-host integration guide](docs/INTEGRATION.md) with finite canary sink
+verification (`check-integration-sinks.mjs` and `verify-integration-sinks.mjs`).
 
 The issuer now implements durable admission/quota allocation, exact-batch Type 2
 signing and complete-response persistence, with a permissioned local HTTP mode.
