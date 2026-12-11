@@ -37,10 +37,10 @@ protocol measurements**, not isolated server latencies.
 | Observed property | Measured value / verification |
 | --- | --- |
 | **Independent origin & Redis spends** | `0 -> 25` origin deliveries (`35` UTF-8 bytes: `"TokenForge protected research brief"`) and `0 -> 25` Redis spends (`1` delivery + `1` spend reconciled after every access; `0` added by acquisitions). |
-| **Authority continuity** | `authority_stable: true` (same `generation` `c570a8a49b0e7cb755298950087787d4` and Redis `run_id` across all `30` actions); activation 60s clock preflight `PASS`; started with `898,987 ms` remaining in real 15-min UTC epoch after waiting `235 s` for epoch boundary. |
+| **Authority continuity** | `authority_stable: true` (same `generation` `c570a8a49b0e7cb755298950087787d4` and Redis `run_id` across all `30` actions); activation 60s clock preflight `PASS`; `898,987 ms` remaining in the real 15-min UTC epoch recorded at **fixture setup start** (after waiting `235 s` for the epoch boundary, before `init`, `start`, and the 60s activation clock check). |
 | **Browser & TLS path** | Chromium `158.0.8127.108` (`ignoreHTTPSErrors: false`, `--no-proxy-server`); untrusted CA refused (`ERR_CERT_AUTHORITY_INVALID`) before disposable `Default/ServerCertificate` trust add and refused again after removal; Windows/normal browser trust untouched; `TLS 1.3` to `127.0.0.1:8443` in secure context. |
 | **Nginx connection & CORS policy** | `http/1.1` with `keepalive_timeout 0`, `ssl_session_tickets off`, `ssl_session_cache off`: `215` HTTP responses observed by read-only CDP with `0` connections reused (`connections_reused: 0`), `80` CORS `OPTIONS` preflights (`0` credentialed), `0` credentials on anonymous issuer/gateway routes. |
-| **SQLite & named-volume storage** | Named Docker volume `ledger` (`driver: local`, container mount `/ledger` `fstype: ext4`); post-stop quiescent inspection confirmed `PRAGMA journal_mode = wal`, `PRAGMA synchronous = 2` (`FULL`), `ledger.sqlite3 = 147,456` bytes (`wal = 0`, `shm = 0`), `988,818,325,504` bytes filesystem free. **Limitation**: Docker Desktop WSL virtual disk; `sync` calls do not measure physical SSD `fsync` latency or prove real power-loss survival. |
+| **SQLite & named-volume storage** | Named Docker volume `ledger` (`driver: local`, container mount `/ledger` `fstype: ext4`); post-stop quiescent database header confirmed persistent `PRAGMA journal_mode = wal`, `ledger.sqlite3 = 147,456` bytes (`wal = 0`, `shm = 0`), `988,818,325,504` bytes filesystem free. Writer `PRAGMA synchronous = FULL` (`2`) is established by inspected frozen source [storage.rs](../rust/issuer/src/storage.rs#L124-L147) built into `9c8a6f3`, not by a post-stop reader connection pragma. **Limitation**: Docker Desktop WSL virtual disk; `sync` calls do not measure physical SSD `fsync` latency or prove real power-loss survival. |
 | **Host & container limits** | Windows host (`win32`) `12th Gen Intel(R) Core(TM) i5-1235U`, `12` logical CPUs, `16,832,090,112` bytes RAM; Compose caps: `app` & `managed` `2` CPUs / `512m` / `128` pids each; `redis` `1` CPU / `96m` / `32` pids; `tls` `1` CPU / `64m` / `32` pids. |
 | **Cleanup & isolation** | Manual fence acknowledged, `compose down` completed, zero `tokenforge-check-*` containers/volumes retained, disposable browser profile deleted, `judge-controller.lock` absent. |
 
@@ -92,13 +92,35 @@ All `30` offered actions succeeded (`0` failures, `0` refusals, `0` timeouts).
   (dirty while adding F05 tooling/plan); controller source hash
   `1ec9ab872e1e39d0c1abed721b8e0d252a7d1861f801a1a5b842cdb6cf29d5f8`; frozen plan
   hash `8f70d4960bdc873857f9989f42ebe595e02151d66a0c17843f21167f937092de`.
-- **Ignored local receipt (`run 3ccf1062910a`)**:
+- **Ignored local receipt (`run 3ccf1062910a`, preserved `v1`)**:
   `product/evidence/deployed-browser-3ccf1062910a/report.json` (`report.sha256`
   `658724e4c7034cf852ae92a00df1027764711906b95a6ed676a25387481fa56e`, static
   strict-CSP `index.html`).
 
+### Follow-up interpretation addendum (11 December 2026)
+
+The saved receipt `3ccf1062910a` (`schema: tf-f05-deployed-browser-1`) is
+preserved unmodified with its original hashes and raw samples. Two fields in that
+historical `v1` JSON require explicit interpretation:
+
+1. `environment.storage.sqlite_synchronous: 2` in `v1` came from querying
+   `PRAGMA synchronous` on the fresh post-stop read-only `node:sqlite`
+   connection. Because `PRAGMA synchronous` is per-connection, a fresh reader
+   returning `2` does not independently observe the earlier Rust writer's
+   setting; writer `synchronous = FULL` (`2`) comes from inspected frozen source
+   [storage.rs](../rust/issuer/src/storage.rs#L124-L147) compiled into the
+   measured `9c8a6f3` image. Future runs use schema `tf-f05-deployed-browser-2`,
+   which separates database-header `sqlite_journal_mode` from
+   `writer_synchronous_evidence: "frozen-source-storage-rs-enforced"`.
+2. `prerequisites.epoch_remaining_start_ms: 898987` in `v1` was captured right
+   after the `235 s` epoch wait at **fixture setup start** (before `init`,
+   `start`, and the 60s `activate` clock check), not after activation or
+   immediately before action `0`. Future `v2` receipts record both
+   `epoch_remaining_at_setup_start_ms` and
+   `epoch_remaining_at_measurement_start_ms`.
+
 ```powershell
-# Offline collector & verifier regressions (21 + 4 checks)
+# Offline collector & verifier regressions (25 + 8 checks)
 npm.cmd --prefix product/web run verify:deployed-browser
 npm.cmd --prefix product/web run test:deployed-browser-collector
 

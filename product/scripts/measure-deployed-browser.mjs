@@ -221,7 +221,105 @@ export function buildActionEntry({
   };
 }
 
-function finalizeReport(report) {
+export class SanitizedFailure extends Error {
+  constructor(code) {
+    super(code);
+    this.name = 'SanitizedFailure';
+    this.code = code;
+  }
+}
+
+export async function executeOfferedAction({
+  report,
+  sampleIndex,
+  principalIndex,
+  tokenIndex,
+  operation,
+  expectedOriginBefore,
+  expectedSpendsBefore,
+  baselineAuthority,
+  runAction,
+  verifyCdp,
+  runObserve
+}) {
+  let uiResult = {status: 'failed', reason: 'ui-action-error', duration_ms: null, sawBusy: false};
+  let cdpOk = false;
+  let obs = null;
+  let stepReason = null;
+
+  try {
+    try {
+      uiResult = await runAction();
+    } catch {
+      uiResult = {status: 'failed', reason: 'ui-action-error', duration_ms: null, sawBusy: false};
+      stepReason = 'ui-action-error';
+    }
+    try {
+      cdpOk = !!(await verifyCdp());
+      if (!cdpOk && !stepReason) stepReason = uiResult.reason ?? 'cdp-verification-failed';
+    } catch {
+      cdpOk = false;
+      if (!stepReason) stepReason = 'cdp-collection-failed';
+    }
+    try {
+      obs = await runObserve();
+      if (baselineAuthority && obs.authorityDigest !== baselineAuthority) {
+        report.counts.authority_stable = false;
+        if (!stepReason) stepReason = 'authority-changed';
+      }
+    } catch {
+      obs = null;
+      if (!stepReason) stepReason = 'independent-observation-failed';
+    }
+  } finally {
+    const originAfter = obs ? obs.originDeliveries : null;
+    const spendsAfter = obs ? obs.spends : null;
+    const authorityDigest = obs ? obs.authorityDigest : null;
+    const expectedOriginAfter = operation === 'acquisition' ? expectedOriginBefore : expectedOriginBefore + 1;
+    const expectedSpendsAfter = operation === 'acquisition' ? expectedSpendsBefore : expectedSpendsBefore + 1;
+    const countsMatch = obs !== null
+      && originAfter === expectedOriginAfter
+      && spendsAfter === expectedSpendsAfter
+      && (!baselineAuthority || authorityDigest === baselineAuthority);
+    if (obs && !countsMatch && !stepReason) stepReason = 'counter-mismatch';
+
+    const effectiveUi = (uiResult.status === 'completed' && (!cdpOk || !countsMatch))
+      ? {...uiResult, status: 'failed', duration_ms: null, reason: uiResult.reason ?? stepReason ?? 'action-unverified'}
+      : uiResult;
+
+    const entry = buildActionEntry({
+      sampleIndex,
+      principalIndex,
+      tokenIndex,
+      operation,
+      uiResult: effectiveUi,
+      cdpOk,
+      originAfter,
+      spendsAfter,
+      authorityDigest
+    });
+    report.actions.push(entry);
+
+    if (obs) {
+      report.counts.origin_deliveries_after = originAfter;
+      report.counts.redis_spends_after = spendsAfter;
+    } else {
+      // Missing independent observation stays null rather than retaining 0.
+      report.counts.origin_deliveries_after = null;
+      report.counts.redis_spends_after = null;
+    }
+  }
+
+  const last = report.actions[report.actions.length - 1];
+  const expectedOriginAfter = operation === 'acquisition' ? expectedOriginBefore : expectedOriginBefore + 1;
+  const expectedSpendsAfter = operation === 'acquisition' ? expectedSpendsBefore : expectedSpendsBefore + 1;
+  if (last.status !== 'completed' || last.origin_deliveries_after !== expectedOriginAfter || last.redis_spends_after !== expectedSpendsAfter) {
+    throw new SanitizedFailure(stepReason ?? uiResult.reason ?? (operation === 'acquisition' ? 'acquisition-failed' : 'access-failed'));
+  }
+  return {entry: last, originAfter: last.origin_deliveries_after, spendsAfter: last.redis_spends_after};
+}
+
+export function finalizeReport(report) {
   let acqOff = 0, acqOk = 0, acqFail = 0, accOff = 0, accOk = 0, accFail = 0;
   const acqSamples = [];
   const accSamples = [];
@@ -347,6 +445,147 @@ async function runCollectorSelfTest() {
     await browser.close();
     await new Promise(r => server.close(r));
   }
+
+  // Case 5–8: Offered action is always retained (ordered, null duration/missing counters, non-PASS)
+  // when UI action finishes but CDP collection or independent observe() throws.
+  const baseTemplate = () => ({
+    schema: 'tf-f05-deployed-browser-2',
+    run: '112233445566',
+    at: '2026-12-11T15:00:00.000Z',
+    state: 'FAILED',
+    phase: 'measurement',
+    reason: null,
+    controller: {commit: 'b'.repeat(40), source_hash: 'c'.repeat(64), source_scope: 'scripts/measure-deployed-browser.mjs', dirty: false},
+    plan: {path: 'product/docs/DEPLOYED_TIMING_PLAN.md', sha256: 'd'.repeat(64)},
+    deployment: {
+      commit: 'e'.repeat(40), working_tree_dirty: false,
+      images: [
+        {reference: 'tokenforge-product:finals', id: 'sha256:' + '1'.repeat(64)},
+        {reference: 'tokenforge-product-tls:finals', id: 'sha256:' + '2'.repeat(64)},
+        {reference: 'tokenforge-product-redis:finals', id: 'sha256:' + '3'.repeat(64)}
+      ],
+      generation: '4'.repeat(32), redis_run_id: '5'.repeat(32),
+      served_app_js_sha256: '6'.repeat(64), served_index_html_sha256: '7'.repeat(64)
+    },
+    environment: {
+      browser: '158.0.8127.108', host_os: 'win32', host_cpu: 'Synthetic', host_logical_cpus: 12, host_ram_bytes: 16832090112,
+      container_limits: {app_cpus: 2, app_mem_limit: '512m', app_pids_limit: 128, managed_cpus: 2, managed_mem_limit: '512m', managed_pids_limit: 128, redis_cpus: 1, redis_mem_limit: '96m', redis_pids_limit: 32, tls_cpus: 1, tls_mem_limit: '64m', tls_pids_limit: 32},
+      storage: null, connection: null
+    },
+    prerequisites: {
+      clock_state: 'PASS', epoch_remaining_at_setup_start_ms: 700000, epoch_remaining_at_measurement_start_ms: 630000,
+      untrusted_ca_refused: true, trusted_tls_verified: true, trust_removed_refused: false,
+      windows_or_normal_browser_store_changed: false, certificate_errors_ignored: false, routing_bridge: false
+    },
+    counts: {
+      principals_planned: 5, acquisitions_offered: 0, acquisitions_completed: 0, acquisitions_failed: 0,
+      accesses_offered: 0, accesses_completed: 0, accesses_failed: 0,
+      origin_deliveries_before: 0, origin_deliveries_after: 0, redis_spends_before: 0, redis_spends_after: 0, authority_stable: true
+    },
+    actions: [],
+    summary: {
+      timing_source: 'browser-performance-now-ui-action',
+      acquisition: {n_offered: 0, n_completed: 0, first_acquisition_ms: null, min_ms: null, median_ms: null, max_ms: null, samples_ms: []},
+      access: {n_offered: 0, n_completed: 0, nested_within_principals: 5, min_ms: null, median_ms: null, max_ms: null, samples_ms: []}
+    },
+    cleanup: {fence_acknowledged: true, resources_removed: true, browser_profile_removed: true},
+    scope: 'synthetic collector regression'
+  });
+  const okAcqUi = {status: 'completed', duration_ms: 412.5, balanceText: '5'};
+  const okAccUi = {status: 'completed', duration_ms: 48.2, balanceText: '4'};
+  const authDigest = 'f'.repeat(64);
+
+  // Case 5: acquisition finishes in UI, then CDP fails.
+  {
+    const r = baseTemplate();
+    await assert.rejects(
+      () => executeOfferedAction({
+        report: r, sampleIndex: 0, principalIndex: 1, tokenIndex: null, operation: 'acquisition',
+        expectedOriginBefore: 0, expectedSpendsBefore: 0, baselineAuthority: authDigest,
+        runAction: async () => okAcqUi,
+        verifyCdp: async () => { throw Error('cdp down'); },
+        runObserve: async () => ({originDeliveries: 0, spends: 0, authorityDigest: authDigest})
+      }),
+      e => e instanceof SanitizedFailure && e.code === 'cdp-collection-failed'
+    );
+    r.state = r.actions.some(a => a.status === 'completed') ? 'INCONCLUSIVE' : 'FAILED';
+    r.reason = 'cdp-collection-failed';
+    finalizeReport(r);
+    validateDeployedBrowserReport(r, {requirePass: false});
+    assert.throws(() => validateDeployedBrowserReport(r, {requirePass: true}));
+    assert.equal(r.counts.acquisitions_offered, 1);
+    assert.equal(r.counts.acquisitions_completed, 0);
+    assert.equal(r.counts.acquisitions_failed, 1);
+    assert.equal(r.actions.length, 1);
+    assert.equal(r.actions[0].duration_ms, null);
+    checks++;
+  }
+
+  // Case 6: acquisition finishes in UI + CDP, then observe() throws.
+  {
+    const r = baseTemplate();
+    await assert.rejects(
+      () => executeOfferedAction({
+        report: r, sampleIndex: 0, principalIndex: 1, tokenIndex: null, operation: 'acquisition',
+        expectedOriginBefore: 0, expectedSpendsBefore: 0, baselineAuthority: authDigest,
+        runAction: async () => okAcqUi,
+        verifyCdp: async () => true,
+        runObserve: async () => { throw Error('redis unreachable'); }
+      }),
+      e => e instanceof SanitizedFailure && e.code === 'independent-observation-failed'
+    );
+    r.state = r.actions.some(a => a.status === 'completed') ? 'INCONCLUSIVE' : 'FAILED';
+    r.reason = 'independent-observation-failed';
+    finalizeReport(r);
+    validateDeployedBrowserReport(r, {requirePass: false});
+    assert.throws(() => validateDeployedBrowserReport(r, {requirePass: true}));
+    assert.equal(r.counts.acquisitions_offered, 1);
+    assert.equal(r.counts.acquisitions_completed, 0);
+    assert.equal(r.counts.origin_deliveries_after, null);
+    assert.equal(r.counts.redis_spends_after, null);
+    assert.equal(r.actions[0].origin_deliveries_after, null);
+    assert.equal(r.actions[0].duration_ms, null);
+    checks++;
+  }
+
+  // Case 7 & 8: acquisition completes (index 0), then access #1 (index 1) finishes UI but observe() fails (Case 7) or CDP fails (Case 8).
+  for (const [mode, expectedReason] of [['observe-fail', 'independent-observation-failed'], ['cdp-fail', 'cdp-collection-failed']]) {
+    const r = baseTemplate();
+    await executeOfferedAction({
+      report: r, sampleIndex: 0, principalIndex: 1, tokenIndex: null, operation: 'acquisition',
+      expectedOriginBefore: 0, expectedSpendsBefore: 0, baselineAuthority: authDigest,
+      runAction: async () => okAcqUi,
+      verifyCdp: async () => true,
+      runObserve: async () => ({originDeliveries: 0, spends: 0, authorityDigest: authDigest})
+    });
+    await assert.rejects(
+      () => executeOfferedAction({
+        report: r, sampleIndex: 1, principalIndex: 1, tokenIndex: 1, operation: 'access',
+        expectedOriginBefore: 0, expectedSpendsBefore: 0, baselineAuthority: authDigest,
+        runAction: async () => okAccUi,
+        verifyCdp: async () => { if (mode === 'cdp-fail') throw Error('cdp lost'); return true; },
+        runObserve: async () => { if (mode === 'observe-fail') throw Error('origin down'); return {originDeliveries: 1, spends: 1, authorityDigest: authDigest}; }
+      }),
+      e => e instanceof SanitizedFailure && e.code === expectedReason
+    );
+    r.state = r.actions.some(a => a.status === 'completed') ? 'INCONCLUSIVE' : 'FAILED';
+    r.reason = expectedReason;
+    finalizeReport(r);
+    validateDeployedBrowserReport(r, {requirePass: false});
+    assert.throws(() => validateDeployedBrowserReport(r, {requirePass: true}));
+    assert.equal(r.actions.length, 2); // No unattempted future actions fabricated.
+    assert.equal(r.counts.principals_planned, 5);
+    assert.equal(r.counts.acquisitions_offered, 1);
+    assert.equal(r.counts.acquisitions_completed, 1);
+    assert.equal(r.counts.accesses_offered, 1);
+    assert.equal(r.counts.accesses_completed, 0);
+    assert.equal(r.counts.accesses_failed, 1);
+    assert.equal(r.actions[1].sample_index, 1);
+    assert.equal(r.actions[1].status, 'failed');
+    assert.equal(r.actions[1].duration_ms, null);
+    checks++;
+  }
+
   console.log(JSON.stringify({suite: 'f05-deployed-browser-collector', checks, passed: true}));
 }
 
@@ -370,7 +609,7 @@ async function runLiveMeasurement() {
 
   const cpus = os.cpus();
   const report = {
-    schema: 'tf-f05-deployed-browser-1',
+    schema: 'tf-f05-deployed-browser-2',
     run,
     at: new Date().toISOString(),
     state: 'FAILED',
@@ -404,7 +643,8 @@ async function runLiveMeasurement() {
     },
     prerequisites: {
       clock_state: null,
-      epoch_remaining_start_ms: null,
+      epoch_remaining_at_setup_start_ms: null,
+      epoch_remaining_at_measurement_start_ms: null,
       untrusted_ca_refused: false,
       trusted_tls_verified: false,
       trust_removed_refused: false,
@@ -527,7 +767,7 @@ async function runLiveMeasurement() {
       function walk(p){for(const n of fs.readdirSync(p)){if(++seen>4096)throw Error('bound');const f=p+'/'+n,s=fs.lstatSync(f);if(s.isDirectory())walk(f);else if(s.isFile()){if(f==='/ledger/state/ledger.sqlite3')database+=s.size;else if(f==='/ledger/state/ledger.sqlite3-wal')wal+=s.size;else if(f==='/ledger/state/ledger.sqlite3-shm')shm+=s.size;else other+=s.size;}}}
       walk('/ledger');
       const st = fs.statfsSync('/ledger');
-      let journal = null, sync = null;
+      let journal = null;
       if (${quiescent ? 'true' : 'false'}) {
         fs.mkdirSync('/tmp/ro');
         for (const name of fs.readdirSync('/ledger/state')) {
@@ -536,14 +776,13 @@ async function runLiveMeasurement() {
         const {DatabaseSync} = require('node:sqlite');
         const db = new DatabaseSync('/tmp/ro/ledger.sqlite3', {readOnly: true});
         try {
+          // Only database-header journal_mode is observed from disk; PRAGMA synchronous is per-connection.
           journal = db.prepare('PRAGMA journal_mode').get().journal_mode;
-          sync = db.prepare('PRAGMA synchronous').get().synchronous;
         } finally { db.close(); }
       }
       console.log(JSON.stringify({
         fstype: mounts ? mounts[2] : 'unknown',
         journal,
-        sync,
         bytes: {database, wal, shm, other, total: database+wal+shm+other, filesystem_free: st.bsize*st.bavail}
       }));
     `;
@@ -558,7 +797,8 @@ async function runLiveMeasurement() {
       ledger_volume_driver: volInfo.Driver,
       ledger_mount_fstype: res.fstype,
       sqlite_journal_mode: res.journal,
-      sqlite_synchronous: res.sync,
+      writer_synchronous_policy: 'FULL (2)',
+      writer_synchronous_evidence: 'frozen-source-storage-rs-enforced',
       ledger_bytes: res.bytes,
       virtual_disk_note: 'Docker Desktop WSL virtual disk; sync calls do not prove physical SSD fsync latency or power-loss survival'
     };
@@ -591,7 +831,7 @@ async function runLiveMeasurement() {
       console.log(JSON.stringify({phase: 'waiting-for-real-epoch', seconds: Math.ceil(remaining / 1000)}));
       await pause(remaining + 1000);
     }
-    report.prerequisites.epoch_remaining_start_ms = 900000 - (Date.now() % 900000);
+    report.prerequisites.epoch_remaining_at_setup_start_ms = 900000 - (Date.now() % 900000);
 
     step = 'provision-start-activate';
     owned = true;
@@ -672,6 +912,7 @@ async function runLiveMeasurement() {
     await rootPage.close();
 
     step = 'measurement';
+    report.prerequisites.epoch_remaining_at_measurement_start_ms = 900000 - (Date.now() % 900000);
     let expectedOrigin = 0;
     let expectedSpends = 0;
     let sampleIndex = 0;
@@ -691,60 +932,56 @@ async function runLiveMeasurement() {
 
         // 1. Fresh five-token acquisition measurement (in-browser performance.now).
         currentActionResponses = [];
-        const acqRes = await measureUiAction(page, {buttonSelector: '#acquire', expectAcquire: true});
-        await flushCdp();
-        const prepOk = currentActionResponses.filter(r => r.host === 'gateway.localhost' && r.path === '/v2/holder/prepare' && r.status === 200).length === 5;
-        const admitOk = currentActionResponses.some(r => r.host === 'app.localhost' && r.path === '/app/admit' && r.status === 200);
-        const issueOk = currentActionResponses.some(r => r.host === 'issuer.localhost' && r.path === '/v2/holder/issue' && r.status === 200);
-        const acqObs = await observe(baseline.redisRunId);
-        if (acqObs.authorityDigest !== baselineAuthority) report.counts.authority_stable = false;
-        const acqEntry = buildActionEntry({
+        await executeOfferedAction({
+          report,
           sampleIndex: sampleIndex++,
           principalIndex: p,
           tokenIndex: null,
           operation: 'acquisition',
-          uiResult: acqRes,
-          cdpOk: prepOk && admitOk && issueOk,
-          originAfter: acqObs.originDeliveries,
-          spendsAfter: acqObs.spends,
-          authorityDigest: acqObs.authorityDigest
+          expectedOriginBefore: expectedOrigin,
+          expectedSpendsBefore: expectedSpends,
+          baselineAuthority,
+          runAction: () => measureUiAction(page, {buttonSelector: '#acquire', expectAcquire: true}),
+          verifyCdp: async () => {
+            await flushCdp();
+            const prepOk = currentActionResponses.filter(r => r.host === 'gateway.localhost' && r.path === '/v2/holder/prepare' && r.status === 200).length === 5;
+            const admitOk = currentActionResponses.some(r => r.host === 'app.localhost' && r.path === '/app/admit' && r.status === 200);
+            const issueOk = currentActionResponses.some(r => r.host === 'issuer.localhost' && r.path === '/v2/holder/issue' && r.status === 200);
+            return prepOk && admitOk && issueOk;
+          },
+          runObserve: () => observe(baseline.redisRunId)
         });
-        report.actions.push(acqEntry);
-        if (acqEntry.status !== 'completed' || acqObs.originDeliveries !== expectedOrigin || acqObs.spends !== expectedSpends) {
-          failReason = acqRes.reason ?? 'acquisition-failed';
-          throw Error(failReason);
-        }
 
         // 2. Five sequential delivered-resource accesses for principal p.
         for (let t = 1; t <= 5; t++) {
           currentActionResponses = [];
-          const accRes = await measureUiAction(page, {buttonSelector: '#read', expectAcquire: false});
-          await flushCdp();
-          const nonceOk = currentActionResponses.some(r => r.host === 'gateway.localhost' && r.path === '/v2/holder/nonce' && r.status === 200);
-          const redeemOk = currentActionResponses.some(r => r.host === 'gateway.localhost' && r.path === '/v2/holder/redeem' && r.status === 200);
-          if (accRes.resourceText) resourceBodyBytes = Buffer.byteLength(accRes.resourceText, 'utf8');
-          const accObs = await observe(baseline.redisRunId);
-          if (accObs.authorityDigest !== baselineAuthority) report.counts.authority_stable = false;
-          const accEntry = buildActionEntry({
+          const accOut = await executeOfferedAction({
+            report,
             sampleIndex: sampleIndex++,
             principalIndex: p,
             tokenIndex: t,
             operation: 'access',
-            uiResult: accRes,
-            cdpOk: nonceOk && redeemOk && accRes.balanceText === String(5 - t),
-            originAfter: accObs.originDeliveries,
-            spendsAfter: accObs.spends,
-            authorityDigest: accObs.authorityDigest
+            expectedOriginBefore: expectedOrigin,
+            expectedSpendsBefore: expectedSpends,
+            baselineAuthority,
+            runAction: async () => {
+              const r = await measureUiAction(page, {buttonSelector: '#read', expectAcquire: false});
+              if (r.resourceText) resourceBodyBytes = Buffer.byteLength(r.resourceText, 'utf8');
+              if (r.status === 'completed' && r.balanceText !== String(5 - t)) {
+                return {...r, status: 'refused', reason: 'unexpected-balance-after-access', duration_ms: null};
+              }
+              return r;
+            },
+            verifyCdp: async () => {
+              await flushCdp();
+              const nonceOk = currentActionResponses.some(r => r.host === 'gateway.localhost' && r.path === '/v2/holder/nonce' && r.status === 200);
+              const redeemOk = currentActionResponses.some(r => r.host === 'gateway.localhost' && r.path === '/v2/holder/redeem' && r.status === 200);
+              return nonceOk && redeemOk;
+            },
+            runObserve: () => observe(baseline.redisRunId)
           });
-          report.actions.push(accEntry);
-          if (accEntry.status !== 'completed' || accObs.originDeliveries !== expectedOrigin + 1 || accObs.spends !== expectedSpends + 1) {
-            failReason = accRes.reason ?? 'access-failed';
-            throw Error(failReason);
-          }
-          expectedOrigin += 1;
-          expectedSpends += 1;
-          report.counts.origin_deliveries_after = expectedOrigin;
-          report.counts.redis_spends_after = expectedSpends;
+          expectedOrigin = accOut.originAfter;
+          expectedSpends = accOut.spendsAfter;
         }
 
         await page.locator('#signout').click();
@@ -807,11 +1044,11 @@ async function runLiveMeasurement() {
     report.state = 'PASS';
     report.phase = 'complete';
     report.reason = null;
-  } catch {
+  } catch (err) {
     failed = true;
-    report.state = report.actions.length > 0 ? 'INCONCLUSIVE' : 'FAILED';
+    report.state = report.actions.some(a => a.status === 'completed') ? 'INCONCLUSIVE' : 'FAILED';
     report.phase = step;
-    report.reason = failReason ?? 'measurement-failed';
+    report.reason = err instanceof SanitizedFailure ? err.code : (failReason ?? 'measurement-failed');
   } finally {
     await ctx?.close().catch(() => {});
     await browser?.close().catch(() => {});

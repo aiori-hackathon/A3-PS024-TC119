@@ -87,3 +87,11 @@ All action durations are measured inside the Chromium page using browser monoton
 - **Privacy & artifact safety**:
   - No access codes, principal IDs, session cookies, CSRF tokens, vouchers, blinded requests/responses, finalized tokens, nonces, P-256 keys, proofs, HAR files, traces, or screenshots exported.
   - Only aggregate metrics, sequential sample indices (`principal_index` `1..5`, `token_index` `1..5`), SHA-256 build/source hashes, sanitized observations, and checksummed `report.json` / `report.sha256` / strict-CSP static `index.html` under ignored `product/evidence/deployed-browser-<run>/`.
+
+## 5. Follow-up addendum (11 December 2026, after `61d2ba1`)
+
+The original frozen plan (`sha256` `8f70d496...`) governed scored run `3ccf1062910a` (`schema: tf-f05-deployed-browser-1`) and is preserved above. A focused review added schema `tf-f05-deployed-browser-2` for future runs without altering the scored latency protocol:
+
+1. **Offered-action failure retention (`executeOfferedAction`)**: once a UI action is offered, its entry is appended via per-action `try/finally` even if subsequent CDP verification or `observe()` throws. Missing observations set `duration_ms: null` and `origin_deliveries_after: null` / `redis_spends_after: null`, mark the run `FAILED` or `INCONCLUSIVE` with sanitized `reason`, and halt without fabricating entries for unattempted future clicks.
+2. **SQLite `PRAGMA journal_mode` vs. `PRAGMA synchronous` provenance**: post-stop read-only inspection queries only the database-header `PRAGMA journal_mode` (`wal`). `PRAGMA synchronous` is per-connection, so a fresh Node reader returning `2` (`FULL`) does not recover the prior Rust writer's setting (`OFF` writers coexist with `2` readers). Writer `synchronous = FULL` (`2`) provenance is recorded as `frozen-source-storage-rs-enforced` from `product/rust/issuer/src/storage.rs` in the measured `9c8a6f3` package (`schema v2` rejects a `post-stop-reader-pragma` claim).
+3. **Epoch and HTML escaping hygiene**: future `v2` reports separate `epoch_remaining_at_setup_start_ms` (after the epoch gate, before `init`/`start`/`activate`) from `epoch_remaining_at_measurement_start_ms` (immediately before principal `1`), and `renderDeployedBrowserHtml` HTML-escapes all free-text metadata strings (`browser`, `storage` labels, `scope`, `reason`, `operation`, `status`).

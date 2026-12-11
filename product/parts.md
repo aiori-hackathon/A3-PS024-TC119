@@ -1325,4 +1325,50 @@ has not started; remaining readiness work is in the parent
     disposable browser profile deleted, `judge-controller.lock` absent.
 - Preserved `9c8a6f3` runtime images (serving pre-F01 frontend bundle) and
   legacy `src/`. No Rust speedup, p95/p99, production SLO, or physical-SSD
-  `fsync` durability claim is made. F06 and optional F07 have not started.
+  `fsync` durability claim is made.
+
+## Finals readiness F05 follow-up - completed 11 December 2026
+
+### Changes
+
+- Updated `product/scripts/measure-deployed-browser.mjs` to wrap each offered
+  acquisition/access click in `executeOfferedAction` (`try/finally`), retaining
+  every offered action entry with `duration_ms: null` and `null` observation
+  counters on CDP or `observe()` failures while preserving sanitized
+  `SanitizedFailure` codes and halting without fabricating unattempted clicks.
+- Stopped reading per-connection `PRAGMA synchronous` on the post-stop reader in
+  `inspectLedgerStorage`; introduced schema `tf-f05-deployed-browser-2` for
+  future runs separating persistent `sqlite_journal_mode` (`wal`) from
+  `writer_synchronous_policy: "FULL (2)"` /
+  `writer_synchronous_evidence: "frozen-source-storage-rs-enforced"`
+  (`product/rust/issuer/src/storage.rs`) and distinguishing
+  `epoch_remaining_at_setup_start_ms` from
+  `epoch_remaining_at_measurement_start_ms`.
+- Updated `product/scripts/verify-deployed-browser.mjs` to retain `v1`
+  compatibility for preserved receipt `3ccf1062910a`, enforce `v2` writer
+  evidence provenance (rejecting reader-pragma provenance), and HTML-escape
+  free-text fields (`escapeHtml`) in `renderDeployedBrowserHtml`.
+- Added explicit interpretation addenda to
+  [DEPLOYED_TIMING_PLAN.md](docs/DEPLOYED_TIMING_PLAN.md) and
+  [DEPLOYED_TIMING_RESULTS.md](docs/DEPLOYED_TIMING_RESULTS.md) (clarifying
+  that `898,987 ms` in `3ccf1062910a` was captured at fixture setup start and
+  `synchronous = FULL` comes from frozen `storage.rs` rather than the reader
+  pragma) while preserving `3ccf1062910a` untouched.
+
+### Verification and limits
+
+- `npm.cmd --prefix product/web run verify:deployed-browser`: **25 checks
+  passed** (adding legacy `v1` acceptance, empirical SQLite test with writer
+  `PRAGMA synchronous=OFF` (`0`) vs. fresh reader reporting `2`, rejection of
+  `post-stop-reader-pragma` provenance, and HTML escaping of `<script>`/`<img>`).
+- `npm.cmd --prefix product/web run test:deployed-browser-collector`: **8 checks
+  passed** (adding offered-action retention, `null` observation/duration
+  accounting, no fabricated future actions, and sanitized non-PASS states for
+  both CDP and `observe()` failures on acquisition and access).
+- `node product/scripts/verify-deployed-browser.mjs product/evidence/deployed-browser-3ccf1062910a/report.json --require-pass`:
+  **PASS** (`tf-f05-deployed-browser-1`, `5/5`, `25/25`, explicit
+  `storage_provenance_note`).
+- Syntax checks, `typecheck`, `test:contracts` (139), markdown link checks,
+  `git diff --check`, and credential scan all passed; live campaign was not
+  unnecessarily repeated since `3ccf1062910a` measured timings and counts remain
+  valid. F06 and optional F07 have not started.

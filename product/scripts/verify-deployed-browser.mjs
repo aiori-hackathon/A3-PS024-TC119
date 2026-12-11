@@ -7,6 +7,8 @@ import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+import {DatabaseSync} from 'node:sqlite';
+
 const exact = (v, fields) => {
   assert.ok(v && typeof v === 'object' && !Array.isArray(v));
   assert.deepEqual(Object.keys(v).sort(), [...fields].sort());
@@ -15,6 +17,7 @@ const integer = n => assert.ok(Number.isSafeInteger(n) && n >= 0);
 const posNum = n => assert.ok(typeof n === 'number' && Number.isFinite(n) && n > 0);
 const hex = (s, n) => assert.ok(typeof s === 'string' && new RegExp(`^[a-f0-9]{${n}}$`).test(s));
 const instant = s => assert.ok(typeof s === 'string' && new Date(s).toISOString() === s);
+const escapeHtml = s => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 
 const FORBIDDEN_SECRET_PATTERN = /"(?:token_b64url|signature_b64url|voucher_b64url|blinded_requests_b64url|responses_b64url|access_code|code_hash|cookie|private_key|csrftoken|csrf)"\s*:/i;
 
@@ -44,7 +47,8 @@ export function validateDeployedBrowserReport(r, {requirePass = false} = {}) {
     'controller', 'plan', 'deployment', 'environment', 'prerequisites',
     'counts', 'actions', 'summary', 'cleanup', 'scope'
   ]);
-  assert.equal(r.schema, 'tf-f05-deployed-browser-1');
+  assert.ok(['tf-f05-deployed-browser-1', 'tf-f05-deployed-browser-2'].includes(r.schema), 'unsupported schema');
+  const isV1 = r.schema === 'tf-f05-deployed-browser-1';
   hex(r.run, 12);
   instant(r.at);
   assert.ok(['PASS', 'FAILED', 'INCONCLUSIVE'].includes(r.state));
@@ -110,14 +114,24 @@ export function validateDeployedBrowserReport(r, {requirePass = false} = {}) {
   }
 
   if (r.environment.storage !== null) {
-    exact(r.environment.storage, [
-      'ledger_volume_driver', 'ledger_mount_fstype', 'sqlite_journal_mode',
-      'sqlite_synchronous', 'ledger_bytes', 'virtual_disk_note'
-    ]);
+    if (isV1) {
+      exact(r.environment.storage, [
+        'ledger_volume_driver', 'ledger_mount_fstype', 'sqlite_journal_mode',
+        'sqlite_synchronous', 'ledger_bytes', 'virtual_disk_note'
+      ]);
+      assert.ok(r.environment.storage.sqlite_synchronous === null || Number.isInteger(r.environment.storage.sqlite_synchronous));
+    } else {
+      exact(r.environment.storage, [
+        'ledger_volume_driver', 'ledger_mount_fstype', 'sqlite_journal_mode',
+        'writer_synchronous_policy', 'writer_synchronous_evidence', 'ledger_bytes', 'virtual_disk_note'
+      ]);
+      assert.equal(r.environment.storage.writer_synchronous_policy, 'FULL (2)');
+      // A fresh reader connection's PRAGMA synchronous cannot satisfy writer configuration evidence.
+      assert.equal(r.environment.storage.writer_synchronous_evidence, 'frozen-source-storage-rs-enforced');
+    }
     assert.equal(typeof r.environment.storage.ledger_volume_driver, 'string');
     assert.equal(typeof r.environment.storage.ledger_mount_fstype, 'string');
     assert.ok(r.environment.storage.sqlite_journal_mode === null || r.environment.storage.sqlite_journal_mode === 'wal');
-    assert.ok(r.environment.storage.sqlite_synchronous === null || Number.isInteger(r.environment.storage.sqlite_synchronous));
     assert.equal(typeof r.environment.storage.virtual_disk_note, 'string');
     exact(r.environment.storage.ledger_bytes, ['database', 'wal', 'shm', 'other', 'total', 'filesystem_free']);
     for (const v of Object.values(r.environment.storage.ledger_bytes)) integer(v);
@@ -143,13 +157,23 @@ export function validateDeployedBrowserReport(r, {requirePass = false} = {}) {
     }
   }
 
-  exact(r.prerequisites, [
-    'clock_state', 'epoch_remaining_start_ms', 'untrusted_ca_refused',
-    'trusted_tls_verified', 'trust_removed_refused',
-    'windows_or_normal_browser_store_changed', 'certificate_errors_ignored', 'routing_bridge'
-  ]);
+  if (isV1) {
+    exact(r.prerequisites, [
+      'clock_state', 'epoch_remaining_start_ms', 'untrusted_ca_refused',
+      'trusted_tls_verified', 'trust_removed_refused',
+      'windows_or_normal_browser_store_changed', 'certificate_errors_ignored', 'routing_bridge'
+    ]);
+    assert.ok(r.prerequisites.epoch_remaining_start_ms === null || Number.isSafeInteger(r.prerequisites.epoch_remaining_start_ms));
+  } else {
+    exact(r.prerequisites, [
+      'clock_state', 'epoch_remaining_at_setup_start_ms', 'epoch_remaining_at_measurement_start_ms',
+      'untrusted_ca_refused', 'trusted_tls_verified', 'trust_removed_refused',
+      'windows_or_normal_browser_store_changed', 'certificate_errors_ignored', 'routing_bridge'
+    ]);
+    assert.ok(r.prerequisites.epoch_remaining_at_setup_start_ms === null || Number.isSafeInteger(r.prerequisites.epoch_remaining_at_setup_start_ms));
+    assert.ok(r.prerequisites.epoch_remaining_at_measurement_start_ms === null || Number.isSafeInteger(r.prerequisites.epoch_remaining_at_measurement_start_ms));
+  }
   assert.ok(r.prerequisites.clock_state === null || ['PASS', 'FAIL'].includes(r.prerequisites.clock_state));
-  assert.ok(r.prerequisites.epoch_remaining_start_ms === null || Number.isSafeInteger(r.prerequisites.epoch_remaining_start_ms));
   for (const k of ['untrusted_ca_refused', 'trusted_tls_verified', 'trust_removed_refused', 'windows_or_normal_browser_store_changed', 'certificate_errors_ignored', 'routing_bridge']) {
     assert.equal(typeof r.prerequisites[k], 'boolean');
   }
@@ -223,8 +247,8 @@ export function validateDeployedBrowserReport(r, {requirePass = false} = {}) {
       assert.equal(a.duration_ms, null);
       if (a.operation === 'acquisition') acqFail++;
       else accFail++;
-      if (a.origin_deliveries_after !== null) expectedOrigin = a.origin_deliveries_after;
-      if (a.redis_spends_after !== null) expectedSpends = a.redis_spends_after;
+      expectedOrigin = a.origin_deliveries_after;
+      expectedSpends = a.redis_spends_after;
     }
   }
 
@@ -271,14 +295,21 @@ export function validateDeployedBrowserReport(r, {requirePass = false} = {}) {
     assert.equal(r.reason, null);
     assert.ok(r.deployment && r.environment.browser && r.environment.storage && r.environment.connection);
     assert.equal(r.environment.storage.sqlite_journal_mode, 'wal');
-    assert.equal(r.environment.storage.sqlite_synchronous, 2);
+    if (isV1) {
+      assert.equal(r.environment.storage.sqlite_synchronous, 2);
+      assert.ok(r.prerequisites.epoch_remaining_start_ms >= 360000);
+    } else {
+      assert.equal(r.environment.storage.writer_synchronous_policy, 'FULL (2)');
+      assert.equal(r.environment.storage.writer_synchronous_evidence, 'frozen-source-storage-rs-enforced');
+      assert.ok(r.prerequisites.epoch_remaining_at_setup_start_ms >= 360000);
+      assert.ok(r.prerequisites.epoch_remaining_at_measurement_start_ms > 0);
+    }
     assert.ok(r.environment.storage.ledger_bytes.database > 0);
     assert.equal(r.environment.connection.cors_preflights_credentialed, 0);
     assert.equal(r.environment.connection.anonymous_route_credentials, 0);
     assert.ok(r.environment.connection.cors_preflight_count > 0);
     assert.ok(r.environment.connection.resource_body_bytes > 0);
     assert.equal(r.prerequisites.clock_state, 'PASS');
-    assert.ok(r.prerequisites.epoch_remaining_start_ms >= 360000);
     assert.equal(r.prerequisites.untrusted_ca_refused, true);
     assert.equal(r.prerequisites.trusted_tls_verified, true);
     assert.equal(r.prerequisites.trust_removed_refused, true);
@@ -314,10 +345,13 @@ export function renderDeployedBrowserHtml(r) {
   const fmt = v => (v === null ? 'Unavailable' : `${v.toFixed(2)} ms`);
   const css = 'body{font:16px system-ui;background:#071423;color:#eaf5ff;padding:4vw;margin:0}main{max-width:1100px;margin:auto}table{width:100%;border-collapse:collapse;background:#10243b;margin:18px 0}td,th{padding:10px 12px;text-align:left;border-bottom:1px solid #2b4663}.PASS{color:#72e6b1}.FAILED{color:#ff8c8c}.INCONCLUSIVE{color:#ffd389}small{display:block;line-height:1.7;color:#bad0e5;margin-top:16px}';
   const cssHash = createHash('sha256').update(css).digest('base64');
+  const syncText = r.schema === 'tf-f05-deployed-browser-1'
+    ? `journal=${r.environment.storage?.sqlite_journal_mode ?? '?'}; reader synchronous=${r.environment.storage?.sqlite_synchronous ?? '?'}`
+    : `journal=${r.environment.storage?.sqlite_journal_mode ?? '?'}; writer=${r.environment.storage?.writer_synchronous_policy ?? '?'} (${r.environment.storage?.writer_synchronous_evidence ?? '?'})`;
   const rows = r.actions.map(a =>
-    `<tr><td>${a.sample_index}</td><td>P${a.principal_index}</td><td>${a.operation}${a.token_index ? ` #${a.token_index}` : ''}</td><td>${a.status}</td><td>${fmt(a.duration_ms)}</td><td>${a.origin_deliveries_after ?? '—'} / ${a.redis_spends_after ?? '—'}</td></tr>`
+    `<tr><td>${a.sample_index}</td><td>P${a.principal_index}</td><td>${escapeHtml(a.operation)}${a.token_index ? ` #${a.token_index}` : ''}</td><td>${escapeHtml(a.status)}</td><td>${escapeHtml(fmt(a.duration_ms))}</td><td>${a.origin_deliveries_after ?? '—'} / ${a.redis_spends_after ?? '—'}</td></tr>`
   ).join('');
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-${cssHash}'; base-uri 'none'; form-action 'none'"><title>TokenForge F05 deployed browser timing</title><style>${css}</style></head><body><main><h1>Deployed native-browser timing (F05)</h1><h2 class="${r.state}">${r.state}</h2><p>Browser: ${r.environment.browser ?? 'unavailable'} · Storage: ${r.environment.storage?.ledger_volume_driver ?? 'unavailable'} / ${r.environment.storage?.ledger_mount_fstype ?? 'unavailable'} (WAL / synchronous=${r.environment.storage?.sqlite_synchronous ?? '?'}) · Timing: browser <code>performance.now()</code> UI interaction + end-to-end protocol.</p><table><tr><th>Group</th><th>Completed / Offered</th><th>First</th><th>Min</th><th>Median</th><th>Max</th></tr><tr><td>Fresh 5-token acquisition</td><td>${r.summary.acquisition.n_completed} / ${r.summary.acquisition.n_offered}</td><td>${fmt(r.summary.acquisition.first_acquisition_ms)}</td><td>${fmt(r.summary.acquisition.min_ms)}</td><td>${fmt(r.summary.acquisition.median_ms)}</td><td>${fmt(r.summary.acquisition.max_ms)}</td></tr><tr><td>Delivered access (nested across 5 principals)</td><td>${r.summary.access.n_completed} / ${r.summary.access.n_offered}</td><td>—</td><td>${fmt(r.summary.access.min_ms)}</td><td>${fmt(r.summary.access.median_ms)}</td><td>${fmt(r.summary.access.max_ms)}</td></tr></table><table><tr><th>#</th><th>Principal</th><th>Action</th><th>Outcome</th><th>Browser UI ms</th><th>Origin / Spends</th></tr>${rows}</table><small>Run ${r.run} · ${r.at}<br>Controller ${r.controller.commit} (dirty: ${r.controller.dirty}) · Packaged build ${r.deployment?.commit ?? 'unavailable'}<br>Origin deliveries: ${r.counts.origin_deliveries_before ?? '?'} → ${r.counts.origin_deliveries_after ?? '?'} · Redis spends: ${r.counts.redis_spends_before ?? '?'} → ${r.counts.redis_spends_after ?? '?'} · Cleanup: fence=${r.cleanup.fence_acknowledged}, volumes=${r.cleanup.resources_removed}, profile=${r.cleanup.browser_profile_removed}<br>${r.scope}</small></main></body></html>\n`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-${cssHash}'; base-uri 'none'; form-action 'none'"><title>TokenForge F05 deployed browser timing</title><style>${css}</style></head><body><main><h1>Deployed native-browser timing (F05)</h1><h2 class="${escapeHtml(r.state)}">${escapeHtml(r.state)}</h2><p>Browser: ${escapeHtml(r.environment.browser ?? 'unavailable')} · Storage: ${escapeHtml(r.environment.storage?.ledger_volume_driver ?? 'unavailable')} / ${escapeHtml(r.environment.storage?.ledger_mount_fstype ?? 'unavailable')} (${escapeHtml(syncText)}) · Timing: browser <code>performance.now()</code> UI interaction + end-to-end protocol.</p><table><tr><th>Group</th><th>Completed / Offered</th><th>First</th><th>Min</th><th>Median</th><th>Max</th></tr><tr><td>Fresh 5-token acquisition</td><td>${r.summary.acquisition.n_completed} / ${r.summary.acquisition.n_offered}</td><td>${escapeHtml(fmt(r.summary.acquisition.first_acquisition_ms))}</td><td>${escapeHtml(fmt(r.summary.acquisition.min_ms))}</td><td>${escapeHtml(fmt(r.summary.acquisition.median_ms))}</td><td>${escapeHtml(fmt(r.summary.acquisition.max_ms))}</td></tr><tr><td>Delivered access (nested across 5 principals)</td><td>${r.summary.access.n_completed} / ${r.summary.access.n_offered}</td><td>—</td><td>${escapeHtml(fmt(r.summary.access.min_ms))}</td><td>${escapeHtml(fmt(r.summary.access.median_ms))}</td><td>${escapeHtml(fmt(r.summary.access.max_ms))}</td></tr></table><table><tr><th>#</th><th>Principal</th><th>Action</th><th>Outcome</th><th>Browser UI ms</th><th>Origin / Spends</th></tr>${rows}</table><small>Run ${escapeHtml(r.run)} · ${escapeHtml(r.at)}${r.reason ? ` · Reason ${escapeHtml(r.reason)}` : ''}<br>Controller ${escapeHtml(r.controller.commit)} (dirty: ${r.controller.dirty}) · Packaged build ${escapeHtml(r.deployment?.commit ?? 'unavailable')}<br>Origin deliveries: ${r.counts.origin_deliveries_before ?? '?'} → ${r.counts.origin_deliveries_after ?? '?'} · Redis spends: ${r.counts.redis_spends_before ?? '?'} → ${r.counts.redis_spends_after ?? '?'} · Cleanup: fence=${r.cleanup.fence_acknowledged}, volumes=${r.cleanup.resources_removed}, profile=${r.cleanup.browser_profile_removed}<br>${escapeHtml(r.scope)}</small></main></body></html>\n`;
 }
 
 export async function writeDeployedBrowserReport(dir, report) {
@@ -394,7 +428,7 @@ function buildValidFixture() {
   const acqStats = summarizeSamples(acq);
   const accStats = summarizeSamples(acc);
   return {
-    schema: 'tf-f05-deployed-browser-1',
+    schema: 'tf-f05-deployed-browser-2',
     run: '112233445566',
     at: '2026-12-11T15:00:00.000Z',
     state: 'PASS',
@@ -439,7 +473,8 @@ function buildValidFixture() {
         ledger_volume_driver: 'local',
         ledger_mount_fstype: 'ext4',
         sqlite_journal_mode: 'wal',
-        sqlite_synchronous: 2,
+        writer_synchronous_policy: 'FULL (2)',
+        writer_synchronous_evidence: 'frozen-source-storage-rs-enforced',
         ledger_bytes: {database: 40960, wal: 0, shm: 0, other: 0, total: 40960, filesystem_free: 100000000},
         virtual_disk_note: 'Docker Desktop WSL virtual disk'
       },
@@ -460,7 +495,8 @@ function buildValidFixture() {
     },
     prerequisites: {
       clock_state: 'PASS',
-      epoch_remaining_start_ms: 700000,
+      epoch_remaining_at_setup_start_ms: 700000,
+      epoch_remaining_at_measurement_start_ms: 630000,
       untrusted_ca_refused: true,
       trusted_tls_verified: true,
       trust_removed_refused: true,
@@ -633,6 +669,71 @@ async function runSelfTest() {
     await rm(dir, {recursive: true, force: true});
   }
 
+  // 10. Historical v1 receipt structure remains readable alongside v2.
+  {
+    const v1 = clone(valid);
+    v1.schema = 'tf-f05-deployed-browser-1';
+    v1.environment.storage = {
+      ledger_volume_driver: 'local',
+      ledger_mount_fstype: 'ext4',
+      sqlite_journal_mode: 'wal',
+      sqlite_synchronous: 2,
+      ledger_bytes: {database: 40960, wal: 0, shm: 0, other: 0, total: 40960, filesystem_free: 100000000},
+      virtual_disk_note: 'Docker Desktop WSL virtual disk'
+    };
+    v1.prerequisites = {
+      clock_state: 'PASS',
+      epoch_remaining_start_ms: 700000,
+      untrusted_ca_refused: true,
+      trusted_tls_verified: true,
+      trust_removed_refused: true,
+      windows_or_normal_browser_store_changed: false,
+      certificate_errors_ignored: false,
+      routing_bridge: false
+    };
+    pass(() => validateDeployedBrowserReport(v1, {requirePass: true}));
+  }
+
+  // 11. Real SQLite regression: fresh reader PRAGMA synchronous=2 coexists with writer synchronous=0,
+  // so a reader setting alone cannot satisfy a writer-configuration evidence claim.
+  {
+    const dbDir = await mkdtemp(join(tmpdir(), 'tf-f05-sqlite-'));
+    try {
+      const dbPath = join(dbDir, 'test.sqlite3');
+      const writer = new DatabaseSync(dbPath);
+      writer.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=OFF; CREATE TABLE t(x INT); INSERT INTO t VALUES (1);');
+      const writerSync = writer.prepare('PRAGMA synchronous').get().synchronous;
+      assert.equal(writerSync, 0);
+      const reader = new DatabaseSync(dbPath, {readOnly: true});
+      const readerSync = reader.prepare('PRAGMA synchronous').get().synchronous;
+      assert.equal(readerSync, 2);
+      reader.close();
+      writer.close();
+      checks++;
+    } finally {
+      await rm(dbDir, {recursive: true, force: true});
+    }
+    const rReaderClaim = clone(valid);
+    rReaderClaim.environment.storage.writer_synchronous_evidence = 'post-stop-reader-pragma';
+    assert.throws(() => validateDeployedBrowserReport(rReaderClaim, {requirePass: true}));
+    checks++;
+  }
+
+  // 12. HTML viewer escapes free-text metadata fields safely.
+  {
+    const xss = clone(valid);
+    xss.environment.browser = 'Chrome <script>alert(1)</script> "test" &';
+    xss.environment.storage.ledger_mount_fstype = '<img src=x onerror=alert(2)>';
+    xss.scope = 'scoped <b>note</b> & "quote"';
+    const html = renderDeployedBrowserHtml(xss);
+    assert.ok(!html.includes('<script>'));
+    assert.ok(!html.includes('<img '));
+    assert.ok(!html.includes('<b>note</b>'));
+    assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+    assert.ok(html.includes('&lt;img src=x onerror=alert(2)&gt;'));
+    checks++;
+  }
+
   console.log(JSON.stringify({suite: 'f05-deployed-browser-verifier', checks, passed: true}));
 }
 
@@ -645,10 +746,14 @@ if (process.argv[1] && resolve(process.argv[1]).toLowerCase() === fileURLToPath(
       if (process.argv.length === 4 && !requirePass) throw Error('usage');
       const r = await verifyDeployedBrowserFile(process.argv[2], {requirePass});
       console.log(JSON.stringify({
+        schema: r.schema,
         state: r.state,
         run: r.run,
         acquisitions: `${r.counts.acquisitions_completed}/${r.counts.acquisitions_offered}`,
         accesses: `${r.counts.accesses_completed}/${r.counts.accesses_offered}`,
+        ...(r.schema === 'tf-f05-deployed-browser-1'
+          ? {storage_provenance_note: 'v1 sqlite_synchronous=2 reflects post-stop reader connection; writer FULL (2) is established by inspected product/rust/issuer/src/storage.rs in frozen 9c8a6f3'}
+          : {}),
         scope: 'checksum, sample reconciliation, and counter invariants; not third-party execution attestation'
       }));
     } else {
