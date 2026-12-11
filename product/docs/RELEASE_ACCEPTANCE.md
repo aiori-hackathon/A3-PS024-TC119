@@ -102,8 +102,39 @@ This proves a no-fetch rehearsal on this prepared laptop with Chrome
 installation, universal browser support, production-disk benchmark or high
 availability. Runtime clock/lease/dependency uncertainty still closes authority.
 
-Test services are stopped. Before presenting, use [FINAL_DEMO.md](FINAL_DEMO.md)
-to start the real demo, configure its dedicated browser trust, prepare private
-login codes and check the actual window remaining. Remove development trust
-when finished. The implementation sequence is complete for this local release;
-presentation delivery and any move to `main` remain deliberate user actions.
+Test services are stopped. Before presenting, use [FINALS_PRESENTER_RUNBOOK.md](FINALS_PRESENTER_RUNBOOK.md)
+(or [FINAL_DEMO.md](FINAL_DEMO.md) for the standalone `9c8a6f3` 6-minute bundle
+sequence) to start the real demo, configure its dedicated browser trust, prepare
+private login codes and check the actual window remaining. Remove development
+trust when finished.
+
+## F06 Replacement Release Freeze & Presenter Package (11 December 2026)
+
+A replacement offline runtime bundle was built from clean source freeze
+`15eb67db17d35bfc86e788b56071d68c4b8ef52a` (`15eb67d`, incorporating the F01
+confirmed logout frontend, F06 presentation docs, and identical compiled Rust
+binaries), while preserving `tokenforge-9c8a6f35307d-729691` untouched as the
+earlier verified fallback bundle:
+
+- **Replacement directory**: `product/.runtime/releases/tokenforge-15eb67db17d3-ea226a`
+  (`product/evidence/release-latest.json`, `46` files, `3` images,
+  `includes_private_state: false`, `manifest_sha256`:
+  `0162622f41663ad9091835b7a5896a6d36f58999906488e9cc40deebabb69d27`).
+- **Verification on `15eb67d` images**:
+  - `node product/scripts/check-deployment.mjs`: **37 TLS/container/rotation checks PASS**.
+  - `node product/scripts/check-native-deployment.mjs` & `verify-native-deployment.mjs`:
+    **31 native Chromium `158.0.8127.108` assertions PASS** (`7/7` spends/deliveries,
+    `42` CORS preflights, 60-second idle readiness, confirmed logout, trust removal).
+  - `node product/scripts/verify-release.mjs product/.runtime/releases/tokenforge-15eb67db17d3-ea226a`:
+    **PASS** (`46` files, `3` images; note that the two legacy 6-minute
+    `--rehearsal` runs remain recorded on `9c8a6f3` rather than repeated on `15eb67d`).
+  - `record-fallback.mjs`: captured `TokenForge-Finals-Fallback.mp4` (`73.57 s`,
+    `887,886` bytes, live `client-1` exhaustion + reload + F01 confirmed logout +
+    `client-2` delivery = `6/6` spends, plus F02/F03 verified HTML receipts).
+- **Presentation & kit scope**: The 3-image runtime archive contains runtime
+  services and operator startup scripts; F02/F03/F04/F05 judge harnesses remain
+  prepared-laptop repository tools requiring cached `node:24.22.1-bookworm-slim`
+  and `product/web/node_modules`.
+- **Status**: **Technical package complete; human presentation acceptance pending**
+  (organizer slot confirmation, 2 timed human rehearsals of `speech.md` + clicks,
+  and physical network-disconnected laptop check in [FINALS_PRESENTER_RUNBOOK.md](FINALS_PRESENTER_RUNBOOK.md)).

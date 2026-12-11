@@ -1371,4 +1371,56 @@ has not started; remaining readiness work is in the parent
 - Syntax checks, `typecheck`, `test:contracts` (139), markdown link checks,
   `git diff --check`, and credential scan all passed; live campaign was not
   unnecessarily repeated since `3ccf1062910a` measured timings and counts remain
-  valid. F06 and optional F07 have not started.
+  valid.
+
+## Finals readiness F06 - technical package completed 11 December 2026
+
+### Changes
+
+- Built the editable 10-slide finals deck (`TokenForge-Finals-2026.pptx`,
+  `02b283ca...`), native vector PDF (`TokenForge-Finals-2026.pdf`, `ab1bf9a4...`),
+  architecture & trust-boundary diagram (`architecture-trust-boundary.png`),
+  5-minute spoken script ([speech.md](presentation/finals/speech.md)), and
+  generators (`render-architecture.mjs`, `build-deck.mjs`) under
+  `product/presentation/finals/`.
+- Added [FINALS_PRESENTER_RUNBOOK.md](docs/FINALS_PRESENTER_RUNBOOK.md) defining
+  the single live native-browser flow (`client-1` + `client-2`, pre-activated
+  off-timer), labelled recorded F02/F03 evidence switching, offline kit boundaries,
+  failure handling, and human rehearsal checklist; updated `product/README.md`,
+  [FINAL_DEMO.md](docs/FINAL_DEMO.md), [SUPPORTED_SCOPE.md](docs/SUPPORTED_SCOPE.md),
+  [REQUIREMENTS_EVIDENCE.md](docs/REQUIREMENTS_EVIDENCE.md), and
+  [RELEASE_ACCEPTANCE.md](docs/RELEASE_ACCEPTANCE.md).
+- Committed clean executable freeze `15eb67db17d35bfc86e788b56071d68c4b8ef52a`
+  (`15eb67d`), rebuilt the 3 runtime images (`build-release.mjs`, shipping F01's
+  fixed `main.ts` logout UI alongside identical compiled Rust binaries), packaged
+  the replacement 3-image offline archive
+  `product/.runtime/releases/tokenforge-15eb67db17d3-ea226a` (`manifest_sha256`
+  `0162622f41663ad9091835b7a5896a6d36f58999906488e9cc40deebabb69d27`), and
+  preserved `tokenforge-9c8a6f35307d-729691` untouched.
+- Created `record-fallback.mjs` and captured
+  `product/presentation/finals/TokenForge-Finals-Fallback.mp4` (`73.57 s`,
+  `887,886` bytes, SHA-256 `460c91596b03e4b446e946713090d4862dc20d28ec353bb43b8b44f475f7fa34`)
+  from real Chromium TLS 1.3 screenshots of `15eb67d` (`client-1` acquire/exhaust/reload/confirmed-logout +
+  `client-2` delivery, `6/6` spends) plus verified F02/F03 static HTML receipts.
+
+### Verification and limits
+
+- `@oai/artifact-tool` + PowerPoint PDF export + `pdftoppm` visual inspection of
+  all 10 PDF pages (`page-01`..`page-10`): **PASS** (`finding_count: 0`,
+  `Arial` 0.5pt grid pass, zero clipping/overlap after fixing Slide 3 card spacing
+  and Slide 10 title length).
+- Replacement images (`15eb67d`):
+  - `node product/scripts/check-deployment.mjs`: **37 checks PASS** (`activated: true`).
+  - `node product/scripts/check-native-deployment.mjs` + `verify-native-deployment.mjs`:
+    **31 native Chromium `158.0.8127.108` checks PASS** (`7/7` spends/deliveries,
+    `42` preflights, 60s idle readiness, confirmed logout, trust removed).
+  - `node product/scripts/verify-release.mjs product/.runtime/releases/tokenforge-15eb67db17d3-ea226a`:
+    **PASS** (`46` files, `3` images); `verify-release.mjs product/.runtime/releases/tokenforge-9c8a6f35307d-729691 --require-rehearsals`:
+    **PASS** (`36` files, `3` images, both 6-min historical rehearsals).
+  - `ffmpeg -v error` decode + extracted frame inspection (`f02s`, `f15s`, `f35s`,
+    `f55s`) of `TokenForge-Finals-Fallback.mp4`: **PASS** (zero secrets exposed).
+- `typecheck`, `test:contracts` (139), `test:logout` (53), `git diff --check`,
+  markdown link checks, and credential regex scan all passed.
+- **Status**: **Technical F06 package complete; human presentation acceptance pending**
+  (confirming organizer slot length, Krish's 2 timed human rehearsals, and one
+  physical network-disconnected laptop verification). Optional F07 remains deferred.
