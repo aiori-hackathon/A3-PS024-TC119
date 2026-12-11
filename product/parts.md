@@ -1164,3 +1164,55 @@ has not started; remaining readiness work is in the parent
 - This exercises the compiled TS SDK in isolated Node containers rather than
   native browser proxy/CORS settings, public VPNs, or unique-human identity.
   F04–F06 have not started.
+
+## Finals readiness F04 - completed 11 December 2026
+
+### Changes
+
+- Added [PRIVACY_THREAT_MODEL.md](docs/PRIVACY_THREAT_MODEL.md) detailing
+  the five-stage protocol/authority flow, component-by-component metadata
+  retention matrix (from `schema.sql`, `ledger.rs`, `replay.rs`, `claim.lua`,
+  `example-app`, `telemetry.rs`, `observer.rs`, `nginx.conf`, `compose.yaml`,
+  `sdk.ts`, and `egress-network.mjs`), and nine explicit threat boundaries.
+- Added [REQUIREMENTS_EVIDENCE.md](docs/REQUIREMENTS_EVIDENCE.md) mapping all
+  ten `PS-024.pdf` Key Requirements, Expected Outcomes, and Deliverables to
+  implementation, exact checks/receipts, source/image identities, explicit gaps
+  (native-browser proxy `O1`, F05 browser timing slice, F06 deck/rehearsal),
+  and regeneration commands.
+- Added [INTEGRATION.md](docs/INTEGRATION.md) documenting the runnable
+  `createClient` + `example/main.ts` + `tokenforge-example-app` vertical slice,
+  policy pinning, session/CSRF, server-derived principal admission, exact
+  issuance retry, uncertain delivery, safe logout, single-host operating
+  commands, and replacement seams.
+- Added `product/scripts/check-integration-sinks.mjs` and wired
+  `test:integration-sinks` in `product/web/package.json` to exercise the real
+  `createClient` SDK over TLS 1.3 and audit live container logs, Nginx config,
+  Redis keys, `metrics.sock`, and read-only SQLite tables against synthetic
+  canary markers.
+- Added discoverable links in `product/README.md`,
+  [SUPPORTED_SCOPE.md](docs/SUPPORTED_SCOPE.md), and
+  [FINAL_DEMO.md](docs/FINAL_DEMO.md).
+
+### Verification and limits
+
+- Static audit of Rust `println!`/`eprintln!`/`writeln!`/`dbg!` across
+  `product/rust/*/src` confirmed zero raw credentials, codes, cookies,
+  principals, tokens, vouchers, or proofs logged to stdout/stderr.
+- Live isolated integration & canary sink run
+  (`product/evidence/integration-sinks-ad38aefed2ef/report.json`): **15/15
+  checks passed** against packaged `9c8a6f3` services (`createClient` policy
+  pinning, host-only cookie, browser-supplied `admission_principal` `400`
+  refusal, bad CSRF `403`, simulated lost issuance response + exact retry
+  recovery, 5 resource deliveries, alias non-refill, confirmed logout, direct
+  origin `403`, CORS preflight, zero canary markers in `docker logs`, Nginx
+  `access_log off`, 6 Redis keys, `metrics.sock` counts `5/1/5/2`, SQLite
+  `0700`/`0600` & 1 grant/5 allocated with zero plaintext vouchers/codes/tokens,
+  and confirmed fencing/volume cleanup).
+- `node --check product/scripts/check-integration-sinks.mjs`,
+  `npm.cmd --prefix product/web run typecheck`, `test:contracts` (139 checks),
+  `test:logout` (53 checks), `test:judge-report` (53 checks), `test:egress`
+  (63 checks), `git diff --check`, markdown link checks, and selected
+  credential checks all passed.
+- Runtime images (`9c8a6f3`), SDK public API, cryptography, and legacy `src/`
+  are unchanged; `judge-controller.lock` is absent and zero `tokenforge-check-*`
+  containers or volumes remain. F05, F06, and optional F07 remain untouched.

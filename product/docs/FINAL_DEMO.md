@@ -5,7 +5,11 @@ For the separate F02 automated/interactive local judge harness exercising
 token-only theft resistance against the packaged services, see
 [JUDGE_DEMO.md](JUDGE_DEMO.md) in the full repository. For the F03
 shared-egress proxy fixture and read-only preflight, see
-[SHARED_EGRESS.md](SHARED_EGRESS.md).
+[SHARED_EGRESS.md](SHARED_EGRESS.md). For privacy boundaries, PS-024 requirement
+coverage, and integration guidance, see
+[PRIVACY_THREAT_MODEL.md](PRIVACY_THREAT_MODEL.md),
+[REQUIREMENTS_EVIDENCE.md](REQUIREMENTS_EVIDENCE.md), and
+[INTEGRATION.md](INTEGRATION.md).
 Docker Desktop's Linux engine, Node 24 and a browser must already be installed.
 Application startup needs no npm install, Rust compiler, registry pull or
 Cloudflare API. The browser SDK is precompiled into the runtime image.
