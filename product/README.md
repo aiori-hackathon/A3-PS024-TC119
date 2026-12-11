@@ -22,6 +22,9 @@ accepted `9c8a6f3` release bundle. Finals F04 adds the verified
 [PS-024 requirements-to-evidence map](docs/REQUIREMENTS_EVIDENCE.md), and
 [single-host integration guide](docs/INTEGRATION.md) with finite canary sink
 verification (`check-integration-sinks.mjs` and `verify-integration-sinks.mjs`).
+Finals F05 adds a bounded native-Chromium HTTPS + Nginx + persistent named-volume
+SQLite timing slice ([plan](docs/DEPLOYED_TIMING_PLAN.md) and
+[results](docs/DEPLOYED_TIMING_RESULTS.md)) against the unchanged `9c8a6f3` images.
 
 The issuer now implements durable admission/quota allocation, exact-batch Type 2
 signing and complete-response persistence, with a permissioned local HTTP mode.
@@ -196,9 +199,10 @@ cargo test -p tokenforge-protocol -p tokenforge-issuer -p tokenforge-gateway --l
 Keep runtime secrets, databases and evidence out of Git. Existing Type 2 token
 bytes and legacy contracts stay unchanged; the holder product gets its own
 versioned application contract. Native Chromium acceptance of the packaged TLS
-deployment and the frozen rehearsals passed within their recorded scope.
-Persistent wallet recovery and packaged native-browser/persistent-disk latency
-measurements remain outside the accepted release. See the
+deployment and the frozen rehearsals passed within their recorded scope, and the
+F05 packaged native-browser / persistent-disk timing slice is recorded separately
+in [DEPLOYED_TIMING_RESULTS.md](docs/DEPLOYED_TIMING_RESULTS.md).
+Persistent wallet recovery remains outside the accepted release. See the
 [current scope table](docs/SUPPORTED_SCOPE.md) and
 [release acceptance](docs/RELEASE_ACCEPTANCE.md) for the exact distinction.
 

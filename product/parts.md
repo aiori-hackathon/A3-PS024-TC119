@@ -1268,3 +1268,61 @@ has not started; remaining readiness work is in the parent
   remain unchanged; `judge-controller.lock` is absent and zero
   `tokenforge-check-*` containers or volumes remain. F05, F06, and optional F07
   have not started.
+
+## Finals readiness F05 - completed 11 December 2026
+
+### Changes
+
+- Froze the measurement methodology before collecting live samples in
+  [DEPLOYED_TIMING_PLAN.md](docs/DEPLOYED_TIMING_PLAN.md) (`5` principals × `1`
+  fresh 5-token acquisition + `5` delivered accesses = `30` actions over native
+  Chromium HTTPS, Nginx TLS 1.3, Rust services, and Docker named-volume SQLite).
+- Implemented `product/scripts/verify-deployed-browser.mjs` (schema, monotonic
+  timing invariants, anti-wallet-decrement reconciliation, summary checking,
+  strict-CSP static HTML, SHA-256 verification, and 21 `--self-test` checks) and
+  `product/scripts/measure-deployed-browser.mjs` (browser `performance.now()` UI
+  action timer, read-only CDP protocol/CORS tracking, independent `observe()`,
+  quiescent SQLite PRAGMA/mount inspection, disposable `profileTrust`, and 4
+  real Chromium `--self-test` collector checks).
+- Wired `verify:deployed-browser` and `test:deployed-browser-collector` in
+  `product/web/package.json`.
+- Documented actual numbers and boundaries in
+  [DEPLOYED_TIMING_RESULTS.md](docs/DEPLOYED_TIMING_RESULTS.md) and linked them
+  from `product/README.md`, [BENCHMARK_RESULTS.md](docs/BENCHMARK_RESULTS.md),
+  [REQUIREMENTS_EVIDENCE.md](docs/REQUIREMENTS_EVIDENCE.md), and
+  [SUPPORTED_SCOPE.md](docs/SUPPORTED_SCOPE.md).
+
+### Verification and limits
+
+- Offline regression checks before measurement:
+  - `npm.cmd --prefix product/web run verify:deployed-browser`: **21 checks
+    passed** (missing/negative/zero/nonfinite durations, unavailable `null`
+    rejection under `--require-pass`, duplicate/out-of-order sequences,
+    wallet-decrement-only refusal, missing deployment/cleanup/authority,
+    summary mismatch, secret-bearing extra fields, and SHA-256 tamper refusal).
+  - `npm.cmd --prefix product/web run test:deployed-browser-collector`: **4
+    Chromium collector checks passed** (wallet-decrement-only refusal, positive
+    monotonic UI action timing, missing-CDP conversion to `failed`/`null`, and
+    bounded timeout returning `null`).
+- Single bounded live campaign (`product/evidence/deployed-browser-3ccf1062910a/report.json`,
+  verified by `node product/scripts/verify-deployed-browser.mjs product/evidence/deployed-browser-3ccf1062910a/report.json --require-pass`):
+  - **PASS**: waited `235 s` for a fresh real 15-minute UTC epoch (`898,987 ms`
+    remaining at activation start), `60 s` clock check `PASS`, Chrome
+    `158.0.8127.108`, `TLS 1.3` to `127.0.0.1`, untrusted CA refused before add
+    and after removal, `215` HTTP responses (`connections_reused: 0`,
+    `keepalive_timeout 0`), `80` CORS `OPTIONS` (`0` credentialed), `0`
+    credentials on anonymous routes.
+  - **Completion & independent counters**: `5 / 5` fresh 5-token acquisitions,
+    `25 / 25` delivered accesses (`35` UTF-8 bytes), `0 -> 25` origin
+    deliveries, `0 -> 25` Redis spends, `authority_stable: true`, quiescent
+    SQLite (`local` volume, container `ext4`, `wal`, `synchronous = 2` FULL,
+    `147,456` DB bytes).
+  - **Browser UI + protocol timings (`performance.now()`)**: fresh 5-token
+    acquisitions (`n = 5`): first `642.30 ms`, min `328.00 ms`, median
+    `476.70 ms`, max `642.30 ms`; delivered accesses (`n = 25`, nested within 5
+    principals): min `38.00 ms`, median `53.20 ms`, max `74.00 ms`.
+  - **Cleanup**: manual fence acknowledged, containers/volumes removed,
+    disposable browser profile deleted, `judge-controller.lock` absent.
+- Preserved `9c8a6f3` runtime images (serving pre-F01 frontend bundle) and
+  legacy `src/`. No Rust speedup, p95/p99, production SLO, or physical-SSD
+  `fsync` durability claim is made. F06 and optional F07 have not started.

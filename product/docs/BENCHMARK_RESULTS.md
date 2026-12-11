@@ -212,4 +212,10 @@ including assertion values, and the paired identity inventory was extended
 to include the web dependency lock explicitly. Timed service/request logic
 was unchanged; the measurements are not relabelled as runs of the final commit.
 Historical adapters, delayed-dependency capacity, production-disk benchmarks,
-native browser timing and the final offline rehearsal remain separate work.
+and the final offline rehearsal remain separate work. For the separate bounded
+F05 native-Chromium HTTPS + packaged Nginx/Rust + named-volume SQLite WAL/FULL
+timing slice against frozen bundle `9c8a6f3` (`n = 5` acquisitions, median
+`476.70 ms`; `n = 25` nested accesses, median `53.20 ms`; not pooled with the
+UDS or tmpfs Node-TLS measurements above), see
+[DEPLOYED_TIMING_PLAN.md](DEPLOYED_TIMING_PLAN.md) and
+[DEPLOYED_TIMING_RESULTS.md](DEPLOYED_TIMING_RESULTS.md).

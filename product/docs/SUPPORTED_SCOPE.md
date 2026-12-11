@@ -9,8 +9,8 @@ the local F03 shared-egress proxy proof and read-only preflight, see
 [SHARED_EGRESS.md](SHARED_EGRESS.md). For F04 metadata retention, threat
 boundaries, PS-024 coverage, and the runnable integration guide, see
 [PRIVACY_THREAT_MODEL.md](PRIVACY_THREAT_MODEL.md),
-[REQUIREMENTS_EVIDENCE.md](REQUIREMENTS_EVIDENCE.md), and
-[INTEGRATION.md](INTEGRATION.md).
+[REQUIREMENTS_EVIDENCE.md](REQUIREMENTS_EVIDENCE.md), [INTEGRATION.md](INTEGRATION.md), [DEPLOYED_TIMING_PLAN.md](DEPLOYED_TIMING_PLAN.md), and
+[DEPLOYED_TIMING_RESULTS.md](DEPLOYED_TIMING_RESULTS.md).
 
 | Area | Implemented scope | Boundary |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ boundaries, PS-024 coverage, and the runnable integration guide, see
 | Integration | Rust services, TS browser SDK and one fixed protected GET with example access-code authentication | A real integrator must supply trusted admission identity; not arbitrary-resource proxying or a complete identity provider |
 | Capacity/storage | Finite grant/generation limits, SQLite FULL/WAL issuance state, fail-closed storage handling | No automatic ledger pruning; database page limit excludes WAL/SHM and total disk; operator must manage available storage |
 | Privacy | Blind issuance and cookie-free holder requests under the documented role/metadata assumptions | Does not hide transport IPs, establish issuer/gateway non-collusion or prove anonymity against traffic correlation |
-| Measurements | Retained local workload, matched-reference and native browser receipts | UDS, common Node TLS fixture and packaged Nginx/browser tests are different populations; no universal Rust speedup or production latency guarantee |
+| Measurements | Retained local workload, matched-reference and bounded F05 native browser receipts | UDS, common Node TLS fixture and packaged Nginx/browser tests are different populations; no universal Rust speedup, physical-SSD fsync or production latency guarantee |
 
 ## Current versus historical checks
 
