@@ -379,3 +379,27 @@ Preflight reads both capacity counts in one SQLite statement on a read-only
 mount. It checks the schema version and configured generation and reports
 `UNKNOWN` if the snapshot is unavailable. This keeps the counts advisory and
 keeps the operator and authorization code unchanged.
+
+## T01 - separate-service topology design, 12 December 2026
+
+The primary finals demonstration will restore five client containers, one shared
+proxy, two separate Rust gateways, one replay Redis, a separate Rust issuer and
+protected resource, with one local browser control window. The previous compact
+deployment remains a labelled fallback. See [the design](docs/TOPOLOGY_DESIGN.md)
+and [feature-preservation mapping](docs/TOPOLOGY_PRESERVATION.md).
+
+| Decision | Why | Boundary / tradeoff |
+| --- | --- | --- |
+| Reuse holder crypto/SDK and retain all applicable 14+7 improvements; change service composition and lifecycle explicitly | Restores the requested regional interaction and role separation without reverting finals behavior | Separate containers are not proof of HA, non-collusion or traffic-analysis resistance; changed deployment evidence must be regenerated |
+| Keep issuer-only SQLite ownership, WAL/FULL and complete-response recovery until T07 measures marginal cost | Current whole-browser timing does not isolate recovery overhead; topology acceptance must not mix durability changes | No new storage benchmark or database migration in T01; later behavior changes require affected acceptance/package renewal |
+| Introduce one private coordinator, fixed A/B boot membership, an explicit coordinator lease and shared generation-wide spends | Current managed guard has one owner and shared process/lock; running it twice is invalid | No same-generation gateway replacement or transparent partial-failure service; loss of required gateway/coordinator/replay continuity closes the generation |
+| Preserve original-expiry bounded authority, terminal closure and both-member drain/termination proof | Delayed control traffic must not extend authority; issuer lock release cannot prove independent gateway death | New private lifecycle schema/implementation is still pending; no successful fence from timeout or unavailable Redis revocation |
+| Keep gateway renewal independent of issuer health; permit restricted issuer-only reattachment | Preserves exact issuance recovery during a separate issuer outage while original gateways/coordinator/Redis remain continuous | New issuer boot needs fresh correlated authorization and unchanged ledger/key/policy; consumed activation is never repeated; uncertainty refuses continuation |
+| Use private role-specific Unix sockets and mounts; keep Docker on the host | Separates backend interfaces without exposing private ports, management or key material to clients | Common UID alone is not role authentication; Redis-capable services remain trusted and are not isolated against malicious guard mutation by this design |
+| Browser controls five persistent TS SDK actors; it does not hold their wallets | Recreates regional single-window interaction while retaining real per-client state | Panel refresh differs from actor restart or native-browser tab loss; all three must be labelled truthfully |
+| Preserve accepted bundles and leave pre-existing five-client script edits unstaged in T01 | Current partial fixture still uses cohosted backend and is not replacement acceptance | Commit documentation only; T02-T07 remain unimplemented/unaccepted |
+
+Astra reviewed the design and identified the issuer-liveness dependency,
+coordinator lease, caller-authorization and fence-evidence requirements now
+included above. Model review is design input, not a cryptographic audit or
+runtime test result.

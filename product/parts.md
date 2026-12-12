@@ -1437,3 +1437,43 @@ The existing 63 focused shared-egress checks also passed. Evidence is stored in
 `product/evidence/browser-shared-proxy-9a1f7c4bbf59.json` and its SHA-256 file.
 The prepared checkout is the entry point for these checks. The published
 runtime bundle does not include them. F06 presenter rehearsals remain separate.
+
+## Topology T01 - boundaries and preservation inventory, 12 December 2026
+
+### Completed work
+
+- Re-read the local `PS-024.pdf` and distinguished required shared-proxy/token
+  behavior from our five-client/two-gateway demonstration commitments.
+- Inspected the current Compose roles, managed admin ownership, issuer lifecycle,
+  gateway guard and local runtime lease. Identified the single-owner and shared
+  issuer-lock assumptions that must change before independent gateways work.
+- Added [TOPOLOGY_DESIGN.md](docs/TOPOLOGY_DESIGN.md): concrete single-host socket,
+  volume/network and role permissions; activation/lease/membership rules; issuer
+  reattachment; fencing/uncertainty; local controller behavior and scope.
+- Added [TOPOLOGY_PRESERVATION.md](docs/TOPOLOGY_PRESERVATION.md): all 14 original
+  implementation parts plus F01-F07 mapped to source/check entry points,
+  replacement acceptance identifiers and known implementation adaptations.
+- Incorporated Astra review: gateway renewal survives issuer-only outage;
+  reattachment binds new issuer boot to continuous original authority; claims
+  require explicit coordinator and both member leases; local closure does not
+  wait for Redis; fence evidence distinguishes termination from origin effects;
+  private caller authorization and trusted Redis-service boundaries are explicit.
+- Recorded decisions in [decision.md](decision.md). SQLite/recovery tradeoff is
+  deferred to T07; no feature has been removed or runtime behavior changed here.
+
+### Verification and limits
+
+- Documentation relative-link check passed for the new design and inventory
+  (54 relative links, zero missing targets).
+- Final relative-link check across both documents plus decision/work records
+  passed (114 links, zero missing targets); private-key-block scan was clear.
+- Astra accepted the T01 design gate; its final clarifications about coordinator
+  lease checklist coverage, host-controller supervision and ordinary admission
+  after issuer reattachment were incorporated. This is not runtime acceptance.
+- No Docker workload, compiler/dependency download or long benchmark was needed
+  for this documentation part. No runtime PASS is inferred from static review.
+- Existing modified `product/scripts/shared-egress.mjs` and `egress-report.mjs`
+  remain separate, unaccepted partial work and are excluded from this commit.
+- Accepted historical releases, legacy services and `main` remain unchanged.
+- T01 closes the design/inventory gate only. T02 service extraction through T07
+  final measured storage/recovery decision remain to be implemented and accepted.
