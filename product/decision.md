@@ -458,3 +458,22 @@ Astra's focused source reviews identified and checked the control-plane fixes.
 Runtime evidence is the actual local campaign and regression checks, not the
 review itself. No new cryptography, pure-language speedup, exactly-once delivery
 or production availability claim is introduced.
+
+## T04 - five isolated clients through one shared proxy, 13 December 2026
+
+| Decision | Why | Boundary / tradeoff |
+| --- | --- | --- |
+| Give A-E one internal Docker network each; connect one proxy to all five and a separate ingress network | Demonstrates shared egress through a real intermediate process rather than labelling requests from one browser as five network clients | Controlled single-host Docker topology; not evidence about public VPNs or independent devices |
+| Tunnel TLS directly through the fixed-destination CONNECT proxy | Preserves hostname/CA verification and the required one-proxy path without an extra witness relay | Proxy sees transport peers and tunnel destinations; Nginx terminates TLS and sees inner HTTP |
+| Route gateway HTTPS requests across actual A/B Unix sockets with automatic upstream retries disabled | Exercises both independent Rust gateways and cross-member nonce/redemption against one replay namespace | Fixed two-member availability and fencing rules remain unchanged; this is not transparent failover |
+| Reuse the T03 runtime through an extracted module | Keeps private membership, issuer recovery, original-expiry leases and origin barriers consistent between component and network checks | Full T03 regression is required after extraction and passed; no new crypto or authority protocol |
+| Keep Node containers running the real TypeScript SDK | Tests protocol compatibility and independent wallet/session state while central issuer/gateway remain Rust | Native-browser networking/CORS acceptance is a later gate; one successful preflight is not full browser acceptance |
+| Provision distinct A-E principals and an alias for A under a real aligned window | Shows A exhaustion and remote refill refusal without blocking B-E behind the same address | Enrollment defines principals; this does not establish unique humans. A local empty wallet is distinguished from the issuer's actual allocation refusal |
+| Keep the issuer's durable SQLite ledger and the gateways' shared Redis | Preserves exact-response recovery and same-window allocation while exercising shared atomic redemption | No storage or latency policy was changed; measured recovery-cost decision remains T07 |
+| Require independently matched resource/spend counts, both gateway routes, completed fencing and owned cleanup for PASS | A client-only success or ambiguous cleanup must not look like complete acceptance | Development source/binary fingerprint, not a signed audit or clean release attestation |
+| Label every owned container/network/volume and inspect resource types explicitly | Prevents cleanup from resolving a same-named network as a container or touching another project | Trusted local Docker operator remains an assumption; no global prune |
+| Archive old unaccepted cohosted five-client edits outside Git | Preserves earlier work without shipping a conflicting path or modifying legacy published behavior | T05 will build the single-screen journey on this separate-service runtime |
+
+See [FIVE_CLIENT_TOPOLOGY.md](docs/FIVE_CLIENT_TOPOLOGY.md). Persistent manual UI,
+full telemetry/sink reconciliation and replacement offline packaging remain
+T05/T06. No latency improvement or production availability claim is made here.

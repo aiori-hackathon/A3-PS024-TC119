@@ -4,12 +4,14 @@ import {createServer as httpServer} from 'node:http';
 import {createServer,connect} from 'node:net';
 import {createInterface} from 'node:readline';
 const role=process.argv[2];if(!['proxy','witness'].includes(role))process.exit(78);
+if(process.argv.length>3&&!(process.argv.length===4&&role==='proxy'&&process.argv[3]==='--direct-tls'))process.exit(78);
 const allowed=new Set(['app.localhost:8443','issuer.localhost:8443','gateway.localhost:8443']);
 let enabled=true,accepted=0,refused=0,upstream=0,active=0;const peers=new Set(),sockets=new Set();
 function relay(incoming,head=Buffer.alloc(0)){
   if(!enabled||active>=32){refused++;incoming.destroy();return;}
   accepted++;peers.add(incoming.remoteAddress);active++;
-  const out=connect({host:role==='proxy'?'witness':'tls',port:role==='proxy'?9443:8443});sockets.add(incoming);sockets.add(out);
+  const direct=process.argv[3]==='--direct-tls';
+  const out=connect({host:role==='proxy'&&!direct?'witness':'tls',port:role==='proxy'&&!direct?9443:8443});sockets.add(incoming);sockets.add(out);
   let done=false;const end=()=>{if(done)return;done=true;active--;sockets.delete(incoming);sockets.delete(out);incoming.destroy();out.destroy();};
   incoming.on('error',end);out.on('error',end);incoming.on('close',end);out.on('close',end);
   incoming.setTimeout(6000,end);out.setTimeout(6000,end);

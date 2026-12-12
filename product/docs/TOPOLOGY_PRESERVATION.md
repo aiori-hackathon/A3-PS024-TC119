@@ -66,6 +66,19 @@ These are planned checks, not current PASS claims or executable command names.
 - Gateway renewal must not depend on issuer health; issuer outage closes issuance, not necessarily already-active redemption.
 - The pre-existing modified `shared-egress.mjs` and `egress-report.mjs` do not establish separate backend roles. Leave them unaccepted and unstaged in T01; review/adapt them in later parts.
 
+## T04 acceptance update - 13 December 2026
+
+[Five-client transport acceptance](FIVE_CLIENT_TOPOLOGY.md) now covers PATH-01
+and the client-route portion of PATH-02 with real isolated containers and TLS.
+Backend roles have no client-facing network routes or published ports. QUOTA-01
+is observed for A exhaustion, A alias refusal and continued B-E access; T03
+provides same-window rotation/no-refill evidence. Persistent manual control,
+native-browser acceptance, the full new sink inventory and offline packaging
+remain T05/T06. This does not replace the earlier accepted compact release.
+
+The two earlier unaccepted cohosted script edits were archived outside Git;
+`shared-egress.mjs` and `egress-report.mjs` retain their published behavior.
+
 ## Deferred features and unchanged limits
 
 No new cryptography, overlapping rotation, transparent Redis failover, gateway rolling replacement, persistent wallet, remote dashboard, sliding-window anonymous quota, unique-human enrollment or exactly-once resource delivery. ARC and IP reference implementations remain unchanged. Recovery is not removed for an assumed speed benefit. T07 may recommend a later behavior change only with explicit consequences and renewed affected acceptance.

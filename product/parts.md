@@ -1635,3 +1635,79 @@ See D:/aior3/T03_resume.md for the detailed resume checkpoint.
   was removed and no latency/storage-policy decision was made.
 - `main`, accepted bundles and legacy IP/ARC code remain unchanged. Pre-existing
   `shared-egress.mjs` and `egress-report.mjs` edits remain excluded. Next: **T04**.
+
+## Topology T04 - five-client shared-proxy path completed, 13 December 2026
+
+### Changes
+
+- Extracted reusable `SeparatedRuntime` from the T03 checker and retained its
+  nine cases. Added owned-resource labels, typed inspection and explicit cleanup.
+- Added a network fixture provision mode with five distinct synthetic principals
+  plus an A alias and actual UTC-aligned fifteen-minute allowance window. It
+  retains separate Rust issuer, gateways A/B, admission, origin and coordinator,
+  issuer SQLite and the single shared replay Redis.
+- Added `FiveClientRuntime`: five real SDK client containers, five isolated
+  client networks, one CONNECT proxy, separate TLS ingress and private backend
+  services. Actual hostname/CA verification uses an isolated local CA; no host
+  trust change, public service port or network download is needed by this check.
+- Added Nginx routing over both gateway sockets, no automatic retry, restricted
+  credential-free gateway preflight and bounded route provenance from actual
+  upstream sockets. The existing proxy's default witness path remains unchanged.
+- Added client alias, empty-wallet, path and preflight observations without
+  changing the browser SDK protocol or legacy IP/ARC implementations.
+- Added the ten-phase network campaign, strict evidence schema/checksum/HTML
+  and [transport guide](docs/FIVE_CLIENT_TOPOLOGY.md). Exported evidence contains
+  aggregate peer matches and gateway counts rather than raw addresses/credentials.
+- Archived the earlier unaccepted cohosted `shared-egress.mjs` and
+  `egress-report.mjs` edits under the parent workspace's `t04_archived_work/`;
+  those tracked files retain their published content. No earlier work was lost.
+
+### Verification
+
+- Offline fixture-helper formatting, Clippy with warnings denied and example
+  build passed using cached Rust dependencies/images. Core service binaries did
+  not change. No dependency or image downloads were performed.
+- `node product/scripts/check-five-clients.mjs`: **PASS, 10 phases, 66 assertions**.
+  Local ignored receipt: `product/evidence/five-clients-3bbac94eb5/report.json`.
+  Its checksum and strict schema verified. Source parent is `2482b35`, explicitly
+  marked dirty/development with source hash and four actual binary hashes; this
+  is not a release freeze. Timestamp is UTC; the run was on 13 December locally.
+- All five known direct ingress paths were closed, with working proxy routes
+  as positive controls. Proxy pause blocked all five and resume restored them
+  without backend restarts. Unexpected CONNECT destination, untrusted CA and
+  wrong SNI were refused; approved gateway preflight succeeded.
+- A acquired/redeemed five resources, then got actual issuer 403 on refill and
+  again through its fresh alias SDK. B-E each acquired their own allowance and
+  received a resource. Final origin arrivals/handling/spends were **9/9/9**.
+  Accepted routes: **gateway A 7, gateway B 2**, with **9 cross-gateway reads**.
+  Backend identities stayed unchanged. Completed fence and owned cleanup passed.
+- Extracted-runtime regression: `node product/scripts/check-two-gateways.mjs`
+  **PASS, 9 cases, 112 assertions**. Legacy `check-egress.mjs`: **63 checks passed**.
+- Report validation accepted the actual receipt and refused six mutations:
+  missing fence, missing phase, mismatched spend, unknown/null count, absent B
+  delivery and an unexpected field. Syntax/diff/document checks are recorded
+  at closeout; the repository credential check passed for 389 text files.
+
+### Corrected findings and remaining boundaries
+
+- Fixed an initial subclass method collision by naming network orchestration
+  `startNetwork`, preserving the base role launcher. Added all required Nginx
+  temporary directories under tmpfs after a read-only-filesystem startup failure.
+- Two functional runs remained INCONCLUSIVE because generic Docker inspection
+  confused same-named networks and removed containers during cleanup. Fixed
+  resource-type inspection and distinct network names, then reran the complete
+  campaign to the 66-assertion PASS above; failed attempts are not relabelled.
+- This check uses real Node SDK containers, not native-browser acceptance. It
+  tests one approved preflight, not the complete browser CORS suite. The fixture
+  is disposable synthetic state, not a supported reset of a live service quota.
+- The runtime can stay warm until its owner explicitly fences it; the automated
+  checker intentionally closes and removes it. The single-window manual
+  controller, refresh/actor-loss journey and full new deployment observability
+  remain T05; packaged/offline/browser/media acceptance remains T06. Recovery
+  cost comparison remains T07. Historical accepted bundles and main are unchanged.
+
+T04 closeout checks: all seven changed/new JavaScript entry modules passed
+`node --check`; `git diff --check` passed; 260 relative Markdown links under
+`product/` resolved with zero missing targets. The evidence verifier also
+confirmed the receipt checksum. No additional live campaign was needed after
+these documentation-only updates.

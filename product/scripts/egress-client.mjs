@@ -11,6 +11,8 @@ import * as c from '../web/src/protocol.ts';
 
 const allowed=new Set(['app.localhost:8443','issuer.localhost:8443','gateway.localhost:8443']);
 let ca,policy,client,cookie='',csrf='',configured=false,busy=false,anonymousCredentials=0,tlsVerified=0,testSni,lastAdmissionStatus=null;
+const egressPeers=new Set(),gatewayPeers=new Set();
+const gatewayDeliveries={a:0,b:0};let nonceGateway,crossGatewayReads=0;
 
 export class ProxyAgent extends Agent{
   constructor(options={}){
@@ -43,7 +45,7 @@ export class ProxyAgent extends Agent{
   }
 }
 
-export function createProxyFetch({proxyHost='proxy',proxyPort=8080,targetPort=8443,getCa=()=>ca,getTestSni=()=>testSni,onAnonymousCredential=()=>{anonymousCredentials++;},onTlsVerified=()=>{tlsVerified++;}}={}){
+export function createProxyFetch({proxyHost='proxy',proxyPort=8080,targetPort=8443,getCa=()=>ca,getTestSni=()=>testSni,onAnonymousCredential=()=>{anonymousCredentials++;},onTlsVerified=()=>{tlsVerified++;},onResponse=()=>{}}={}){
   return async function throughProxy(url,options={}){
     const u=new URL(url);if(u.protocol!=='https:'||!allowed.has(u.host)||u.username||u.password||u.hash)throw Error('unapproved request');
     if(options.redirect&&options.redirect!=='error')throw Error('redirect policy refused');
@@ -59,13 +61,21 @@ export function createProxyFetch({proxyHost='proxy',proxyPort=8080,targetPort=84
         if(r.statusCode>=300&&r.statusCode<400){req.destroy();fail();return;}
         let size=0;const chunks=[];r.on('data',b=>{size+=b.length;if(size>65536)req.destroy();else chunks.push(b);});r.on('error',fail);r.on('close',()=>{if(!settled&&!r.complete)fail();});
         r.on('end',()=>{if(settled)return;settled=true;const h=new Headers();for(const [k,v] of Object.entries(r.headers))if(v!==undefined)h.set(k,Array.isArray(v)?v.join(', '):v);
+          onResponse({egress:h.get('x-tokenforge-egress'),gateway:h.get('x-tokenforge-gateway'),path:u.pathname,status:r.statusCode});
           resolvePromise(new Response([204,304].includes(r.statusCode)?null:Buffer.concat(chunks),{status:r.statusCode,headers:h}));});
       });req.setTimeout(5000,()=>{req.destroy();fail();});req.on('error',fail);req.end(body);
     });}finally{agent.destroy();}
   };
 }
 
-const throughProxy=createProxyFetch();
+const throughProxy=createProxyFetch({onResponse:({egress,gateway,path,status})=>{
+  if(typeof egress==='string'&&/^\d{1,3}(\.\d{1,3}){3}$/.test(egress)&&egressPeers.size<4)egressPeers.add(egress);
+  if(['a','b'].includes(gateway))gatewayPeers.add(gateway);
+  if(status===200&&['a','b'].includes(gateway)){
+    if(path==='/v2/holder/nonce')nonceGateway=gateway;
+    if(path==='/v2/holder/redeem'){gatewayDeliveries[gateway]++;if(nonceGateway&&nonceGateway!==gateway)crossGatewayReads++;}
+  }
+}});
 const app=path=>'https://app.localhost:8443'+path;
 async function login(code){
   const r=await fetch(app('/app/login'),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code}),redirect:'error'});
@@ -100,7 +110,23 @@ async function command(op,input){
       ca=original;testSni='wrong.localhost';try{await fetch('https://issuer.localhost:8443/v2/holder/config',{redirect:'error'});}catch(error){bad_sni=error.code==='SNI_REJECTED';}
     }finally{ca=original;testSni=undefined;}return {bad_ca,bad_sni};
   }
+  if(op==='preflight'){
+    const r=await fetch('https://gateway.localhost:8443/v2/holder/redeem',{method:'OPTIONS',redirect:'error',
+      headers:{'access-control-request-method':'POST','access-control-request-headers':'content-type'}});
+    return {accepted:r.status===204&&r.headers.get('access-control-allow-origin')==='https://app.localhost:8443'
+      &&r.headers.get('access-control-allow-methods')==='POST'&&r.headers.get('access-control-allow-headers')==='content-type'
+      &&!r.headers.has('access-control-allow-credentials')};
+  }
   if(!configured)throw Error('not configured');
+  if(op==='alias'){
+    if(!input||Object.keys(input).join(',')!=='code'||client.status.available!==0)throw Error('invalid alias');
+    client.dispose();await login(input.code);client=await createClient({policy});return {configured:true};
+  }
+  if(op==='try-read'){
+    try {const data=await client.readResource();return {delivered:data==='TokenForge protected research brief',remaining:client.status.available,reason:null};}
+    catch(error){return {delivered:false,remaining:client.status.available,reason:error instanceof TokenForgeError&&error.code==='WALLET_EMPTY'?'WALLET_EMPTY':'UNAVAILABLE'};}
+  }
+  if(op==='path-stats')return {egress_peers:[...egressPeers],gateway_peers:[...gatewayPeers].sort(),gateway_deliveries:{...gatewayDeliveries},cross_gateway_reads:crossGatewayReads};
   if(op==='acquire'){
     lastAdmissionStatus=null;
     try{const count=await client.acquire({admit});return {accepted:true,count,admission_status:lastAdmissionStatus,reason:null};}

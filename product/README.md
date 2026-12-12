@@ -13,8 +13,11 @@ The separate-service finals topology is being built under the
 gateway, admission app and resource containers with a real SDK check.
 [T03 fixed two-gateway authority](docs/TWO_GATEWAY_RUNTIME.md) adds coordinated
 separate gateways, shared single redemption, issuer continuation and safe
-retirement/rotation with scoped component evidence. The five-client proxy and
-single-window control screen are later gates;
+retirement/rotation with scoped component evidence.
+[T04 five-client shared proxy](docs/FIVE_CLIENT_TOPOLOGY.md) connects five isolated
+SDK containers through one proxy and TLS ingress to both separate gateways, with
+matching origin/replay counts and per-principal allowance checks. The
+single-window control screen and refreshed offline release are later gates;
 the historical compact release below remains the accepted fallback.
 
 Start with [supported scope and evidence boundaries](docs/SUPPORTED_SCOPE.md).

@@ -31,8 +31,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         p::hex(&bytes)
     }
     match std::env::args().nth(1).as_deref() {
-        Some("provision") | Some("provision-separated") => {
-            let separated = std::env::args().nth(1).as_deref() == Some("provision-separated");
+        Some("provision") | Some("provision-separated") | Some("provision-network") => {
+            let network = std::env::args().nth(1).as_deref() == Some("provision-network");
+            let separated =
+                network || std::env::args().nth(1).as_deref() == Some("provision-separated");
             let root = Path::new("/fixture");
             for name in [
                 "config",
@@ -59,6 +61,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     fs::DirBuilder::new().mode(0o700).create(root.join(name))?;
                 }
             }
+            if network {
+                for name in ["tls", "operator"] {
+                    fs::DirBuilder::new().mode(0o700).create(root.join(name))?;
+                }
+            }
             tokenforge_issuer::generate_key(&root.join("issuer-key")).map_err(|_| "keygen")?;
             let fixture: serde_json::Value =
                 serde_json::from_str(include_str!("../../../fixtures/holder-v2-golden.json"))?;
@@ -72,6 +79,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             policy.issuer_key_spki_b64url = p::b64(&public);
             policy.window_start_ms = tokenforge_issuer::server::now().map_err(|_| "clock")? - 1000;
             policy.window_end_ms = policy.window_start_ms + 300000;
+            if network {
+                let now = tokenforge_issuer::server::now().map_err(|_| "clock")?;
+                policy.window_start_ms = now / 900000 * 900000;
+                policy.window_end_ms = policy.window_start_ms + 900000;
+                policy.issuer_origin = "https://issuer.localhost:8443".into();
+                policy.gateway_origin = "https://gateway.localhost:8443".into();
+            }
             policy.quota = 5;
             policy.quota_epoch_id = p::epoch_id(
                 &policy.service_id,
@@ -107,18 +121,34 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             let code = random();
             let alias = random();
-            let inventory = serde_json::json!({"accounts":[
+            let mut inventory = serde_json::json!({"accounts":[
                 {"code_hash":p::hash(code.as_bytes()),"principal":"11".repeat(16)},
                 {"code_hash":p::hash(alias.as_bytes()),"principal":"11".repeat(16)}]});
+            let mut codes = vec![code.clone()];
+            if network {
+                for index in 2..=5 {
+                    let value = random();
+                    codes.push(value.clone());
+                    inventory["accounts"].as_array_mut().ok_or("inventory")?.push(serde_json::json!({
+                        "code_hash":p::hash(value.as_bytes()),"principal":format!("{index:032x}")}));
+                }
+            }
             write(
                 &root.join("inventory/accounts.json"),
                 &p::canonical(&inventory).map_err(|_| "inventory")?,
             )?;
             // Private stdout is captured by the supervisor, never copied to its report.
-            println!(
-                "{}",
-                serde_json::json!({"policy":policy,"code":code,"alias":alias})
-            );
+            if network {
+                println!(
+                    "{}",
+                    serde_json::json!({"policy":policy,"codes":codes,"alias":alias})
+                );
+            } else {
+                println!(
+                    "{}",
+                    serde_json::json!({"policy":policy,"code":code,"alias":alias})
+                );
+            }
         }
         Some("prepare-successor") => {
             let root = Path::new("/fixture");
