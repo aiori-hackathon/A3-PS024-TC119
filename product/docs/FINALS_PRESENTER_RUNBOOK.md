@@ -47,7 +47,8 @@ Verify all prerequisites **before** traveling to the venue:
 
 ## 2. Pre-Timer Checklist (Complete Off-Screen Before Stage Timer)
 
-Run from the repository root (or exported runtime bundle root):
+Choose one startup location and use it for the rest of the session. The port
+and time checks below apply to both paths.
 
 1. **Check lock, port `8443`, and real quota window**:
    ```powershell
@@ -59,10 +60,15 @@ Run from the repository root (or exported runtime bundle root):
    starting the live slot (wait for the boundary if less; never change OS clocks
    or delete volumes to reset quota).
 
-2. **Load bundle (if on clean Docker store) and provision ONCE**:
+2. **Start from the prepared repository checkout or the exported bundle.**
+
+   **Prepared repository checkout.** Run these commands from the repository
+   root. If the release images need to be loaded, import the chosen bundle
+   before starting. Skip `init` if the deployment already exists.
+
    ```powershell
-   # Optional if importing fresh bundle:
-   # node product/scripts/deploy.mjs import product/.runtime/releases/<BUNDLE_DIR>
+   # If needed, load the replacement release images:
+   # node product/scripts/deploy.mjs import product/.runtime/releases/tokenforge-15eb67db17d3-ea226a
 
    # Provision ONCE per deployment; skip init if already provisioned:
    node product/scripts/deploy.mjs init
@@ -73,6 +79,30 @@ Run from the repository root (or exported runtime bundle root):
    ```
    Confirm `activate` (runs 60-second clock check) succeeds, `status` reports
    `ACTIVE`, and `preflight.mjs` reports `CHECKS_PASS_WITH_LIMITS`.
+
+   **Standalone exported bundle.** Open PowerShell in the bundle folder that
+   contains `images.tar` and `manifest.json`. Import once for this folder and
+   Docker image store. Skip `init` if the deployment already exists.
+
+   ```powershell
+   node product/scripts/deploy.mjs import .
+   node product/scripts/deploy.mjs init
+   node product/scripts/deploy.mjs start
+   node product/scripts/deploy.mjs activate
+   node product/scripts/deploy.mjs status
+   ```
+
+   Confirm activation succeeds and status reports `ACTIVE`. The full preflight
+   script is available in the prepared checkout only. For the standalone bundle,
+   confirm the app loads over trusted HTTPS in step 4 and check its displayed
+   time remaining. Keep the presentation files and recorded evidence open from
+   their separate local folders.
+
+   For either path, recheck that the app shows at least eight minutes remaining
+   **after** activation and before the stage timer starts. If a previous
+   rehearsal retired the generation, follow the stopped-deployment rotation
+   steps in [FINAL_DEMO.md](FINAL_DEMO.md) and use a fresh quota window for the
+   next full rehearsal.
 
 3. **Keep access codes private (never project this terminal)**:
    ```powershell
@@ -156,6 +186,6 @@ physical offline venue readiness. Before presentation day:
       and any friction points.
 - [ ] **Human Rehearsal 2**: Repeat full timed delivery (`__m __s`) targeting
       `<= 5:00` with clean ~1 min Q&A margin.
-- [ ] **Physical Offline Laptop Check**: Disconnect Wi-Fi/Ethernet manually on the
-      presentation laptop, start the imported bundle (`deploy.mjs start` ->
-      `activate` -> browser flow), and confirm zero network calls are needed.
+- [ ] **Physical Offline Laptop Check**: Disconnect Wi-Fi/Ethernet on the
+      presentation laptop, follow the standalone bundle path in step 2, and
+      confirm the browser demo and local media work without internet access.
