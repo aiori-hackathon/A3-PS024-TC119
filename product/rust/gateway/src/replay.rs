@@ -95,6 +95,11 @@ pub struct Replay {
     digest: String,
     prefix: String,
     managed: bool,
+    member: Option<Member>,
+}
+struct Member {
+    slot: String,
+    coordinator: std::sync::OnceLock<String>,
 }
 impl Replay {
     /// Attach only to an independently staged, unused guard. No guard creation,
@@ -146,6 +151,7 @@ impl Replay {
             },
             managed,
             policy: policy.clone(),
+            member: None,
         };
         replay.command(
             "attach",
@@ -156,6 +162,48 @@ impl Replay {
             Instant::now() + Duration::from_secs(2),
         )?;
         Ok(replay)
+    }
+    /// A member does not create or attach a guard. Fixed membership is staged
+    /// later by the private coordinator, before any local authority is granted.
+    pub(crate) fn separated(
+        socket: &Path,
+        policy: &Policy,
+        slot: &str,
+        boot: &str,
+    ) -> Result<Self> {
+        p::validate_policy(policy)?;
+        if !["a", "b"].contains(&slot)
+            || boot.len() != 32
+            || !boot
+                .bytes()
+                .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+        {
+            return Err(GatewayError::Configuration);
+        }
+        let mut connection = connect(socket)?;
+        validate_primary(&mut connection)?;
+        Ok(Self {
+            run_id: run_id(&mut connection)?,
+            connection: Mutex::new(connection),
+            closed: AtomicBool::new(false),
+            owner: boot.into(),
+            policy: policy.clone(),
+            digest: p::policy_digest(policy)?,
+            prefix: separated_namespace(policy),
+            managed: false,
+            member: Some(Member {
+                slot: slot.into(),
+                coordinator: std::sync::OnceLock::new(),
+            }),
+        })
+    }
+    pub(crate) fn bind_coordinator(&self, boot: &str) -> Result<()> {
+        self.member
+            .as_ref()
+            .ok_or(GatewayError::Configuration)?
+            .coordinator
+            .set(boot.into())
+            .map_err(|_| GatewayError::Uncertain)
     }
     pub fn is_closed(&self) -> bool {
         self.closed.load(Ordering::SeqCst)
@@ -228,7 +276,11 @@ impl Replay {
             }
             fault_label = "redis-io";
             let outcome: i64 = redis::cmd("EVAL")
-                .arg(include_str!("claim.lua"))
+                .arg(if self.member.is_some() {
+                    include_str!("separated-claim.lua")
+                } else {
+                    include_str!("claim.lua")
+                })
                 .arg(2)
                 .arg(format!("{}:guard", self.prefix))
                 .arg(format!(
@@ -248,6 +300,14 @@ impl Replay {
                 .arg(nonce_expiry)
                 .arg(wall_deadline)
                 .arg(if self.managed { "managed" } else { "component" })
+                .arg(
+                    self.member
+                        .as_ref()
+                        .and_then(|m| m.coordinator.get())
+                        .map(String::as_str)
+                        .unwrap_or(""),
+                )
+                .arg(self.member.as_ref().map(|m| m.slot.as_str()).unwrap_or(""))
                 .query(&mut *connection)
                 .map_err(|_| GatewayError::Uncertain)?;
             if Instant::now() >= deadline || self.is_closed() {
@@ -271,4 +331,33 @@ impl Replay {
         }
         result
     }
+}
+
+pub fn separated_namespace(policy: &Policy) -> String {
+    format!(
+        "tf:holder:separated:{}:{}",
+        policy.service_id, policy.generation_id
+    )
+}
+pub fn validate_primary(connection: &mut Connection) -> Result<()> {
+    let config: HashMap<String, String> = redis::cmd("CONFIG")
+        .arg("GET")
+        .arg(&["appendonly", "save", "maxmemory-policy", "maxmemory"])
+        .query(connection)
+        .map_err(|_| GatewayError::Uncertain)?;
+    let info: String = redis::cmd("INFO")
+        .arg("replication")
+        .query(connection)
+        .map_err(|_| GatewayError::Uncertain)?;
+    if config.get("appendonly").map(String::as_str) != Some("no")
+        || config.get("save").map(String::as_str) != Some("")
+        || config.get("maxmemory-policy").map(String::as_str) != Some("noeviction")
+        || !config
+            .get("maxmemory")
+            .is_some_and(|v| v.parse::<u64>().is_ok_and(|n| n > 0))
+        || !info.lines().any(|s| s == "role:master")
+    {
+        return Err(GatewayError::Configuration);
+    }
+    Ok(())
 }

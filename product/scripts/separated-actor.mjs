@@ -10,12 +10,17 @@ const appOrigin = 'https://app.example';
 let policy, code, alias, client, session, dropIssue = false, firstIssue, firstResult, lastRedeem;
 let matchingRequest = false, matchingResult = false;
 let lastAdmissionStatus;
+let directGateways = false, redemptionGateway = 'b', raceNext = false, raceStatuses;
+let invalidNext = false, invalidStatus;
 async function exchange(url, options = {}) {
   const target = new URL(url);
   assert.ok(policy && [appOrigin, policy.issuer_origin, policy.gateway_origin].includes(target.origin));
   const data = options.body === undefined ? undefined : Buffer.from(options.body);
   return new Promise((resolve, reject) => {
-    const req = http.request({socketPath: '/app/app.sock', path: target.pathname, method: options.method ?? 'GET',
+    const gatewaySocket = directGateways && target.origin === policy.gateway_origin
+      ? (options.gatewayTarget ?? (target.pathname === c.spec.routes.redeem ? redemptionGateway : 'a')) : undefined;
+    assert.ok(gatewaySocket === undefined || ['a', 'b'].includes(gatewaySocket));
+    const req = http.request({socketPath: gatewaySocket ? `/gateway-${gatewaySocket}/gateway.sock` : '/app/app.sock', path: target.pathname, method: options.method ?? 'GET',
       headers: {host: target.host, origin: appOrigin, connection: 'close', ...options.headers,
         ...(data === undefined ? {} : {'content-type': 'application/json', 'content-length': data.length})}}, res => {
       let size = 0; const chunks = [];
@@ -35,7 +40,20 @@ async function exchange(url, options = {}) {
 globalThis.fetch = async (url, options = {}) => {
   assert.equal(options.credentials, 'omit');
   assert.equal(new Headers(options.headers).has('cookie'), false);
-  const result = await exchange(url, options);
+  let result;
+  if (raceNext && new URL(url).pathname === c.spec.routes.redeem) {
+    raceNext = false;
+    const pair = await Promise.all(['a', 'b'].map(gatewayTarget => exchange(url, {...options, gatewayTarget})));
+    raceStatuses = pair.map(r => r.status).sort(); result = pair.find(r => r.status === 200) ?? pair[0];
+  } else if (invalidNext && new URL(url).pathname === c.spec.routes.redeem) {
+    invalidNext = false;
+    const proof = JSON.parse(Buffer.from(options.body));
+    const signature = c.unb64(proof.signature_b64url, 64); signature[0] ^= 1;
+    const invalid = {...proof, signature_b64url: c.b64(signature)};
+    invalidStatus = (await exchange(url, {...options, body: c.encode('RedeemRequest', invalid)})).status;
+    assert.equal(invalidStatus, 403);
+    result = await exchange(url, options);
+  } else result = await exchange(url, options);
   const path = new URL(url).pathname;
   if (path === c.spec.routes.issue) {
     const bytes = Buffer.from(options.body);
@@ -66,6 +84,7 @@ async function command(input) {
   switch (input.op) {
     case 'setup':
       assert.equal(client, undefined); ({policy, code, alias} = input);
+      directGateways = input.directGateways === true;
       await c.validatePolicy(policy); session = await login(code);
       client = await createClient({policy});
       return {ready: true, private_mounts_absent: ['/state', '/issuer-key', '/holder', '/redis', '/origin', '/admission']
@@ -77,12 +96,32 @@ async function command(input) {
     case 'retry':
       return {acquired: await client.acquire({admit: admit(session)}), matchingRequest, matchingResult};
     case 'read':
+      redemptionGateway = input.gateway ?? 'b';
       return {resource: await client.readResource() === 'TokenForge protected research brief', remaining: client.status.available};
+    case 'race-read':
+      assert.ok(directGateways); raceNext = true;
+      return {resource: await client.readResource() === 'TokenForge protected research brief', statuses: raceStatuses};
+    case 'invalid-then-owner':
+      invalidNext = true;
+      return {resource: await client.readResource() === 'TokenForge protected research brief', invalidStatus};
+    case 'gateway-ready':
+      return {statuses: await Promise.all(['a', 'b'].map(async gatewayTarget =>
+        (await exchange(policy.gateway_origin + '/health/ready', {gatewayTarget})).status))};
+    case 'closed-read':
+      await assert.rejects(() => client.readResource());
+      return {refused: true};
+    case 'try-read':
+      try {return {resource: await client.readResource() === 'TokenForge protected research brief'};}
+      catch {return {resource: false, remaining: client.status.available};}
     case 'replay': {
       assert.ok(lastRedeem);
       const result = await exchange(policy.gateway_origin + c.spec.routes.redeem, {method: 'POST', body: lastRedeem});
       return {status: result.status, code: JSON.parse(result.body).code};
     }
+    case 'next-refill':
+      policy = input.policy;
+      await c.validatePolicy(policy);
+      // Fall through to an ordinary new-wallet admission with the new policy.
     case 'refill': {
       const auth = await login(alias), other = await createClient({policy});
       lastAdmissionStatus = undefined;

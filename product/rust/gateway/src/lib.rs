@@ -80,7 +80,7 @@ impl Gateway {
         nonce_key: Vec<u8>,
         redis_socket: &Path,
     ) -> Result<Self> {
-        Self::open_mode(policy, context_key, nonce_key, redis_socket, None)
+        Self::open_mode(policy, context_key, nonce_key, redis_socket, None, None)
     }
     pub fn open_managed(
         policy: &Policy,
@@ -95,7 +95,29 @@ impl Gateway {
             nonce_key,
             redis_socket,
             Some(authority),
+            None,
         )
+    }
+    pub fn open_separated(
+        policy: &Policy,
+        context: Vec<u8>,
+        nonce: Vec<u8>,
+        redis: &Path,
+        authority: Arc<p::runtime::Authority>,
+        slot: &str,
+        boot: &str,
+    ) -> Result<Self> {
+        Self::open_mode(
+            policy,
+            context,
+            nonce,
+            redis,
+            Some(authority),
+            Some((slot, boot)),
+        )
+    }
+    pub fn bind_coordinator(&self, boot: &str) -> Result<()> {
+        self.replay.bind_coordinator(boot)
     }
     fn open_mode(
         policy: &Policy,
@@ -103,6 +125,7 @@ impl Gateway {
         nonce_key: Vec<u8>,
         redis_socket: &Path,
         authority: Option<Arc<p::runtime::Authority>>,
+        member: Option<(&str, &str)>,
     ) -> Result<Self> {
         p::validate_policy(policy)?;
         if context_key.len() != 32 || nonce_key.len() != 32 || context_key == nonce_key {
@@ -114,7 +137,11 @@ impl Gateway {
         )?)
         .map_err(|_| GatewayError::Configuration)?;
         let wall = now()?;
-        let replay = replay::Replay::attach_mode(redis_socket, policy, wall, authority.is_some())?;
+        let replay = if let Some((slot, boot)) = member {
+            replay::Replay::separated(redis_socket, policy, slot, boot)?
+        } else {
+            replay::Replay::attach_mode(redis_socket, policy, wall, authority.is_some())?
+        };
         Ok(Self {
             policy: policy.clone(),
             digest: p::policy_digest(policy)?,

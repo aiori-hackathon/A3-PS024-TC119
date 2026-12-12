@@ -83,6 +83,7 @@ pub struct Ledger {
     _owner: File,
     pub(crate) policy: Policy,
     failed: bool,
+    pub(crate) separated: bool,
 }
 fn random_id() -> Result<String> {
     let mut bytes = [0_u8; 16];
@@ -137,6 +138,7 @@ impl Ledger {
             _owner: owner,
             policy: policy.clone(),
             failed: false,
+            separated: false,
         };
         ledger.check_database()?;
         Ok(ledger)
@@ -144,16 +146,28 @@ impl Ledger {
     /// Exact policy/ledger continuity is required. This does not prove gateway or
     /// Redis continuity, which the runtime must establish before admission.
     pub fn open(directory: &Path, policy: &Policy, now: u64) -> Result<Self> {
+        Self::open_version(directory, policy, now, false)
+    }
+    pub fn open_separated(directory: &Path, policy: &Policy, now: u64) -> Result<Self> {
+        Self::open_version(directory, policy, now, true)
+    }
+    fn open_version(directory: &Path, policy: &Policy, now: u64, separated: bool) -> Result<Self> {
         protocol::validate_policy(policy)?;
         safe_now(now)?;
         let parent = storage::directory(directory, false)?;
         let owner = storage::owner(directory, &parent, false)?;
-        let conn = storage::database(directory, &parent, false)?;
+        let conn = storage::database_version(
+            directory,
+            &parent,
+            false,
+            if separated { 3 } else { storage::VERSION },
+        )?;
         let mut ledger = Self {
             conn,
             _owner: owner,
             policy: policy.clone(),
             failed: false,
+            separated,
         };
         ledger.check_database()?;
         ledger.transact(now, false, true, |_, _| Ok(()))?;
@@ -166,7 +180,7 @@ impl Ledger {
         let version: i64 = self
             .conn
             .pragma_query_value(None, "user_version", |r| r.get(0))?;
-        if app != storage::APP_ID || version != storage::VERSION {
+        if app != storage::APP_ID || version != if self.separated { 3 } else { storage::VERSION } {
             return Err(LedgerError::Uninitialized);
         }
         let quick: String = self
@@ -218,6 +232,9 @@ impl Ledger {
         let inconsistent:u64=self.conn.query_row("SELECT COUNT(*) FROM grants g WHERE (g.state='RESERVED') != EXISTS(SELECT 1 FROM issuance_operations o WHERE o.grant_id=g.grant_id)",[],|r|unsigned(r,0))?;
         if bad != 0 || inconsistent != 0 {
             return Err(LedgerError::Storage);
+        }
+        if self.separated {
+            self.check_separated()?;
         }
         Ok(())
     }

@@ -1,0 +1,19 @@
+{
+  "version": "TF-LIFECYCLE-2G-1",
+  "scope": "private single-host fixed-two-gateway control; not a token profile",
+  "gateway_slots": ["a", "b"],
+  "lease_ms": 1500,
+  "renewal_interval_ms": 250,
+  "rpc_ms": 250,
+  "drain_rpc_ms": 6000,
+  "maximum_rpc_workers": 8,
+  "role_request_fields": ["version", "action", "operation", "generation", "policy", "target", "boot", "coordinator", "sequence", "challenge", "members"],
+  "role_response_fields": ["version", "action", "operation", "generation", "policy", "target", "boot", "coordinator", "state", "challenge", "sequence", "remaining_ms", "active_work"],
+  "role_actions": ["hello", "enroll", "challenge", "grant", "activate", "close", "finish"],
+  "operator_request_fields": ["version", "action", "operation", "challenge", "sequence"],
+  "operator_actions": ["hello", "supervise", "activate", "status", "fence"],
+  "ledger_user_version": 3,
+  "ledger_base_metadata_version": 2,
+  "same_generation_gateway_replacement": false,
+  "issuer_restart_requires_continuous_original_authority": true
+}

@@ -419,3 +419,42 @@ runtime test result.
 
 See [component commands and check](docs/SEPARATED_SERVICES.md). No protocol,
 cryptographic suite, quota allocation or SQLite durability decision changed.
+
+## T03 paused design review - 12 December 2026
+
+T03 remains unaccepted. Astra identified that independent service boundaries also
+require bounded total private RPC time, issuer-independent gateway renewal,
+immediate authority close outside signing locks, and observed origin disposition.
+The pending implementation addresses those using capped RPC workers, separate
+issuer renewal, cached private role phase, original-expiry grants and a private
+origin barrier/observation socket. The latter extends the T01 mount map: the
+coordinator receives only that dedicated socket, not the protected resource socket.
+A completed fence must observe closed origin acceptance and zero active work;
+unavailable observation remains unknown and cannot become successful completion.
+These are pending decisions under implementation review, not proven guarantees.
+The current Rust build has a type-inference error in the activation closure.
+User requested pausing before completion; no T03 commit or release was made.
+
+## T03 - fixed two-gateway authority and verified continuation, 12 December 2026
+
+This completed entry supersedes the paused T03 checkpoint above. Commands,
+assumptions and evidence scope are in [TWO_GATEWAY_RUNTIME.md](docs/TWO_GATEWAY_RUNTIME.md).
+
+| Decision | Why | Boundary / tradeoff |
+| --- | --- | --- |
+| Keep one fixed coordinator and exactly two enrolled gateway boot identities | Separate processes cannot reuse the old shared-lock/single-owner safety argument | No dynamic membership, same-generation gateway replacement or HA promotion |
+| Check coordinator/member leases and generation/incarnation atomically with one shared spend | A token accepted at A must not gain another use at B | Redis uncertainty closes the generation; no independent replay caches or state reconstruction |
+| Store original challenge expiry in the receiving role; echo nonce/sequence and subtract transit time | Avoids serializing Rust Instant or comparing Windows/Linux clocks while preventing delayed grants from gaining a fresh TTL | Existing local/global authority must still be live before renewal; missed ACK is uncertainty |
+| Bound the complete private RPC and cap outstanding workers; recheck expiry after connect/before sends | Connect and partial-response stalls must not freeze coordination, and a late connection must not send a stale mutation | Already-sent operations can still complete after caller timeout; they are not automatically undone |
+| Retain coordinator ownership in independent issuer and outstanding RPC workers | A timeout/detached worker is not proof that old authority work disappeared | Offline maintenance remains refused until all ownership references end or the process is terminated |
+| Make issuer renewal independent of gateway renewal and issuer signing locks | Preserves A/B redemption across a multi-lease issuer outage and supports exact response recovery | New issuer boot needs fresh authorization and current original coordinator/member/Redis continuity; no wallet recovery/refill |
+| Isolate format 3 from legacy format-2 mutation paths | The old recover-retire inference from issuer lock alone would be invalid for independent gateways | Base quota metadata version 2 is retained deliberately inside the full format-3 database; no automatic live migration |
+| Add a private origin barrier and observed work/counters before completed retirement | Gateway drain alone cannot prove disposition of previously dispatched origin work | Late arrivals may be refused after the barrier; previous resource effects cannot be reversed; missing observation is null/incomplete |
+| Require actual per-role kernel ownership plus ledger ownership for offline retirement and successor staging | Replaces an unsafe issuer-only inference with independent stopped-work evidence | Trusted local operator, same-host permissions and honest storage/clock remain assumptions; no JSON stop attestation is accepted |
+| Keep same-window quota allocation across fresh-key successor activation | Rotation/restart must not manufacture allowance | Old contexts are refused; changing keys is not a new quota epoch |
+| Retain historical compact release and limit this acceptance to the component runtime | Keeps a working fallback while finishing the requested presentation topology | Five-client proxy, UI, complete telemetry integration and packaged release remain T04-T06 gates; recovery-cost decision remains T07 |
+
+Astra's focused source reviews identified and checked the control-plane fixes.
+Runtime evidence is the actual local campaign and regression checks, not the
+review itself. No new cryptography, pure-language speedup, exactly-once delivery
+or production availability claim is introduced.

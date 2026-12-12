@@ -1,6 +1,8 @@
 //! Trusted single-process lifecycle supervisor. Control access is local only.
 pub mod dashboard;
 pub mod observer;
+#[cfg(unix)]
+pub mod separated;
 use std::{
     path::Path,
     sync::{

@@ -10,15 +10,21 @@ fn command(args: &[String]) -> tokenforge_example_app::Result<()> {
         .collect::<Vec<_>>()
         .as_slice()
     {
-        ["serve-origin", "--origin-dir", directory] => {
+        ["serve-origin", "--origin-dir", directory, tail @ ..] => {
+            let observer = match tail {
+                [] => None,
+                ["--observer-dir", path] => Some(Path::new(path)),
+                _ => return Err(AppError::Configuration),
+            };
             let runtime = tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(2)
                 .enable_all()
                 .build()
                 .map_err(|_| AppError::Configuration)?;
-            runtime.block_on(tokenforge_example_app::resource::serve(Path::new(
-                directory,
-            )))
+            runtime.block_on(tokenforge_example_app::resource::serve_observed(
+                Path::new(directory),
+                observer,
+            ))
         }
         [
             mode,

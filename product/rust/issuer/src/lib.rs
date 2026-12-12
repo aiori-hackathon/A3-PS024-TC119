@@ -4,6 +4,7 @@
 pub mod checkpoints;
 mod ledger;
 mod lifecycle;
+mod separated;
 #[cfg(unix)]
 pub mod server;
 mod signer;

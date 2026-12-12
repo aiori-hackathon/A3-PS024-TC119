@@ -142,3 +142,23 @@ Browser control uses loopback binding, authenticated local session/capability, s
 T01 completes documentation, preservation mapping and expert review only. T02 separates services with one gateway as a transitional component fixture; it is not the accepted finals topology. T03 adds the reviewed two-member authority. T04 proves five-client proxy traversal. T05 adds manual UI. T06 revalidates/releases the replacement. T07 measures recovery cost; runtime changes require renewed affected acceptance/package checks.
 
 Each part updates [decisions](../decision.md) and [work records](../parts.md), uses the existing branch and commits only its own verified paths. The two currently modified five-client scripts remain unaccepted partial work; T01 must not stage them accidentally. No download, Docker build or long benchmark is required for this design gate.
+
+## T03 implementation refinements
+
+The [implemented private runtime](TWO_GATEWAY_RUNTIME.md) retains each challenge's
+original expiry locally and exchanges challenge/sequence references rather than
+serializing a shared monotonic timestamp. This preserves original-expiry grants
+without comparing Windows and Linux clock values. Remaining time is translated
+conservatively into Redis deadlines.
+
+The resource now has a separate private observation/fence socket mounted only
+into the coordinator/operator. That interface closes new resource acceptance
+and reports actual outstanding work; it cannot return protected content.
+Observed origin settlement does not freeze arrival counters: late arrivals may
+still be refused. Unknown observations cannot complete a fence.
+
+Each role retains its own ownership lock through real outstanding work. Offline
+retirement/successor staging requires all coordinator, issuer-role, A/B and
+resource ownership locks plus the issuer ledger lock. Timed-out coordinator
+RPCs and the independent issuer worker retain coordinator ownership until they
+actually finish; caller timeout is not proof of termination.

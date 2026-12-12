@@ -1526,3 +1526,112 @@ runtime bundle does not include them. F06 presenter rehearsals remain separate.
 - Pre-existing edits in `shared-egress.mjs` and `egress-report.mjs` remain
   untouched and excluded from this commit. Historical bundles, legacy code,
   primary Compose and `main` remain unchanged. Next: **T03**.
+
+## T03 paused checkpoint - 12 December 2026
+
+T03 is IN PROGRESS, not accepted or committed. User requested stopping and
+continuing later. T01 and T02 remain the completed pushed milestones.
+
+Implemented source so far: separate fixed-member coordinator and issuer/gateway
+role commands; format-3 ledger extension with atomic coordinator/member binding
+and legacy-open refusal; shared two-gateway Redis claim guard; original-expiry
+challenge grants; private role control; initial local integration harness.
+A first healthy fixture passed 17 assertions against the earlier compiled
+snapshot. That receipt does not validate the subsequent review fixes.
+
+Astra found control-plane blockers: unbounded private connect/whole-RPC duration,
+issuer locks in heartbeat/close, issuer recovery blocking gateway renewal, and
+unobserved origin disposition in fence results. Fixes were written for bounded
+RPC workers, cached role state/immediate close, an independent issuer renewal
+worker with current authority checks, and a separate private origin observation/
+fence socket with active-work tracking. These changes are not yet validated.
+
+Latest offline check stopped at Rust type inference in admin/src/separated.rs:
+`let activation = (|| { ... Ok(()) })();` needs an explicit Result<()> annotation.
+No successful build or runtime acceptance exists for the latest snapshot.
+Test-only delayed-origin and control-relay scripts were added but are not wired
+into the campaign yet. Do not claim in-flight or lost-ACK evidence from them.
+
+Remaining: finish/review the fixes and private contract, compile/lint/unit checks,
+wire and run focused failure/drain/ACK/continuation tests, test legacy format
+isolation and rotation/recovery boundaries, add current docs/source-bound evidence,
+then record completion and commit/push. Preserve the pre-existing shared-egress.mjs
+and egress-report.mjs edits separately. All T03 source remains local and unstaged.
+See D:/aior3/T03_resume.md for the detailed resume checkpoint.
+
+## Topology T03 - fixed two-gateway runtime completed, 12 December 2026
+
+### Changes
+
+- Added separate Rust issuer/A/B role commands and one private fixed-membership
+  coordinator. Public holder profile and cryptographic operations are unchanged.
+- Added [private lifecycle contract](contracts/lifecycle-2g.json), strict local
+  correlation/context checks, original-expiry challenge grants and bounded host
+  supervision. Private peer checks and role-specific socket mounts remain required.
+- Added one generation-wide Redis replay namespace. Atomic claims verify original
+  member boots, both leases, coordinator lease, policy and Redis incarnation.
+  Cross-gateway prepare/nonce/redemption does not depend on sticky routing.
+- Added an explicit format-3 ledger extension with atomic coordinator/member
+  binding during consumed activation. Legacy opens refuse that format before
+  write-oriented PRAGMAs; no old issuer-lock recovery shortcut can open it.
+- Separated issuer renewal/restart from gateway heartbeat and signing/storage
+  locks. Fresh issuer boot reattachment retains exact request/result accounting
+  only with continuous original coordinator/A/B/Redis authority.
+- Added absolute private RPC deadlines, checks after connect/before sends, an
+  eight-worker cap and retained coordinator ownership in outstanding work.
+- Added a separate private origin observation/barrier socket and active-work
+  tracking. Unknown origin state cannot become a completed fence; delayed arrivals
+  are refused after the barrier rather than described as reversed effects.
+- Added per-role kernel ownership, retained by worker/receipt references, and
+  stopped-role-only retirement/successor commands. Successor staging validates
+  fresh material and preserves the real principal/window allocation.
+- Added the nine-case local campaign, real test-only ACK-loss relays and delayed
+  origin adapter; helpers are excluded from runtime images. Added source/binary
+  fingerprints and diagnostic-subset INCONCLUSIVE handling to its development
+  report. Added [runtime guide](docs/TWO_GATEWAY_RUNTIME.md), README pointer and
+  T01 implementation refinements.
+
+### Verification
+
+- Cached offline Rust format, Clippy (`-D warnings`), workspace binary/example
+  build and tests passed: **58 tests passed, zero failed, one existing ignored**.
+  New tests cover late connection with zero sent bytes, total RPC timeout on a
+  partial response, actual flock retention after caller timeout, issuer lock
+  independence/immediate close, original-expiry grants and format-3 binding.
+- `node product/scripts/check-two-gateways.mjs`: **PASS, 9 cases, 112 assertions**,
+  including cleanup. Receipt: ignored `product/evidence/two-gateways.json` with
+  adjacent SHA-256, parent revision `124fd33`, explicit development/dirty-source
+  scope, source hash and four actual binary hashes. It is not a release attestation.
+- Healthy case verified multi-lease issuer outage with A/B still ready, fresh
+  issuer reattachment, byte-identical retained issuance request/response, invalid
+  proof followed by valid owner access, cross-gateway nonce/redemption, exactly
+  one concurrent A/B winner, unchanged origin counts on reuse, alias denial,
+  observed origin barrier and actual drains. It then verified offline refusal
+  while B retained ownership, safe retirement after all stops, same-window fresh
+  successor with allocation still five, old-context refusal and no quota refill.
+- Other cases: actual in-flight origin drain; unavailable origin observation
+  remains null/incomplete; lost installation ACK closes both members; one real
+  committed claim with a dropped ACK produced **one spend and zero origin
+  arrivals**; gateway pause/resume, Redis restart, coordinator pause/resume and
+  host supervision loss could not reopen acceptance.
+- Compatibility: existing `check-gateway.mjs` **54 checks passed**; T02
+  `check-separated-services.mjs` **31 assertions passed**, cleanup confirmed.
+  New JavaScript syntax checks passed. No dependencies or images downloaded.
+- Final documentation checks: 112 relative links, zero missing targets; campaign
+  completeness/checksum reconciliation passed. The repository's narrow credential
+  check passed for 384 text files; a separate Rust private-key-block scan was clear.
+
+### Review fixes and boundaries
+
+- Fixed the resumed activation closure's type-inference error and Clippy findings
+  before acceptance. Astra review additionally prompted whole-RPC deadlines,
+  issuer-lock independence, independent issuer renewal, real origin disposition,
+  no late-connect sends and ownership retained through detached work. Those
+  changes were built and tested; the earlier 17-assertion run is historical only.
+- Waited between meaningful build/test checks rather than continuously polling.
+  This is single-host component evidence over private Unix sockets, not TLS,
+  browser, five-client shared-network or HA acceptance. Those deployment/UI and
+  complete observability integrations remain later gates. No recovery feature
+  was removed and no latency/storage-policy decision was made.
+- `main`, accepted bundles and legacy IP/ARC code remain unchanged. Pre-existing
+  `shared-egress.mjs` and `egress-report.mjs` edits remain excluded. Next: **T04**.

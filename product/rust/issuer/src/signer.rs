@@ -108,6 +108,27 @@ impl Issuer {
     pub fn open_managed(directory: &Path, policy: &Policy, key: &Path, now: u64) -> Result<Self> {
         Self::open_mode(directory, policy, key, now, true)
     }
+    /// Format-3 issuer starts closed; private coordinator must authorize it.
+    pub fn open_separated(
+        directory: &Path,
+        policy: &Policy,
+        key: &Path,
+        now: u64,
+        authority: std::sync::Arc<protocol::runtime::Authority>,
+    ) -> Result<Self> {
+        let signer = Signer::load(key, policy)?;
+        let ledger = Ledger::open_separated(directory, policy, now)?;
+        if !["STAGED", "ACTIVE"].contains(&ledger.generation_state()?.as_str()) {
+            return Err(LedgerError::Retired);
+        }
+        Ok(Self {
+            ledger,
+            signer,
+            policy: policy.clone(),
+            authority: Some(authority),
+            metrics: std::sync::Arc::new(protocol::telemetry::Metrics::default()),
+        })
+    }
     fn open_mode(
         directory: &Path,
         policy: &Policy,

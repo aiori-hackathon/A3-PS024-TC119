@@ -10,8 +10,11 @@ The separate-service finals topology is being built under the
 [reviewed design](docs/TOPOLOGY_DESIGN.md) and
 [feature-preservation checklist](docs/TOPOLOGY_PRESERVATION.md).
 [T02 component separation](docs/SEPARATED_SERVICES.md) provides distinct issuer,
-one gateway, admission app and resource containers with a real SDK check.
-Two-gateway coordination and the five-client control screen are later gates;
+gateway, admission app and resource containers with a real SDK check.
+[T03 fixed two-gateway authority](docs/TWO_GATEWAY_RUNTIME.md) adds coordinated
+separate gateways, shared single redemption, issuer continuation and safe
+retirement/rotation with scoped component evidence. The five-client proxy and
+single-window control screen are later gates;
 the historical compact release below remains the accepted fallback.
 
 Start with [supported scope and evidence boundaries](docs/SUPPORTED_SCOPE.md).

@@ -83,6 +83,14 @@ pub fn owner(path: &Path, parent: &File, create: bool) -> Result<File> {
     Ok(lock)
 }
 pub fn database(path: &Path, parent: &File, create: bool) -> Result<Connection> {
+    database_version(path, parent, create, VERSION)
+}
+pub fn database_version(
+    path: &Path,
+    parent: &File,
+    create: bool,
+    expected: i64,
+) -> Result<Connection> {
     let target = path.join("ledger.sqlite3");
     if create {
         let mut options = OpenOptions::new();
@@ -116,6 +124,13 @@ pub fn database(path: &Path, parent: &File, create: bool) -> Result<Connection> 
             | OpenFlags::SQLITE_OPEN_NOFOLLOW,
     )
     .map_err(|_| LedgerError::Storage)?;
+    // Reject another authority format before mutable database configuration.
+    if !create {
+        let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        if version != expected {
+            return Err(LedgerError::Uninitialized);
+        }
+    }
     if rusqlite::version_number() < 3_051_003 {
         return Err(LedgerError::UnsupportedSqlite);
     }

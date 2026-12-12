@@ -31,7 +31,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         p::hex(&bytes)
     }
     match std::env::args().nth(1).as_deref() {
-        Some("provision") => {
+        Some("provision") | Some("provision-separated") => {
+            let separated = std::env::args().nth(1).as_deref() == Some("provision-separated");
             let root = Path::new("/fixture");
             for name in [
                 "config",
@@ -45,6 +46,18 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 "redis",
             ] {
                 fs::DirBuilder::new().mode(0o700).create(root.join(name))?;
+            }
+            if separated {
+                for name in [
+                    "a-control",
+                    "b-control",
+                    "issuer-control",
+                    "coordinator",
+                    "gateway-b",
+                    "origin-observer",
+                ] {
+                    fs::DirBuilder::new().mode(0o700).create(root.join(name))?;
+                }
             }
             tokenforge_issuer::generate_key(&root.join("issuer-key")).map_err(|_| "keygen")?;
             let fixture: serde_json::Value =
@@ -71,7 +84,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 &root.join("config/policy.json"),
                 &p::encode(&policy).map_err(|_| "encoding")?,
             )?;
-            tokenforge_issuer::Ledger::create(
+            let mut ledger = tokenforge_issuer::Ledger::create(
                 &root.join("state"),
                 &policy,
                 tokenforge_issuer::server::now().map_err(|_| "clock")?,
@@ -81,6 +94,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let mut key = [0; 32];
                 getrandom::fill(&mut key).map_err(|_| "entropy")?;
                 write(&root.join("holder").join(name), &key)?;
+            }
+            if separated {
+                ledger
+                    .stage_initial(
+                        &fs::read(root.join("holder/context.key"))?,
+                        &fs::read(root.join("holder/nonce.key"))?,
+                        tokenforge_issuer::server::now().map_err(|_| "clock")?,
+                    )
+                    .map_err(|_| "stage")?;
+                ledger.enable_separated().map_err(|_| "format3")?;
             }
             let code = random();
             let alias = random();
@@ -95,6 +118,44 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             println!(
                 "{}",
                 serde_json::json!({"policy":policy,"code":code,"alias":alias})
+            );
+        }
+        Some("prepare-successor") => {
+            let root = Path::new("/fixture");
+            let mut next: p::Policy =
+                p::decode(&fs::read(root.join("config/policy.json"))?).map_err(|_| "policy")?;
+            tokenforge_issuer::generate_key(&root.join("next-issuer-key")).map_err(|_| "keygen")?;
+            for name in ["next-config", "next-holder"] {
+                fs::DirBuilder::new().mode(0o700).create(root.join(name))?;
+            }
+            let public = fs::read(root.join("next-issuer-key/issuer-public.spki"))?;
+            next.issuer_key_id = p::hash(&public);
+            next.issuer_key_spki_b64url = p::b64(&public);
+            next.generation_id = random()[..32].into();
+            for name in ["context.key", "nonce.key"] {
+                let mut bytes = [0; 32];
+                getrandom::fill(&mut bytes).map_err(|_| "entropy")?;
+                write(&root.join("next-holder").join(name), &bytes)?;
+            }
+            write(
+                &root.join("next-config/policy.json"),
+                &p::encode(&next).map_err(|_| "policy")?,
+            )?;
+            println!("{{\"prepared\":true}}");
+        }
+        Some("allocation") => {
+            let policy: p::Policy =
+                p::decode(&fs::read("/config/policy.json")?).map_err(|_| "policy")?;
+            let ledger = tokenforge_issuer::Ledger::open_separated(
+                Path::new("/state"),
+                &policy,
+                tokenforge_issuer::server::now().map_err(|_| "clock")?,
+            )
+            .map_err(|_| "ledger")?;
+            let budget = ledger.allocation(&"11".repeat(16)).map_err(|_| "budget")?;
+            println!(
+                "{}",
+                serde_json::json!({"allocated":budget.allocated,"quota":budget.quota,"binding_present":ledger.coordinator_binding().map_err(|_|"binding")?.is_some()})
             );
         }
         Some("stage") => {

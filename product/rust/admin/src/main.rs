@@ -128,6 +128,18 @@ async fn controls(
 fn command(args: &[String]) -> Result<()> {
     let refs: Vec<_> = args.iter().map(String::as_str).collect();
     match refs.as_slice() {
+        ["retire-separated-after-stop"] => {
+            tokenforge_admin::separated::offline_retire().map_err(|_| LedgerError::Faulted)
+        }
+        ["stage-separated-successor-after-stop"] => {
+            tokenforge_admin::separated::offline_successor().map_err(|_| LedgerError::Faulted)
+        }
+        ["serve-separated-role", "--role", role] => {
+            tokenforge_admin::separated::serve_role(role).map_err(|_| LedgerError::Faulted)
+        }
+        ["serve-separated-coordinator"] => {
+            tokenforge_admin::separated::serve_coordinator().map_err(|_| LedgerError::Faulted)
+        }
         ["metrics", "--socket", socket] => {
             let value = runtime()?
                 .block_on(tokenforge_admin::observer::read(Path::new(socket)))

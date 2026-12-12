@@ -48,25 +48,34 @@ impl Authority {
         }
     }
     pub fn activate(&self) -> bool {
+        self.activate_until(Instant::now() + LEASE)
+    }
+    /// Interprocess grants retain the challenge's original local expiry.
+    pub fn activate_until(&self, deadline: Instant) -> bool {
         let Ok(mut s) = self.state.lock() else {
             return false;
         };
-        if s.started || s.closed {
+        let now = Instant::now();
+        if s.started || s.closed || deadline <= now || deadline > now + LEASE {
             return false;
         }
         s.started = true;
-        s.deadline = Some(Instant::now() + LEASE);
+        s.deadline = Some(deadline);
         true
     }
     pub fn renew(&self) -> bool {
+        self.renew_until(Instant::now() + LEASE)
+    }
+    pub fn renew_until(&self, deadline: Instant) -> bool {
         let Ok(mut s) = self.state.lock() else {
             return false;
         };
-        if !live(&s) {
+        let now = Instant::now();
+        if !live(&s) || deadline <= now || deadline > now + LEASE {
             s.closed = true;
             return false;
         }
-        s.deadline = Some(Instant::now() + LEASE);
+        s.deadline = Some(deadline);
         true
     }
     pub fn ready(&self) -> bool {
