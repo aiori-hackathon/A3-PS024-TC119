@@ -533,3 +533,18 @@ pub async fn serve_local(
     tokio::select! {result=accept(public,app.clone(),issuer.clone(),gateway.clone(),false)=>result,
     result=accept(origin,app,issuer,gateway,true)=>result,_=tokio::signal::ctrl_c()=>Ok(())}
 }
+
+/// Application/admission and fixed public routing only; no origin listener.
+pub async fn serve_app(
+    app: App,
+    public: &Path,
+    issuer: std::path::PathBuf,
+    gateway: std::path::PathBuf,
+) -> Result<()> {
+    let listener = bind(public, "app.sock")?;
+    eprintln!("example-app-started; product-readiness=unavailable");
+    tokio::select! {
+        result=accept(listener,Arc::new(app),Arc::new(issuer),Arc::new(gateway),false)=>result,
+        _=tokio::signal::ctrl_c()=>Ok(())
+    }
+}

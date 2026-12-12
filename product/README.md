@@ -6,6 +6,14 @@ Privacy Pass Type 2. The existing implementation, IP baseline and ARC remain in
 
 ## Current status
 
+The separate-service finals topology is being built under the
+[reviewed design](docs/TOPOLOGY_DESIGN.md) and
+[feature-preservation checklist](docs/TOPOLOGY_PRESERVATION.md).
+[T02 component separation](docs/SEPARATED_SERVICES.md) provides distinct issuer,
+one gateway, admission app and resource containers with a real SDK check.
+Two-gateway coordination and the five-client control screen are later gates;
+the historical compact release below remains the accepted fallback.
+
 Start with [supported scope and evidence boundaries](docs/SUPPORTED_SCOPE.md).
 Component-stage records below describe their original modes and checks; managed
 deployment and the accepted frozen bundle have separate evidence. Finals F01 corrects logout confirmation in source; it does not replace the accepted bundle

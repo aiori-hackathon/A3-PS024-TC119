@@ -403,3 +403,19 @@ Astra reviewed the design and identified the issuer-liveness dependency,
 coordinator lease, caller-authorization and fence-evidence requirements now
 included above. Model review is design input, not a cryptographic audit or
 runtime test result.
+
+## T02 - extract application and resource services, 12 December 2026
+
+| Decision | Why | Boundary / tradeoff |
+| --- | --- | --- |
+| Add `serve-app` and `serve-origin` commands; retain the original combined `serve-local` | Enables actual separate admission/resource containers while preserving working historical integrations | Uses the same Rust application binary in distinct role processes; image count need not equal container count |
+| Resource mode loads no app inventory, session, issuer key or ledger | Separates protected resource handling from identity admission and signing | Single fixed private GET and aggregate evidence socket only; trusted operator/gateway socket access remains a trust boundary |
+| Reuse existing issuer/gateway component modes for this transitional check | Separates service composition from the higher-risk two-member authority implementation | T02 is not the new managed deployment; coordinator leases and completed two-gateway fencing are T03 |
+| Mount only role-specific volume subdirectories, run roles non-root with no network and use a test-only UDS SDK adapter | Proves process/mount separation and real protocol interoperability before introducing proxy/TLS orchestration | Adapter does not establish deployed TLS, five-client proxy traversal or native-browser behavior for this fixture |
+| Keep private issuer state and exact-response retry across confirmed issuer container exit | Ensures extraction retains an implemented finals improvement rather than reverting to lost-allocation behavior | Gateway/Redis container identities stay unchanged in the controlled fixture; future managed issuer reattachment still needs T03 authority evidence |
+| Count resource arrivals before route validation and successful handling separately | Avoids success-only evidence hiding an unexpected forwarded resource request | Counts are handler observations, not proof of client delivery; actual SDK read is checked separately |
+| Override Redis image's implicit `/data` volume with bounded tmpfs | The first mount-inventory run revealed an unused anonymous volume outside the intended map | Redis replay state remains deliberately volatile; fixture cleanup also removes anonymous volumes attached to its owned containers |
+| Preserve old compact bundles, primary Compose and pre-existing five-client script work | Avoids calling an intermediate component fixture a finals replacement | New service extraction is accepted only within the documented T02 scope; all later topology gates remain pending |
+
+See [component commands and check](docs/SEPARATED_SERVICES.md). No protocol,
+cryptographic suite, quota allocation or SQLite durability decision changed.

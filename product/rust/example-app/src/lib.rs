@@ -1,4 +1,6 @@
 #[cfg(unix)]
+pub mod resource;
+#[cfg(unix)]
 pub mod server;
 use serde::Deserialize;
 use std::{

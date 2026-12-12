@@ -1477,3 +1477,52 @@ runtime bundle does not include them. F06 presenter rehearsals remain separate.
 - Accepted historical releases, legacy services and `main` remain unchanged.
 - T01 closes the design/inventory gate only. T02 service extraction through T07
   final measured storage/recovery decision remain to be implemented and accepted.
+
+## Topology T02 - separate service components, 12 December 2026
+
+### Completed work
+
+- Added `serve-app` (application/admission and public fixed routing only) and
+  `serve-origin` (private resource only) to the Rust example application.
+  Preserved the existing combined `serve-local` command and its behavior.
+- Added a bounded private resource service with no app/issuer state loading,
+  fixed resource/evidence routes, strict request checks, non-overwriting socket
+  creation, aggregate received/served counters and no credential logging.
+- Added a test-only fixture provisioner/observer and a real SDK actor using a
+  bounded HTTP-over-Unix-socket adapter. Default runtime images do not package
+  the fixture helper or its provisioning/control surface.
+- Added `check-separated-services.mjs`, which creates separate issuer, gateway,
+  admission app, resource, Redis and SDK-actor containers with checked private
+  mounts, non-root users, read-only roots and no network or published ports.
+- Verified retained-envelope issuance retry after actual issuer container
+  shutdown/replacement with the same ledger/key while the original gateway and
+  Redis containers continue. Checked real resource delivery, reuse refusal with
+  unchanged origin counts, alias refill refusal and origin-unavailable handling.
+- Added [SEPARATED_SERVICES.md](docs/SEPARATED_SERVICES.md) and a current README
+  pointer distinguishing this transitional fixture from the future deployment.
+  Updated [decision.md](decision.md) with the choices and boundaries.
+
+### Verification and limits
+
+- Cached offline Rust format, Clippy (`-D warnings`), workspace/all-target build
+  and tests passed via `node product/scripts/check-workspace.mjs` (exit 0):
+  **49 tests passed, zero failed, one existing ignored test**.
+- New separate-container campaign: **31 assertions PASS**, cleanup confirmed;
+  ignored development receipt `product/evidence/topology-t02.json` records the
+  parent revision, selected-source fingerprint, scope and actual checks.
+- Existing native Chromium SDK/Rust application journey: **38 checks PASS**,
+  four origin arrivals. It uses a controlled browser routing bridge and does
+  not prove deployed TLS/certificate/DNS behavior.
+- Node syntax checks passed for the new fixture/actor. No dependencies/images
+  were downloaded. Initial all-target compilation took about 6 minutes 31
+  seconds; waited between meaningful checks rather than continuously polling.
+- The first container campaign stopped at Redis's unexpected default anonymous
+  `/data` mount before protocol actions. Added explicit tmpfs and owned-container
+  volume cleanup; the corrected campaign passed. An initial fixture compile
+  error from unsupported implicit error conversion was corrected before checks.
+- This is component-mode extraction, not two-gateway lease/fence acceptance.
+  Confirmed process exit is not claimed as the future global fencing protocol.
+  No issuer result-persistence optimization or storage migration was attempted.
+- Pre-existing edits in `shared-egress.mjs` and `egress-report.mjs` remain
+  untouched and excluded from this commit. Historical bundles, legacy code,
+  primary Compose and `main` remain unchanged. Next: **T03**.

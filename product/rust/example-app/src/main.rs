@@ -10,8 +10,18 @@ fn command(args: &[String]) -> tokenforge_example_app::Result<()> {
         .collect::<Vec<_>>()
         .as_slice()
     {
+        ["serve-origin", "--origin-dir", directory] => {
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+                .map_err(|_| AppError::Configuration)?;
+            runtime.block_on(tokenforge_example_app::resource::serve(Path::new(
+                directory,
+            )))
+        }
         [
-            "serve-local",
+            mode,
             "--policy",
             policy,
             "--app-origin",
@@ -28,9 +38,13 @@ fn command(args: &[String]) -> tokenforge_example_app::Result<()> {
             gateway,
             "--public-dir",
             public,
-            "--origin-dir",
-            private,
-        ] => {
+            tail @ ..,
+        ] if *mode == "serve-local" || *mode == "serve-app" => {
+            let origin_directory = match (*mode, tail) {
+                ("serve-local", ["--origin-dir", directory]) => Some(Path::new(directory)),
+                ("serve-app", []) => None,
+                _ => return Err(AppError::Configuration),
+            };
             let mut bytes = Vec::new();
             fs::File::open(policy)
                 .map_err(|_| AppError::Configuration)?
@@ -50,13 +64,22 @@ fn command(args: &[String]) -> tokenforge_example_app::Result<()> {
                 .enable_all()
                 .build()
                 .map_err(|_| AppError::Configuration)?;
-            runtime.block_on(tokenforge_example_app::server::serve_local(
-                app,
-                Path::new(public),
-                Path::new(private),
-                issuer.into(),
-                gateway.into(),
-            ))
+            if let Some(private) = origin_directory {
+                runtime.block_on(tokenforge_example_app::server::serve_local(
+                    app,
+                    Path::new(public),
+                    private,
+                    issuer.into(),
+                    gateway.into(),
+                ))
+            } else {
+                runtime.block_on(tokenforge_example_app::server::serve_app(
+                    app,
+                    Path::new(public),
+                    issuer.into(),
+                    gateway.into(),
+                ))
+            }
         }
         _ => Err(AppError::Configuration),
     }
@@ -67,7 +90,7 @@ fn main() -> ExitCode {
     match args.as_slice() {
         [arg] if arg == "--help" || arg == "-h" => {
             println!(
-                "TokenForge example application\n\nLinux command, fixed option order:\n  serve-local --policy FILE --app-origin HTTPS_ORIGIN --inventory FILE --assets DIR --admission-socket FILE --issuer-socket FILE --gateway-socket FILE --public-dir ABS_DIR --origin-dir ABS_DIR\n\nPermissioned local component only. No TCP/TLS listener, public onboarding inventory or lifecycle activation."
+                "TokenForge example application\n\nLinux command, fixed option order:\n  serve-local --policy FILE --app-origin HTTPS_ORIGIN --inventory FILE --assets DIR --admission-socket FILE --issuer-socket FILE --gateway-socket FILE --public-dir ABS_DIR --origin-dir ABS_DIR\n  serve-app (same options as serve-local, without --origin-dir)\n  serve-origin --origin-dir ABS_DIR\n\nPermissioned local component only. No TCP/TLS listener, public onboarding inventory or lifecycle activation."
             );
             ExitCode::SUCCESS
         }
