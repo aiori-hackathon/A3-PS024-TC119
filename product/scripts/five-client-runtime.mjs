@@ -9,6 +9,7 @@ const tlsImage='tokenforge-product-tls:finals',cryptoImage='tokenforge-product:f
 export class FiveClientRuntime extends SeparatedRuntime {
   constructor(options={}) {
     super('five-clients',{...options,provision:'provision-network',appOrigin:'https://app.localhost:8443'});
+    this.deferCoordinator=true; // Stage network actors before starting safety leases.
     this.prefix=this.prefix.replace('t03','t04');this.volume=this.prefix+'-state';
     this.networks=[];this.clients=[];this.bundle='product/.runtime/'+this.prefix+'-client.mjs';
   }
@@ -80,6 +81,7 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
       this.clientIps.push(info.NetworkSettings.Networks[this.clientNetworks[i]].IPAddress);
       await client.call('transport-init',{ca:this.ca,policy:this.seed.policy});
     }
+    this.stage='activation';await this.startCoordinator();
     this.identity=await this.serviceIdentity();this.stage=null;
   }
   async serviceIdentity() {

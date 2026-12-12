@@ -111,6 +111,9 @@ export class SeparatedRuntime {
       ['/binaries/tokenforge-example-app','serve-app','--policy','/config/policy.json','--app-origin',this.appOrigin,
         '--inventory','/inventory/accounts.json','--assets','/assets','--admission-socket','/admission/admission.sock',
         '--issuer-socket','/issuer-public/issuer.sock','--gateway-socket','/gateway/gateway.sock','--public-dir','/app'],'example-app-started');
+    if(!this.deferCoordinator)await this.startCoordinator();
+  }
+  async startCoordinator(){
     this.coordinator=await this.start('coordinator',rust,this.coordinatorMounts(),['/binaries/tokenforge-admin','serve-separated-coordinator'],
       'separated-coordinator-started',true);
     this.control=this.channel(this.coordinator.child,true);

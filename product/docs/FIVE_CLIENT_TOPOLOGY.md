@@ -4,7 +4,8 @@ The network fixture connects the separate [T03 services](TWO_GATEWAY_RUNTIME.md)
 to five real SDK client containers. Each client has its own process, wallet,
 application session and private internal Docker network. All five must traverse
 one fixed-destination CONNECT proxy and verified TLS ingress. The single-window
-manual controller is T05; this guide describes transport and acceptance tools.
+manual controller is described in [T05](FIVE_CLIENT_CONTROL.md); this guide
+describes transport and acceptance tools.
 
 ```text
 Client A ─┐
@@ -21,7 +22,10 @@ Redis is an authorization dependency of both gateways, not a hop through which
 resource content passes. The Rust issuer has its own persistent SQLite ledger.
 Admission, issuer, gateways, protected resource and coordinator are distinct
 containers. Multiple containers reuse compiled Rust binaries/images; starting
-an actor does not build a fresh image.
+an actor does not build a fresh image. Network mode stages TLS/proxy/client actors
+before starting the coordinator and explicitly activating its short safety
+leases. Containers created during staging cannot accept token work merely
+because their processes are running.
 
 ## Routing and isolation
 
@@ -118,10 +122,11 @@ source and binary hashes; they are not signed audits or clean release receipts.
 The reusable `FiveClientRuntime` keeps actors/services warm until its owner
 explicitly fences and finishes it. The automated acceptance command finishes
 them after testing. Window expiry stops authorization, independently of container
-lifetime; the single-window controls and persistent operator journey are T05.
+lifetime; [T05](FIVE_CLIENT_CONTROL.md) provides the warm single-window operator
+journey. Its Stop is terminal for that disposable lab service.
 
 Network resources and containers carry a per-run owner label. Cleanup targets
 only recorded owned resources; it does not prune other Docker projects. Keys,
 cookies, vouchers, tokens and proofs are neither report fields nor image layers.
 The native-browser presentation, full CORS integration, offline release and
-final metadata inventory remain T05/T06 acceptance gates.
+final metadata inventory remain T06 acceptance gates.

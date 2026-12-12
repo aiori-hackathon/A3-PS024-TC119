@@ -1,0 +1,79 @@
+// Loopback-only operator control. Runtime Docker access stays on the trusted host.
+import {createServer} from 'node:http';
+import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
+import {readFile,mkdir,open,unlink,readdir,stat} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import {resolve} from 'node:path';
+import {FiveClientController,ControlError} from './five-client-controller.mjs';
+import {validateFiveClientReport} from './five-client-report.mjs';
+const assets=new URL('../control/',import.meta.url),evidence=new URL('../evidence/',import.meta.url);
+const equal=(a,b)=>typeof a==='string'&&a.length===b.length&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
+async function jsonBody(req){
+  if(req.headers['content-type']!=='application/json'||req.headers['content-encoding'])throw new ControlError('JSON_REQUIRED',415);
+  let size=0;const chunks=[];for await(const chunk of req){size+=chunk.length;if(size>1024)throw new ControlError('BODY_TOO_LARGE',413);chunks.push(chunk);}
+  try{return JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw new ControlError('INVALID_JSON');}
+}
+async function topologyReceipt(){
+  const dirs=(await readdir(evidence)).filter(n=>/^five-clients-[a-f0-9]{10}$/.test(n));
+  const candidates=await Promise.all(dirs.map(async name=>({name,time:(await stat(new URL(name+'/',evidence))).mtimeMs})));
+  for(const {name}of candidates.sort((a,b)=>b.time-a.time)){
+    try{
+      const base=new URL(name+'/',evidence),path=new URL('report.json',base);if((await stat(path)).size>65536)continue;
+      const bytes=await readFile(path);const checksum=(await readFile(new URL('report.sha256',base),'utf8')).trim();
+      if(createHash('sha256').update(bytes).digest('hex')!==checksum)continue;
+      const r=validateFiveClientReport(JSON.parse(bytes.toString()),{requirePass:true});
+      return {recorded:true,at:r.at,source:r.source,topology:r.topology,routing:r.routing,events:r.events,cleanup:r.cleanup};
+    }catch{/* incomplete receipts are not promoted */}
+  }
+  return {recorded:false};
+}
+export async function createControlServer({controller=new FiveClientController(),port=8787,observeMs=15000}={}){
+  const bootstrap=randomBytes(32).toString('hex'),session=randomBytes(32).toString('hex'),csrf=randomBytes(32).toString('hex');
+  const content=new Map();for(const [path,name,type]of [['/','index.html','text/html'],['/control.js','control.js','text/javascript'],['/control.css','control.css','text/css']])content.set(path,{body:await readFile(new URL(name,assets)),type});
+  let origin,closing=false;
+  const server=createServer({maxHeaderSize:4096},(req,res)=>{(async()=>{
+    const send=(status,value,type='application/json')=>{res.writeHead(status,{'content-type':type+'; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff',
+      'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      'referrer-policy':'no-referrer','cross-origin-resource-policy':'same-origin'});res.end(typeof value==='string'||Buffer.isBuffer(value)?value:JSON.stringify(value));};
+    try{
+      if(closing)throw new ControlError('CLOSING',503);
+      if(!['127.0.0.1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)||req.headers.host!==new URL(origin).host)throw new ControlError('LOCAL_HOST_REQUIRED',403);
+      if(req.headers['sec-fetch-site']&&!['same-origin','none'].includes(req.headers['sec-fetch-site']))throw new ControlError('SAME_ORIGIN_REQUIRED',403);
+      if(req.headers.origin&&req.headers.origin!==origin)throw new ControlError('ORIGIN_REFUSED',403);
+      if(req.method==='GET'&&content.has(req.url)){const {body,type}=content.get(req.url);send(200,body,type);return;}
+      if(req.method==='POST'&&req.url==='/api/session'){
+        if(req.headers.origin!==origin)throw new ControlError('ORIGIN_REQUIRED',403);
+        const b=await jsonBody(req);if(!b||Object.keys(b).join(',')!=='key'||!equal(b.key,bootstrap))throw new ControlError('LOCAL_AUTH_REQUIRED',403);
+        res.setHeader('set-cookie','tf_control='+session+'; HttpOnly; SameSite=Strict; Path=/api');send(200,{authenticated:true});return;
+      }
+      const cookies=(req.headers.cookie??'').split(';').map(x=>x.trim());
+      if(!cookies.some(x=>equal(x,'tf_control='+session)))throw new ControlError('LOCAL_AUTH_REQUIRED',401);
+      if(req.method==='GET'&&req.url==='/api/state'){send(200,{...controller.snapshot(),csrf});return;}
+      if(req.method==='GET'&&req.url==='/api/receipt'){send(200,await topologyReceipt());return;}
+      if(req.method==='POST'&&req.url==='/api/action'){
+        if(req.headers.origin!==origin||!equal(req.headers['x-tokenforge-csrf'],csrf))throw new ControlError('LOCAL_CSRF_REQUIRED',403);
+        send(202,controller.submit(await jsonBody(req)));return;
+      }
+      throw new ControlError('NOT_FOUND',404);
+    }catch(error){if(!res.headersSent)send(error instanceof ControlError?error.status:503,{error:error instanceof ControlError?error.message:'CONTROL_UNAVAILABLE'});else res.destroy();}
+  })().catch(()=>res.destroy());});
+  server.requestTimeout=5000;server.headersTimeout=5000;server.keepAliveTimeout=1000;server.maxHeadersCount=20;server.maxConnections=16;
+  await new Promise((yes,no)=>{server.once('error',no);server.listen(port,'127.0.0.1',yes);});origin='http://127.0.0.1:'+server.address().port;
+  const timer=observeMs?setInterval(()=>{if(!controller.busy&&['RUNNING','FENCED'].includes(controller.phase))try{controller.submit({action:'observe'});}catch{/* next observation remains explicit */}},observeMs):null;
+  return {origin,url:origin+'/#'+bootstrap,controller,
+    async close(){closing=true;clearInterval(timer);try{await controller.close();}finally{server.closeAllConnections();await new Promise(done=>server.close(done));}}};
+}
+if(process.argv[1]&&resolve(process.argv[1]).toLowerCase()===fileURLToPath(import.meta.url).toLowerCase()){
+  if(process.argv.length!==2){console.error('Usage: node product/scripts/serve-five-clients.mjs');process.exitCode=1;}
+  else{
+    const dir=new URL('../.runtime/',import.meta.url),path=new URL('five-control.lock',dir);await mkdir(dir,{recursive:true});
+    let lock,service;try{
+      lock=await open(path,'wx',0o600);await lock.writeFile(String(process.pid));service=await createControlServer();
+      console.log('Open this local operator window (keep the fragment private):\n'+service.url);
+      let stopping=false;for(const signal of ['SIGINT','SIGTERM'])process.on(signal,async()=>{if(stopping)return;stopping=true;
+        try{await service.close();}catch{console.error('Shutdown could not be confirmed; inspect owned runtime before restarting.');process.exitCode=1;}
+        finally{await lock.close();await unlink(path);}});
+    }catch{console.error('Control startup unavailable. Check port 8787, cached prerequisites and the local controller lock.');
+      process.exitCode=1;if(lock){await lock.close();await unlink(path);}if(service)await service.close();}
+  }
+}

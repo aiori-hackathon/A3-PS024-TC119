@@ -79,6 +79,19 @@ remain T05/T06. This does not replace the earlier accepted compact release.
 The two earlier unaccepted cohosted script edits were archived outside Git;
 `shared-egress.mjs` and `egress-report.mjs` retain their published behavior.
 
+## T05 acceptance update - 13 December 2026
+
+[Single-window control](FIVE_CLIENT_CONTROL.md) now implements UI-01 through
+UI-03 for the supervised five-actor lab: explicit Start/Stop, selected-client
+actions, warm actors across refresh, immutable policy, honest unknown/stale
+observations and terminal Stop. Browser clicks exercise actual Node SDK actors;
+native browser SDK networking remains a separately scoped acceptance surface.
+Actor loss is reported rather than replaced with a new wallet. This panel
+creates a disposable synthetic service once; it is not a live-service quota
+reset or a substitute for T03's retained-ledger restart/rotation commands.
+The full new sink inventory, approved holder demonstration integration, offline
+release and media reconciliation remain T06. T07 remains the cost decision.
+
 ## Deferred features and unchanged limits
 
 No new cryptography, overlapping rotation, transparent Redis failover, gateway rolling replacement, persistent wallet, remote dashboard, sliding-window anonymous quota, unique-human enrollment or exactly-once resource delivery. ARC and IP reference implementations remain unchanged. Recovery is not removed for an assumed speed benefit. T07 may recommend a later behavior change only with explicit consequences and renewed affected acceptance.

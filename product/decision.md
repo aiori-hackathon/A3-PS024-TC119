@@ -477,3 +477,31 @@ or production availability claim is introduced.
 See [FIVE_CLIENT_TOPOLOGY.md](docs/FIVE_CLIENT_TOPOLOGY.md). Persistent manual UI,
 full telemetry/sink reconciliation and replacement offline packaging remain
 T05/T06. No latency improvement or production availability claim is made here.
+
+## T05 - single-screen five-client operator, 13 December 2026
+
+| Decision | Why | Boundary / tradeoff |
+| --- | --- | --- |
+| Run the control server on loopback with fixed host-side actions | Gives one screen over five real containers without Docker mounts in clients or a remote command interface | Trusted laptop operator remains privileged; no remote administration support |
+| Bootstrap authorization from a private URL fragment, then use HttpOnly SameSite cookie plus action CSRF | Keeps initial operator capability out of HTTP URLs, referrers and page snapshots; protects mutations from unrelated origins | The printed local URL is itself private operator access; the fragment is removed immediately after loading |
+| Serialize actions and return operation IDs immediately | Avoids overlapping SDK calls, duplicate UI clicks and timeouts mislabelled as success | Busy requests receive 409 rather than joining an unbounded queue; a batch is capped at 51 |
+| Preserve the existing five actors and service generation across clicks and refresh | Makes the regional interaction model operate actual independent SDK wallets | Browser refresh is not actor restart; an unavailable actor's wallet is unknown and is not automatically replaced |
+| Keep allowance policy fixed at five for the real aligned window | Prevents a UI input from silently mutating live allocation or confusing request count with quota | Editable request count selects SDK attempts, not a new per-principal allowance; no automatic next-window policy activation |
+| Distinguish empty-wallet refusal from remote allocation denial | Shows exactly where the quota is enforced instead of claiming an absent token was rejected by the gateway | Empty SDK wallet sends no redemption; issuer 403 is separately observed for another allocation and A's alias |
+| Keep process observations separate from authority and independent counters | A running container is not proof it may accept tokens; old observations are not current truth | Show process running, observed coordinator state, timestamp/age and null on failed independent observation; no fabricated zero |
+| Observe in the background only while idle, without automatic teardown | Services remain warm until explicit Stop or their existing authority closure; expiry is distinct from removal | An observation may temporarily serialize with a user action; authority loss can close access while processes remain |
+| Keep Stop terminal within one controller run | Avoids destroying disposable state and presenting a new synthetic service as recovery/refill | Re-launching the lab is explicitly a new synthetic service. Existing T03 retained-ledger restart/rotation remains separate |
+| Use native Chrome for the operator-panel acceptance and real Node SDK containers for token requests | Verifies real clicks and real crypto/network execution without claiming five native browsers | Native browser SDK/TLS acceptance, approved holder-demo integration and clean offline release are T06 |
+
+See [FIVE_CLIENT_CONTROL.md](docs/FIVE_CLIENT_CONTROL.md). Existing Rust protocol,
+cryptography, replay authority, SQLite durability and legacy IP/ARC code are
+unchanged. The controller never automatically retries an uncertain redemption.
+
+T05 startup refinement: stage the five network actors and TLS/proxy before
+starting the coordinator and its short supervision leases. A retained failure
+receipt observed terminal closure during startup with processes still running;
+network creation is not useful active service time. Deferring activation removes
+that avoidable exposure without lengthening safety leases or allowing acceptance
+before explicit activation. Same-generation reopening after closure remains
+forbidden. The specific expiry source in the observed closed run was not exported
+by the Rust coordinator, so it is not attributed to one member without evidence.

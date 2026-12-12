@@ -1711,3 +1711,123 @@ T04 closeout checks: all seven changed/new JavaScript entry modules passed
 `product/` resolved with zero missing targets. The evidence verifier also
 confirmed the receipt checksum. No additional live campaign was needed after
 these documentation-only updates.
+
+## Topology T05 - single-window five-client control, 13 December 2026
+
+### Changes
+
+- Added a loopback-only host operator server and a dark-blue control panel under
+  `product/control/`. Five client cards map to the existing five SDK containers;
+  the browser never receives wallet bytes, application cookies or holder keys.
+- Added asynchronous bounded actions with operation IDs and serialized mutation:
+  one initial Start, selected-client acquisition, retained-issuance retry through
+  the existing SDK, 1-51 access attempts, A alias, observation and terminal Stop.
+- Added fixed-schema local authorization, private-fragment bootstrap, HttpOnly
+  SameSite session cookie, exact Host/Origin checks, action CSRF, bounded request
+  bodies/connections, static allowlisted assets and no arbitrary command/file/
+  upstream/principal inputs. Docker credentials remain on the trusted host.
+- Added live per-client wallet state, delivery/refusal/uncertainty history,
+  independent origin/Redis observations, shared-egress match and separate process
+  versus coordinator authority observations. Unavailable values are null and
+  display an em dash; cached observations show age and become labelled stale.
+- Kept actors and backend generation warm across clicks and panel refresh.
+  Background observation is serialized approximately every fifteen seconds; it
+  never restarts services. Actual allowance expiry disables access but does not
+  destroy containers. Stop requires observed fencing and owned cleanup, and does
+  not permit a hidden new-service quota reset through a second Start.
+- Extended the existing actor with a read-only SDK status operation and bounded
+  refusal/uncertainty reasons; no Rust protocol or crypto change was made.
+  Uncertain access stops a batch without an automatic redemption retry/refund.
+- Added read-only display of the latest complete checksum-verified T04 receipt,
+  explicitly separate from live counts. Added state/HTTP regressions and a real
+  Chrome UI-to-container journey with source/binary fingerprints, checksum and
+  screenshot under ignored evidence. Added [operator guide](docs/FIVE_CLIENT_CONTROL.md)
+  with startup, clicks, result meanings and shutdown boundaries.
+
+### Findings corrected during implementation
+
+- The first Host-header regression used native fetch, which normalizes that
+  header instead of exercising the intended input. Replaced that one probe with
+  an actual Node HTTP request; the server's exact Host check is then observed.
+- Corrected a display edge case where an already-stopped wallet could be shown
+  as expired after its policy deadline. STOPPED now remains terminal/unknown-wallet
+  rather than zero/expired. Added a regression for incomplete fencing: even if
+  owned resources are removed, an unconfirmed fence cannot become STOPPED.
+- The first Chrome/container run passed all 36 checks. A later full rerun stopped
+  after 24 checks without enough diagnostic state to identify the cause. That
+  attempt remains FAIL; it is not relabelled or treated as proof of a specific
+  authority defect. Improved failure receipts to retain bounded phase/member/
+  counter/client/event observations and a sanitized failure category. Added a
+  six-minute pre-campaign allowance-window budget and reran in isolation.
+
+### Scope and remaining work
+
+This is native Chrome acceptance of the operator panel controlling real Node SDK
+actors, not a claim that token networking uses native browser fetch. It retains
+T03's existing authority/recovery behavior and T04's separate network topology.
+A stopped disposable lab is a completed test service; starting a new command
+creates a new synthetic service, not production quota recovery. Client loss
+remains unavailable and never grants a replacement wallet. Abrupt host/process
+termination closes authority but does not prove Docker cleanup. Full topology-
+aware sink reconciliation, approved holder-demo integration, native SDK-browser
+coverage and clean offline/media replacement remain T06; cost decision is T07.
+Legacy IP/ARC code, main and historical accepted bundles remain unchanged.
+
+T05 startup follow-up: the diagnostic receipt
+`five-control-1797103801033/report.json` observed CLOSED authority, all six
+backend processes running, five ready client wallets and zero origin/spend
+counts. This confirms closure before any allowance; it does not prove which
+specific host/member lease missed its deadline. Startup had activated the
+coordinator before subsequent Docker network/TLS/client creation. Network mode
+now stages all those actors first and only then starts/activates the coordinator.
+The component check retains its original default ordering. No Rust lease horizon,
+claim checks or fail-closed rule was relaxed. This is an orchestration correction,
+not a claim that a single-host scheduler cannot later miss a lease.
+
+Final T05 result-classification correction: a repeated SDK acquisition after a
+terminal refusal returns `PENDING_OPERATION_REFUSED` without another admission
+request. The actor now preserves that known reason and the controller keeps it
+as `ALLOWANCE_REFUSED`, rather than incorrectly labelling it uncertain. Added a
+state regression and an actual repeated-button check in the Chrome campaign.
+No new allowance, automatic issuance request or protocol change was introduced.
+
+The focused T03 `--case healthy` regression passed **34 checks**. Its receipt
+is deliberately **INCONCLUSIVE for the full nine-case campaign**, with the one
+selected case PASS; it is not evidence of a failed assertion. The earlier complete
+receipt was preserved as ignored `two-gateways-before-t05.json`. The focused
+snapshot and checksum are retained as `two-gateways-t05-healthy.json`/`.sha256`.
+T04 after the activation-order correction passed **10 phases / 66 assertions**,
+receipt `product/evidence/five-clients-d2c0db85d6/report.json`, schema and checksum
+verified. Its source predates only the later acquisition-result classification
+change, which is checked separately in the final UI journey.
+
+### Final T05 acceptance
+
+- State machine/local HTTP checks: **43 passed** (`check-five-control.mjs`).
+  These include actor loss, unknown observations, concurrent action refusal,
+  terminal Stop, expired-window refusal, incomplete-fence handling, retained
+  terminal issuance refusal, bounded input and local authorization/Host/Origin/CSRF.
+- Final Chrome-to-real-container campaign: **PASS, 38 checks**. Receipt and
+  screenshot: ignored `product/evidence/five-control-1797104701331/`. Its SHA-256,
+  expected wallets, routing totals, origin/spend counts and cleanup were reconciled.
+  Receipt is a dirty development snapshot over parent `c07dcf4`, with source and
+  four binary hashes; it is not a clean-source offline release attestation.
+- Actual final wallets A-E: **0, 3, 4, 4, 4**. A delivered five and its sixth SDK
+  attempt refused locally; further allocation and alias attempts were refused.
+  B-E each delivered, B delivered once more on the same warm topology. Total
+  independent origin arrivals/handling/spends: **10/10/10**, common egress true,
+  both gateway sockets delivered. Refresh retained wallets and backend identity.
+  Stop confirmed fence and owned cleanup; the Start control remained disabled.
+- Startup-order regression: T04 **66 assertions / 10 phases PASS**. Focused T03
+  healthy case **34 checks PASS**, explicitly a one-case diagnostic rather than
+  complete nine-case acceptance. Legacy shared-egress unit/adapter regression:
+  **63 checks passed**. No Rust source/binaries changed, so no Rust rebuild or
+  dependency/image download was required.
+- JavaScript syntax and staged diff checks passed. Documentation relative-link
+  inventory: **267 checked, zero missing**. Narrow credential scan: **394 text
+  files passed**. Final network/UI fixture resources were fenced and removed.
+  There is no live demo left running after the acceptance campaign.
+- T05 is complete within this documented supervised-lab scope. Earlier failed
+  attempts remain failed evidence. The staging-order correction and honest
+  process-versus-authority display do not promise that a heavily stalled host
+  cannot later lose a safety lease. Next: **T06**, then the measured **T07** decision.

@@ -1,0 +1,120 @@
+// Trusted local operator. No client-supplied commands, addresses or identity inputs.
+import {FiveClientRuntime} from './five-client-runtime.mjs';
+const labels=['A','B','C','D','E'];
+const emptyClient=label=>({label,available:null,state:'not-started',pending:false,delivered:0,refused:0,uncertain:0,observed_at:null});
+const allowedStates=new Set(['ready','acquiring','usable','issuance-retry-available','expired','refused','resource-outcome-uncertain','disposed']);
+export class ControlError extends Error {constructor(code,status=400){super(code);this.status=status;}}
+export function validateAction(value){
+  if(!value||typeof value!=='object'||Array.isArray(value))throw new ControlError('INVALID_ACTION');
+  const keys=Object.keys(value).sort().join(',');
+  if(['start','stop','observe'].includes(value.action)&&keys==='action')return value;
+  if(value.action==='acquire'&&keys==='action,client'&&labels.includes(value.client))return value;
+  if(value.action==='alias'&&keys==='action,client'&&value.client==='A')return value;
+  if(value.action==='access'&&keys==='action,client,count'&&labels.includes(value.client)&&Number.isInteger(value.count)&&value.count>=1&&value.count<=51)return value;
+  throw new ControlError('INVALID_ACTION');
+}
+export class FiveClientController {
+  constructor({runtimeFactory=()=>new FiveClientRuntime(),now=()=>Date.now()}={}){
+    this.factory=runtimeFactory;this.now=now;this.phase='IDLE';this.started=false;this.busy=false;this.operation=0;
+    this.clients=labels.map(emptyClient);this.events=[];this.observation=null;this.members=null;this.runtime=null;
+    this.policy=null;this.observedAt=null;this.last=null;this.job=Promise.resolve();this.sequence=0;this.run=null;
+    this.cleanup={fence:false,removed:false};
+  }
+  event(action,client,result,details={}){
+    this.events.push({id:++this.sequence,at:new Date(this.now()).toISOString(),action,client:client??null,result,...details});
+    if(this.events.length>100)this.events.shift();this.last=result;
+  }
+  snapshot(){
+    const expired=this.policy&&this.now()>=this.policy.end&&['RUNNING','FENCED'].includes(this.phase);
+    return structuredClone({phase:expired&&this.phase==='RUNNING'?'EXPIRED':this.phase,busy:this.busy,operation:this.operation,
+      run:this.run,server_now:this.now(),policy:this.policy,clients:this.clients.map(c=>expired?{...c,available:c.available===null?null:0,state:c.state==='unavailable'?'unavailable':'expired'}:c),
+      observation:this.observation,observed_at:this.observedAt,members:this.members,events:this.events,last:this.last,cleanup:this.cleanup});
+  }
+  submit(input){
+    const action=validateAction(input);if(this.busy)throw new ControlError('ACTION_IN_PROGRESS',409);
+    if(action.action==='start'&&this.started)throw new ControlError('RUN_ALREADY_CREATED',409);
+    if(action.action==='stop'&&(!this.runtime||this.phase==='STOPPED'))throw new ControlError('NO_ACTIVE_RUN',409);
+    if(!['start','stop'].includes(action.action)&&!['RUNNING','FENCED'].includes(this.phase))throw new ControlError('RUN_NOT_AVAILABLE',409);
+    if(['acquire','access','alias'].includes(action.action)&&(this.phase!=='RUNNING'||this.now()>=this.policy.end))throw new ControlError('ALLOWANCE_CLOSED',409);
+    if(action.action==='alias'&&this.clients[0].available!==0)throw new ControlError('ALIAS_REQUIRES_EMPTY_A',409);
+    this.busy=true;const operation=++this.operation;
+    this.job=this.execute(action).catch(()=>{
+      this.observation=null;this.observedAt=null;this.members=null;
+      if(action.client){const c=this.clients[labels.indexOf(action.client)];c.available=null;c.state='unavailable';c.observed_at=null;c.uncertain++;}
+      else if(action.action!=='observe')this.phase='UNCERTAIN';
+      this.event(action.action,action.client,'OPERATION_UNCERTAIN');
+    }).finally(()=>{this.busy=false;});
+    return {operation};
+  }
+  async clientStatus(index){
+    const status=await this.runtime.clients[index].call('status');
+    if(!Number.isInteger(status.available)||status.available<0||status.available>this.policy.quota||!allowedStates.has(status.state)||typeof status.pending!=='boolean')throw Error('bad status');
+    Object.assign(this.clients[index],{available:status.available,state:status.state,pending:status.pending,observed_at:new Date(this.now()).toISOString()});
+  }
+  async observe(){
+    this.observation=null;this.observedAt=null;this.members=null;
+    try{
+      const status=await this.runtime.control({action:'status'}),observation=await this.runtime.observeNetwork();
+      const roles={};for(const role of ['a','b','issuer','origin','redis','coordinator'])roles[role]=(await this.runtime.inspect(this.runtime[role].name)).State.Running===true;
+      let common=true;for(const actor of this.runtime.clients){const path=await actor.call('path-stats');if(path.egress_peers.length!==1||path.egress_peers[0]!==this.runtime.proxyIp)common=false;}
+      this.observation={...observation,common_egress:common};this.observedAt=new Date(this.now()).toISOString();
+      this.members={processes:roles,authority:status.state,issuer_available:status.issuer_available===true};
+      if(status.state!=='ACTIVE'&&this.phase==='RUNNING'&&this.now()<this.policy.end)this.phase='FENCED';
+    }catch{this.event('observe',null,'OBSERVATION_UNAVAILABLE');}
+    for(let i=0;i<5;i++){
+      try{await this.clientStatus(i);}catch{Object.assign(this.clients[i],{available:null,state:'unavailable',pending:false,observed_at:null});}
+    }
+  }
+  async execute(input){
+    const {action,client:label}=input;
+    if(action==='start'){
+      this.started=true;this.phase='STARTING';this.runtime=this.factory();this.run=this.runtime.prefix;
+      this.event(action,null,'STARTING');
+      try{
+        await this.runtime.startNetwork();const policy=this.runtime.seed.policy;
+        this.policy={quota:policy.quota,start:policy.window_start_ms,end:policy.window_end_ms};
+        for(let i=0;i<5;i++)await this.runtime.clients[i].call('setup',{ca:this.runtime.ca,policy,code:this.runtime.seed.codes[i]});
+        this.phase='RUNNING';await this.observe();this.event(action,null,this.phase==='RUNNING'?'SERVICES_RUNNING':'AUTHORITY_CLOSED');
+      }catch{
+        try{await this.runtime.finish();this.cleanup.removed=this.runtime.cleanup===true;}catch{/* retain uncertainty */}
+        this.phase='UNCERTAIN';throw Error('start unavailable');
+      }
+      return;
+    }
+    if(action==='stop'){
+      this.phase='FENCING';this.event(action,null,'FENCING');
+      try{const fence=await this.runtime.fence();this.cleanup.fence=fence.fence_complete===true;}
+      finally{await this.runtime.finish();this.cleanup.removed=this.runtime.cleanup===true;}
+      if(!this.cleanup.fence||!this.cleanup.removed)throw Error('stop incomplete');
+      this.phase='STOPPED';this.members=null;this.observation=null;this.observedAt=null;
+      for(const c of this.clients)Object.assign(c,{available:null,state:'stopped',pending:false,observed_at:null});
+      this.event(action,null,'STOPPED');return;
+    }
+    if(action==='observe'){await this.observe();return;}
+    const index=labels.indexOf(label),actor=this.runtime.clients[index],c=this.clients[index];
+    this.event(action,label,'STARTED');
+    if(action==='acquire'){
+      const result=await actor.call('acquire');
+      this.event(action,label,result.accepted?'ALLOWANCE_ACQUIRED':result.admission_status===403||result.reason==='PENDING_OPERATION_REFUSED'?'ALLOWANCE_REFUSED':result.reason==='EXPIRED'?'EXPIRED':'ISSUANCE_UNCERTAIN');
+    }else if(action==='alias'){
+      if(label!=='A'||c.available!==0)throw new ControlError('ALIAS_REQUIRES_EMPTY_A',409);
+      await actor.call('alias',{code:this.runtime.seed.alias});this.event(action,label,'ALIAS_READY_SAME_PRINCIPAL');
+    }else if(action==='access'){
+      for(let i=0;i<input.count;i++){
+        const result=await actor.call('try-read');
+        const outcome=result.delivered?'RESOURCE_DELIVERED':result.reason==='WALLET_EMPTY'?'NO_TOKEN':
+          result.reason==='EXPIRED'?'EXPIRED':['ACCESS_DENIED','ALREADY_SPENT','GENERATION_RETIRED'].includes(result.reason)?'ACCESS_REFUSED':'ACCESS_UNCERTAIN';
+        if(outcome==='RESOURCE_DELIVERED')c.delivered++;else if(outcome==='ACCESS_UNCERTAIN')c.uncertain++;else c.refused++;
+        this.event(action,label,outcome,{request:i+1,total:input.count});
+        if(outcome==='ACCESS_UNCERTAIN')break; // Never automatically retry an uncertain dispatch.
+      }
+    }
+    await this.observe();
+  }
+  async close(){
+    await this.job;
+    if(this.runtime&&this.phase!=='STOPPED'){
+      this.busy=true;try{await this.execute({action:'stop'});}finally{this.busy=false;}
+    }
+  }
+}

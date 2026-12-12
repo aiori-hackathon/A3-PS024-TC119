@@ -118,19 +118,20 @@ async function command(op,input){
       &&!r.headers.has('access-control-allow-credentials')};
   }
   if(!configured)throw Error('not configured');
+  if(op==='status')return {...client.status};
   if(op==='alias'){
     if(!input||Object.keys(input).join(',')!=='code'||client.status.available!==0)throw Error('invalid alias');
     client.dispose();await login(input.code);client=await createClient({policy});return {configured:true};
   }
   if(op==='try-read'){
     try {const data=await client.readResource();return {delivered:data==='TokenForge protected research brief',remaining:client.status.available,reason:null};}
-    catch(error){return {delivered:false,remaining:client.status.available,reason:error instanceof TokenForgeError&&error.code==='WALLET_EMPTY'?'WALLET_EMPTY':'UNAVAILABLE'};}
+    catch(error){return {delivered:false,remaining:client.status.available,reason:error instanceof TokenForgeError&&['WALLET_EMPTY','EXPIRED','ACCESS_DENIED','ALREADY_SPENT','GENERATION_RETIRED','RESOURCE_OUTCOME_UNCERTAIN'].includes(error.code)?error.code:'UNAVAILABLE'};}
   }
   if(op==='path-stats')return {egress_peers:[...egressPeers],gateway_peers:[...gatewayPeers].sort(),gateway_deliveries:{...gatewayDeliveries},cross_gateway_reads:crossGatewayReads};
   if(op==='acquire'){
     lastAdmissionStatus=null;
     try{const count=await client.acquire({admit});return {accepted:true,count,admission_status:lastAdmissionStatus,reason:null};}
-    catch(error){return {accepted:false,count:client.status.available,admission_status:lastAdmissionStatus,reason:error instanceof TokenForgeError&&error.code==='ADMISSION_DENIED'?'ADMISSION_DENIED':'UNAVAILABLE'};}
+    catch(error){return {accepted:false,count:client.status.available,admission_status:lastAdmissionStatus,reason:error instanceof TokenForgeError&&['ADMISSION_DENIED','PENDING_OPERATION_REFUSED','EXPIRED'].includes(error.code)?error.code:'UNAVAILABLE'};}
   }
   if(op==='read'){
     const data=await client.readResource();return {delivered:data==='TokenForge protected research brief',remaining:client.status.available};
