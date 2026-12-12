@@ -101,8 +101,9 @@ project unless an allowed fixture `TOKENFORGE_DEPLOY_PROJECT` is set:
 - Inspects all expected Docker volumes before starting any read-only observer
   container, so an unprovisioned deployment fails with `UNAVAILABLE` (`exit 1`)
   without silently creating named volumes.
-- Does not open SQLite directly, checkpoint WAL, prune, reset, activate,
-  rotate, or renew leases.
+- Reads aggregate counts through a private SQLite connection on a read-only
+  mount. It does not checkpoint WAL, prune, reset, activate, rotate, or renew
+  leases.
 - Reports `/ledger/state/ledger.sqlite3`, `-wal`, `-shm`, `other`, `total`, and
   filesystem free bytes (`filesystem_free`).
 - Combines durable `ACTIVE` authority state with a live read-only probe of
@@ -112,9 +113,11 @@ project unless an allowed fixture `TOKENFORGE_DEPLOY_PROJECT` is set:
   64-MiB floor is a local presentation heuristic, not a guarantee of future
   writes or production disk capacity. Returns `NOT_READY` (`exit 2`) when any
   threshold is unmet, or `UNAVAILABLE` (`exit 1`) when observations cannot be read.
-- Reports `grant_usage: "UNKNOWN"` and `generation_usage: "UNKNOWN"` because no
-  supported read-only counter interface exists (documented 10,000-grant and
-  256-generation caps still apply).
+- Reports the grant and generation counts against the 10,000 and 256 limits.
+  Both counts come from a single SQLite statement for the configured generation.
+  An unavailable snapshot or unsupported layout yields `UNKNOWN` for both.
+  Counts are advisory and can change after the snapshot. The original F03
+  receipt schema continues to record capacity as `UNKNOWN`.
 - Reports `clock: "CURRENT_AUTHORITY_OBSERVATION_NOT_A_NEW_CLOCK_PROBE"` (not a
   replacement for the 60-second clock observation) and
   `browser_trust: "MANUAL_CHECK_REQUIRED"`.
@@ -132,5 +135,29 @@ project unless an allowed fixture `TOKENFORGE_DEPLOY_PROJECT` is set:
   VPN/iCloud Private Relay test, or proof of unique-human Sybil resistance.
 - Witness connection counts include deliberately failed negative TLS controls
   and are not counts of authenticated resource deliveries.
+
+## Chromium check through a shared local proxy
+
+From the prepared repository, start Docker Desktop and run:
+
+```powershell
+node product/scripts/check-native-deployment.mjs --shared-proxy
+```
+
+This uses the existing Chromium and cached images plus a temporary local proxy.
+Keep port 8443 free. The check verifies both sessions depend on the proxy,
+client A uses five resources and cannot refill through its alias, and client B
+still succeeds. The fixture observes proxy connections and independent delivery
+and spend counts. Its topology is a host loopback proxy, distinct from the F03
+Docker bridge and TCP witness. Certificate and browser CORS checks stay enabled.
+A successful run writes a separate `product/evidence/browser-shared-proxy-*.json`
+receipt and SHA-256 file. The receipt contains the capacity counts before and
+after the measured browser actions.
+
+On 12 December 2026, Chromium `158.0.8127.108` passed 32 checks in run
+`browser-shared-proxy-9a1f7c4bbf59`. Client A and its alias stopped at five
+deliveries and five spends. Client B brought both counts to six. Preflight
+recorded zero grants initially and two after both acquisitions, with one
+generation throughout. Rotation was outside this run.
 - Checksums verify file integrity, not independent execution attestation; the
   packaged `9c8a6f3` release bundle remains unchanged.

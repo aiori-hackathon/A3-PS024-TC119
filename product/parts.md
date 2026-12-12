@@ -1424,3 +1424,16 @@ has not started; remaining readiness work is in the parent
 - **Status**: **Technical F06 package complete; human presentation acceptance pending**
   (confirming organizer slot length, Krish's 2 timed human rehearsals, and one
   physical network-disconnected laptop verification). Optional F07 remains deferred.
+## F07 optional checks, 12 December 2026
+
+Added `--shared-proxy` to the native browser check and read-only capacity counts
+to the prepared checkout preflight. The live Chromium run passed 32 checks.
+Two contexts used the same local proxy, client A reached five uses, its alias
+could not refill, and client B brought the independent delivery and spend
+counts to six. Grant usage went from zero to two and generation usage stayed
+at one. The run did not cover capacity observations across rotation.
+
+The existing 63 focused shared-egress checks also passed. Evidence is stored in
+`product/evidence/browser-shared-proxy-9a1f7c4bbf59.json` and its SHA-256 file.
+The prepared checkout is the entry point for these checks. The published
+runtime bundle does not include them. F06 presenter rehearsals remain separate.

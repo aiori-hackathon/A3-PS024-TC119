@@ -368,3 +368,14 @@ See [LIFECYCLE.md](docs/LIFECYCLE.md) for exact commands and trust boundaries.
 | Record `TokenForge-Finals-Fallback.mp4` from actual Chromium screenshots of the `15eb67d` deployment + `judge-99234b0f25d2` / `egress-747e2afd4ba5` HTML receipts via cached `ffmpeg` | Avoids downloading unapproved Playwright ffmpeg dependencies while delivering a 73.57s offline playable MP4 with zero exposed secrets or access codes | Labelled `RECORDED FALLBACK EXECUTION`; represents agent-operated automated recording rather than human live rehearsal |
 | Freeze clean source (`15eb67d`), rebuild & package replacement 3-image runtime archive (`tokenforge-15eb67db17d3-ea226a`), and preserve `tokenforge-9c8a6f35307d-729691` untouched | Incorporates F01's confirmed logout UI into the packaged runtime while preserving the two-rehearsal `9c8a6f3` bundle and clean 3-image contract | F02–F05 harnesses (`node:24.22.1-bookworm-slim` + `product/web/node_modules`) stay documented as prepared-laptop repository tools rather than inflating the 3-image runtime promise |
 | Distinguish automated technical validation from Krish's required human rehearsals and physical offline laptop test | Browser scripts cannot verify human speech pacing, Q&A handling, or true hardware Wi-Fi disconnect | Technical F06 package is complete and verified; human acceptance remains explicitly unchecked until Krish executes the runbook checklist |
+## F07 optional checks, 12 December 2026
+
+The Chromium fixture uses a temporary loopback proxy with fixed destinations.
+It checks whether each fresh browser context depends on that path before
+measuring the two clients. The original Docker shared-egress receipt remains
+the evidence for the separate TCP-witness topology.
+
+Preflight reads both capacity counts in one SQLite statement on a read-only
+mount. It checks the schema version and configured generation and reports
+`UNKNOWN` if the snapshot is unavailable. This keeps the counts advisory and
+keeps the operator and authorization code unchanged.
