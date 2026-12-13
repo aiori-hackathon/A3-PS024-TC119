@@ -2062,3 +2062,21 @@ observed log drops and confirmed fence/removal. Receipt preserved locally at
 A subsequent SDK expiry guard pins the owner positive control to the exact
 credential that survived the probe. The affected real check is repeated after
 this guard; the initial receipt is not rewritten or relabelled as newer code.
+
+### T09 acceptance closeout
+
+Final real acceptance at clean source 3753e87: all 15 checks PASS. Original receipt
+`product/evidence/five-presentation-1797164268153/report.json` is preserved;
+its exact public JSON/checksum are under `product/docs/presentation-controls-acceptance.*`.
+Fourteen actual Compose services, actual origin content, repeated holder checks,
+native service logs and independent counts were verified. Original issuer,
+gateway, Redis, resource and coordinator process identities stayed unchanged
+between checks. Fencing and owned-resource cleanup completed. The preceding
+01aedbc receipt is retained separately. The explicit SDK entry-identity guard
+was included; this finite run did not inject expiry during the observation gap.
+
+All source changes remain on krish/finals-holder-rust with Krish attribution.
+The stale lock from the exited previous review controller was removed only after
+confirming its process was gone. No offline bundle/video regeneration occurred;
+both still wait for Krish's finalization instruction. Startup and native log
+commands are in PRESENTATION_CONTROLS.md.

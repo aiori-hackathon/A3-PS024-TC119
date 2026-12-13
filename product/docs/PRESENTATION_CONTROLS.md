@@ -108,3 +108,19 @@ separately from this cryptographic/container acceptance run.
 The offline bundle and recorded video remain deferred until Krish confirms the
 interface and behavior are finalized. Build-file dependency lists are maintained
 for that later packaging step; the existing frozen bundle is untouched.
+## Recorded acceptance — 13 December 2026
+
+The final real run at clean source `3753e87` passed all 15 checks. Its
+[public receipt](presentation-controls-acceptance.json) and
+[checksum](presentation-controls-acceptance.sha256) are preserved unchanged.
+It verified fourteen genuine Compose services, actual protected content, two
+warm controlled holder checks, native event logs and matching independent
+counts of three legitimate origin deliveries and three spends. The test confirmed
+fencing and removal of its owned resources. No expiry-between-probe-and-owner
+fault was injected in this finite run; the SDK includes an explicit entry-identity
+guard so such expiry cannot silently select another credential.
+
+Offline Rust workspace format, Clippy, all-target build, CLI checks and 64 tests
+passed (one existing private helper ignored). Native Chrome's nine UI checks use
+a separately labelled synthetic fixture. The older initial receipt at source
+01aedbc remains local history rather than being rewritten as final evidence.
