@@ -1,0 +1,35 @@
+{
+  "version": "TF-ISSUER-STORE-EVALUATION-1.0.0",
+  "status": "evaluation contract; not an implemented Redis backend or runtime wire protocol",
+  "baseline": {"profile": "S", "backend": "sqlite", "journal_mode": "wal", "writer_synchronous": "FULL (2)", "active_issuers": 1},
+  "profiles": {
+    "S": "SQLite WAL/FULL with authoritative intact-ledger recovery",
+    "R": "separate memory-only issuer Redis; process recovery only under continuous store; terminal issuance closure on history loss",
+    "D": "optional persistent issuer Redis with separately validated acknowledgment and recovery policy"
+  },
+  "operations": ["explicit_create", "strict_open", "register_and_allocate", "reserve_exact_batch", "lookup_completed", "commit_whole_response", "activate_once", "bind_coordinator_and_members", "reattach_authorized_owner", "revoke_and_drain", "retire", "stage_successor_without_refill", "latch_storage_and_clock_fault"],
+  "immutable_bindings": ["service", "principal", "quota_epoch", "registration", "operation", "voucher_commitment", "generation", "policy_digest", "issuer_key", "ordered_batch", "original_voucher_deadline", "store_lineage"],
+  "invariants": ["commit_response_before_release", "one_logical_issuance_not_one_physical_RSA", "no_quota_refund_on_voucher_expiry", "no_empty_open_or_reseed", "no_backend_fallback_or_dual_write", "no_stale_owner_commit", "no_early_eviction_of_authorization_history"],
+  "pilot": {
+    "profile": "S",
+    "clients": ["A", "B", "C", "D", "E"],
+    "rounds": 3,
+    "tokens_per_batch": 5,
+    "quota_period_ms": 60000,
+    "voucher_ttl_ms": 30000,
+    "token_ttl_ms": 120000,
+    "generation_ms": 3600000,
+    "minimum_first_period_remaining_ms": 40000,
+    "boundary_guard_ms": 250,
+    "maximum_run_ms": 480000,
+    "maximum_http_rows": 12,
+    "maximum_milestones": 32,
+    "expected_accepted_batches": 15,
+    "expected_allocated_tokens": 75,
+    "expected_control_deliveries": 15,
+    "throughput_claim": false,
+    "limits": "bounded sequential pilot; five fixed principals, three actual quota epochs, no resets or retries to select passing samples"
+  },
+  "unmeasured_in_initial_pilot": ["backend_only_handler_time", "registration_transaction_time", "reservation_transaction_time", "completion_transaction_time", "fsync_time", "cached_retry_latency", "saturated_throughput"],
+  "adoption_target": "freeze after the bounded pilot and storage attribution, before scoring a candidate; no target claimed by this file"
+}

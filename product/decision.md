@@ -623,3 +623,27 @@ a documentation-only next-step design, not as implemented storage support.
   adoption gates are recorded in the plan. No storage backend or runtime changed.
 
 Offline bundle and video regeneration remain deferred until finalization.
+
+## T07.1 evaluation contract and first pilot — 13 December 2026
+
+Freeze TF-ISSUER-STORE-EVALUATION-1.0.0 as a private evaluation/state contract,
+not a changed runtime protocol or implemented storage adapter. Preserve every
+current Ledger/lifecycle guarantee and normal runtime artifact. R/D remain
+unimplemented candidates; S remains the working baseline.
+
+Use a benchmark-only actor and existing proxy/SDK/Rust services for an initial
+three-real-period acquisition pilot. Do not change runtime client commands or
+instrument cryptographic/database paths merely to collect initial client timing.
+Suppress only the imported actor's standalone self-start guard at fixture bundle
+build time; record the separate bundle hash. Real SDK and transport remain intact.
+
+Measure actor-local SDK acquisition and nested HTTP exchanges. Do not label those
+as SQL transactions, fsync, backend-only service latency, UI latency or saturation.
+Capture failed/offered work, keep the five real period budgets, discard unused
+wallet tokens without refund, and redeem from each newly acquired batch as a
+positive control. Read only aggregate settled database counts after confirmed
+fence and issuer exit. Preserve writer-policy provenance rather than trusting a
+reader connection's synchronous pragma.
+
+The pilot is preliminary T07.2 work; detailed storage attribution and any absolute
+adoption target remain pending. Offline bundle/video stay deferred.

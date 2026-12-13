@@ -2095,3 +2095,17 @@ container operations, runtime/default changes or media rebuilds were performed.
 Next implementation work is contract freeze and SQLite baseline measurement;
 a Redis prototype remains conditional on evidence or a concrete shared-state
 requirement. Relative document links are checked before this planning commit.
+
+## T07.1 — contract, fixture and initial pilot tooling
+
+Added the versioned evaluation contract and T07_SQLITE_PILOT.md, a test-only
+measured client actor, finite three-period driver, readonly settled-count inspector,
+and receipt verifier. Runtime/default services, SDK, compiled Rust binaries,
+images, lifecycle deadlines and normal presentation actors are unchanged.
+
+The workload is 5 principals x 3 actual quota periods x 5 tokens: 15 acquisitions,
+75 allocated tokens and 15 independent positive-control deliveries/spends if the
+run passes. The report binds source/binary/image/config identities, actual Docker
+resources, raw bounded actor-local timings and aggregate settled counts. It names
+all unmeasured storage/backend stages explicitly. Synthetic verifier regressions
+passed 11 checks; syntax checks passed. Actual pilot acceptance is pending below.
