@@ -69,6 +69,7 @@ try{
   check('both gateways delivered',routing.a>0&&routing.b>0&&routing.a+routing.b===10);report.routing=routing;
   report.observed={clients:s.clients,counts:s.observation,authority:s.members.authority};
   if(extended){step='metadata inventory';report.sinks=await auditFiveTopology(service.controller.runtime,kit?{configFile:join(kit.directory,'product/deploy/nginx-separated.conf')}:{ });check('new topology live sink inventory',report.sinks.state==='PASS');}
+  if(kit){await page.locator('#security').scrollIntoViewIfNeeded();await page.locator('#security').click();await page.locator('#security-result').filter({hasText:'RECORDED COMPONENT VALIDATION'}).waitFor();check('offline kit displays complete recorded component evidence',await page.locator('#security-result').textContent().then(t=>t.includes(kit.source_commit)));if(flags.includes('--record'))await page.waitForTimeout(6000);}
   await page.screenshot({path:directory+'/panel.png',fullPage:true});
   await click(page.locator('#stop'));s=service.controller.snapshot();check('stop confirms fence and cleanup',s.phase==='STOPPED'&&s.cleanup.fence&&s.cleanup.removed);
   check('no hidden restart',await page.locator('#start').isDisabled());check('no browser errors',errors.length===0);check('source unchanged',JSON.stringify(await source())===JSON.stringify(report.source));
