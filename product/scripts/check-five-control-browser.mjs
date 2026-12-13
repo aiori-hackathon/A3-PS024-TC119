@@ -13,15 +13,16 @@ import {verifyFiveRelease} from './verify-five-release.mjs';
 import {auditFiveTopology} from './audit-five-topology.mjs';
 import {NativeBoundaryProbe} from './check-five-native-boundary.mjs';
 import {recordFivePanel} from './record-five-panel.mjs';
+import {instrumentFiveRuntime} from './five-test-timing.mjs';
 import {root} from './separated-runtime.mjs';
 const require=createRequire(new URL('../web/package.json',import.meta.url)),{chromium}=require('playwright-core'),exec=promisify(execFile);
-const flags=process.argv.slice(2),bundleIndex=flags.indexOf('--bundle-root'),extended=flags.includes('--extended')||bundleIndex>=0;
-for(let i=0;i<flags.length;i++){if(['--extended','--record'].includes(flags[i]))continue;if(flags[i]==='--bundle-root'&&flags[i+1]&&!flags[i+1].startsWith('--')){i++;continue;}throw Error('Usage: check-five-control-browser.mjs [--extended] [--bundle-root DIRECTORY] [--record]');}
-const report={schema:'tf-five-control-2',at:new Date().toISOString(),state:'RUNNING',source:null,bundle:null,native:null,sinks:null,recording:null,checks:[],observed:null,routing:null,cleanup:null,failure:null,diagnostic:null};
+const flags=process.argv.slice(2),bundleIndex=flags.indexOf('--bundle-root'),extended=!flags.includes('--baseline')&&(flags.includes('--extended')||bundleIndex>=0);
+for(let i=0;i<flags.length;i++){if(['--extended','--record','--baseline','--idle'].includes(flags[i]))continue;if(flags[i]==='--bundle-root'&&flags[i+1]&&!flags[i+1].startsWith('--')){i++;continue;}throw Error('Usage: check-five-control-browser.mjs [--extended | --baseline] [--bundle-root DIRECTORY] [--record] [--idle]');}
+const report={schema:'tf-five-control-2',at:new Date().toISOString(),state:'RUNNING',source:null,bundle:null,native:null,sinks:null,recording:null,timing:null,mode:{extended,recording:flags.includes('--record'),idle:flags.includes('--idle')},checks:[],observed:null,routing:null,cleanup:null,failure:null,diagnostic:null};
 let service,browser,directory,native,stopRecording,step='startup';
 function check(name,value){step=name;assert.ok(value,name);report.checks.push(name);}
 async function source(){
-  const names=['scripts/check-five-control-browser.mjs','scripts/serve-five-clients.mjs','scripts/five-client-controller.mjs','scripts/five-client-runtime.mjs','scripts/separated-runtime.mjs','scripts/egress-client.mjs','scripts/egress-network.mjs','scripts/actor-rpc.mjs','scripts/record-five-panel.mjs','scripts/five-security-receipt.mjs','scripts/verify-five-release.mjs','scripts/five-package-config.mjs','scripts/audit-five-topology.mjs','scripts/check-five-native-boundary.mjs','control/index.html','control/control.js','control/control.css','deploy/nginx-separated.conf'];
+  const names=['scripts/check-five-control-browser.mjs','scripts/five-test-timing.mjs','scripts/serve-five-clients.mjs','scripts/five-client-controller.mjs','scripts/five-client-runtime.mjs','scripts/separated-runtime.mjs','scripts/egress-client.mjs','scripts/egress-network.mjs','scripts/actor-rpc.mjs','scripts/record-five-panel.mjs','scripts/five-security-receipt.mjs','scripts/verify-five-release.mjs','scripts/five-package-config.mjs','scripts/audit-five-topology.mjs','scripts/check-five-native-boundary.mjs','control/index.html','control/control.js','control/control.css','deploy/nginx-separated.conf'];
   const hash=createHash('sha256');for(const name of names){hash.update(name+'\0');hash.update(await readFile(root+'product/'+name));}
   const binaries={};for(const [key,name]of Object.entries({admin:'tokenforge-admin',gateway:'tokenforge-gateway',app:'tokenforge-example-app',fixture:'examples/separated-fixture'}))binaries[key]=createHash('sha256').update(await readFile(root+'product/rust/target/debug/'+name)).digest('hex');
   return {commit:(await exec('git',['rev-parse','HEAD'],{cwd:root})).stdout.trim(),hash:hash.digest('hex'),dirty:!!(await exec('git',['status','--porcelain','--','product'],{cwd:root})).stdout.trim(),binaries};
@@ -34,7 +35,7 @@ try{
   if(extended)native=new NativeBoundaryProbe(chromium,executablePath);
   const module=name=>kit?pathToFileURL(join(kit.directory,'product/scripts',name)).href:new URL(name,import.meta.url).href;
   const {createControlServer}=await import(module('serve-five-clients.mjs')),{FiveClientRuntime}=await import(module('five-client-runtime.mjs')),{FiveClientController}=await import(module('five-client-controller.mjs'));
-  const controller=new FiveClientController({runtimeFactory:()=>new FiveClientRuntime(extended?{nativeBrowserProbe:true,beforeActivate:r=>native.prepare(r)}:{})});
+  const controller=new FiveClientController({runtimeFactory:()=>instrumentFiveRuntime(new FiveClientRuntime(extended?{nativeBrowserProbe:true,beforeActivate:r=>native.prepare(r)}:{}))});
   service=await createControlServer({controller,port:0,observeMs:0});directory=root+'product/evidence/five-control-'+Date.now();await mkdir(directory,{recursive:true});
   browser=await chromium.launch({headless:true,...(executablePath?{executablePath}:{})});const page=await browser.newPage({viewport:{width:1360,height:1000}});
   const errors=[];page.on('pageerror',()=>errors.push('page-error'));await page.goto(service.url);await page.locator('#phase').filter({hasText:'IDLE'}).waitFor();
@@ -45,11 +46,11 @@ try{
   const card=label=>page.locator('.client').filter({has:page.getByRole('heading',{name:'Client '+label,exact:true})});
   await click(page.locator('#start'));check('actual five clients',service.controller.runtime.clients.length===5&&await page.locator('.client').count()===5);
   check('explicit authority running before boundary checks',service.controller.snapshot().phase==='RUNNING');
-  if(native){step='native boundary';report.native=await native.run(service.controller.runtime);check('native boundary and isolated trust cleanup',report.native.state==='PASS'&&report.native.trust_removed);}
+  if(native){step='native boundary';report.native=await native.run(service.controller.runtime);check('native boundary with prepared trusted browser',report.native.state==='PASS');controller.submit({action:'observe'});await controller.job;check('authority remains active after native checks',controller.snapshot().phase==='RUNNING');}
   if(kit)check('offline kit needs no host compiler or npm modules',!existsSync(join(kit.directory,'product/web/node_modules'))&&!existsSync(join(kit.directory,'product/rust')));
   check('real common proxy exit',service.controller.snapshot().observation?.common_egress===true);
   const identity=await service.controller.runtime.serviceIdentity();const prefix=service.controller.runtime.prefix;
-  await click(card('A').getByRole('button'));await page.locator('#count').fill('6');
+  await click(card('A').getByRole('button'));check('A allowance actually acquired',controller.snapshot().last==='ALLOWANCE_ACQUIRED');await page.locator('#count').fill('6');
   check('request field editable',await page.locator('#count').inputValue()==='6');await click(page.locator('#access'));
   let s=service.controller.snapshot();check('A five deliveries and one local refusal',s.clients[0].delivered===5&&s.clients[0].refused===1&&s.clients[0].available===0);
   check('A independent origin/spends',s.observation.origin_arrivals===5&&s.observation.origin_served===5&&s.observation.spends===5);
@@ -65,6 +66,7 @@ try{
   await page.locator('#selected').selectOption('B');await page.locator('#count').fill('1');await click(page.locator('#access'));
   s=service.controller.snapshot();check('warm repeated request',s.clients[1].available===3&&s.observation.spends===10&&s.observation.origin_served===10&&s.observation.origin_arrivals===10);
   check('backend identities unchanged',await service.controller.runtime.serviceIdentity()===identity&&service.controller.runtime.prefix===prefix);
+  if(flags.includes('--idle')){await page.waitForTimeout(30000);controller.submit({action:'observe'});await controller.job;check('warm idle interval retains active authority',controller.snapshot().phase==='RUNNING');}
   const routing={a:0,b:0};for(const actor of service.controller.runtime.clients){const p=await actor.call('path-stats');routing.a+=p.gateway_deliveries.a;routing.b+=p.gateway_deliveries.b;}
   check('both gateways delivered',routing.a>0&&routing.b>0&&routing.a+routing.b===10);report.routing=routing;
   report.observed={clients:s.clients,counts:s.observation,authority:s.members.authority};
@@ -81,8 +83,9 @@ try{
 }
 finally{
   if(stopRecording)try{report.recording=await stopRecording();}catch{report.state='INCONCLUSIVE';report.failure='recording';}
-  if(native)try{await native.close();}catch{report.state='INCONCLUSIVE';report.failure='native-profile-trust-cleanup';}
+  if(native)try{await native.close();if(report.native)report.native.trust_removed=!native.trusted;}catch{report.state='INCONCLUSIVE';report.failure='native-profile-trust-cleanup';}
   if(browser)await browser.close();if(service)try{await service.close();report.cleanup=service.controller.snapshot().cleanup;}catch{report.state='INCONCLUSIVE';report.failure='cleanup';}
+  report.timing=service?.controller.runtime?.testTiming?.()??null;
 }
 if(directory){const body=JSON.stringify(report,null,2)+'\n';await writeFile(directory+'/report.json.tmp',body,{mode:0o600});await rename(directory+'/report.json.tmp',directory+'/report.json');await writeFile(directory+'/report.sha256',createHash('sha256').update(body).digest('hex')+'\n');}
 console.log(JSON.stringify({state:report.state,checks:report.checks.length,report:directory?directory+'/report.json':null,failure:report.failure}));if(report.state!=='PASS')process.exitCode=1;

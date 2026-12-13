@@ -22,10 +22,11 @@ export class NativeBoundaryProbe {
     const certificates=await this.context.newPage();await certificates.goto('chrome://certificate-manager');await this.context.close();this.context=null;
     this.step='certificate-profile-trust';
     await profileTrust(this.profile,this.ca,'add');this.trusted=true;
+    this.step='trusted-browser-prelaunch';this.context=await this.launch();
   }
   async run(runtime){
     this.step='trusted-browser-boundary';
-    this.context=await this.launch();const page=await this.context.newPage(),r=await page.goto('https://app.localhost:8443');
+    assert.ok(this.context);const page=await this.context.newPage(),r=await page.goto('https://app.localhost:8443');
     this.check('native browser negotiates verified TLS 1.3',(await r.securityDetails()).protocol==='TLS 1.3');
     this.check('native secure WebCrypto context',await page.evaluate(()=>isSecureContext&&!!crypto.subtle));
     await page.waitForFunction(()=>document.getElementById('message')?.textContent.includes('Sign in with'));
@@ -45,7 +46,7 @@ export class NativeBoundaryProbe {
     let external=false;try{await page.goto('https://example.invalid',{timeout:5000});}catch{external=true;}
     this.check('native external destination refused by fixed proxy',external);
     const observed=await runtime.observeNetwork();this.check('native boundary probes allocate and deliver nothing',observed.origin_arrivals===0&&observed.origin_served===0&&observed.spends===0);
-    await this.close();return {state:'PASS',checks:this.checks,trust_removed:!this.trusted,certificate_errors_ignored:false,routing_bridge:false,
+    return {state:'PASS',checks:this.checks,trust_removed:false,certificate_errors_ignored:false,routing_bridge:false,
       scope:'extra native Chromium HTTPS/auth/CORS probe through same proxy using a temporary localhost-only port and proxy-ingress bridge; main five clients retain isolated internal networks; no native allowance issued'};
   }
   async close(){if(this.context){await this.context.close();this.context=null;}if(this.trusted){await profileTrust(this.profile,this.ca,'remove');this.trusted=false;}}
