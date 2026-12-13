@@ -2312,3 +2312,44 @@ and Step 4 (`RED-01..RED-16`) / Step 5 (`--release` benchmarks) unstarted.
     - `issuer-redis-step3-1a270b6d800` (`FAIL`, `31` assertions passed): stopped because `egress-client.mjs` threw `ADMISSION_UNAVAILABLE` with `retry='none'` (`503`), causing `sdk.ts` to mark `pending.terminal=true` across temporary issuer downtime; fixed by allowing `'same-issuance'` retry on HTTP `503`.
   - Final acceptance run `product/evidence/issuer-redis-step3-1a270bbecd0/report.json`: **`PASS` (`54/54` assertions, 3m17s)** covering 14-container SQLite default (`1` delivered, fenced/cleaned), 15-container Redis isolation/config/A-E flow/alias/holder checks (`7` pre-restart deliveries across gateways `a`:`6` & `b`:`2`), clean `issuer` stop (`issuer_available=false`, `A/B` active, token redemption during outage) + restart reattachment (`C` resumed `5` tokens), and `issuer-redis` stop/replacement (`issuer_available` latched `false`, `B` refused, A delivered remaining `3` tokens, `fence_complete=false`, healthy `offline_retire` refused, `retire-faulted-separated-after-stop` -> `local-anchor-sealed-history-lost`), with `cleanup.all_removed=true` and zero leftover Step 3 Docker containers/volumes/networks.
 - **Additional verified checks:** `node product/scripts/check-five-control.mjs` (`64` checks including CLI flags & `allowIssuerOutage`), `node product/scripts/check-five-compose.mjs` (`17` checks), CLI error check `serve-five-clients.mjs --issuer-storage bad` (`exit 1`), `node product/scripts/check-issuer-redis.mjs` (`10/10` live Redis + `1/1` container replacement in `target/step2-redis`, `cleanup_pending:false`), `verify-issuer-storage-pilot.mjs --require-pass` (`PASS` on both preserved T07 SQLite receipts), contract JSON + Markdown link checks, `git diff --check`, and untouched SHA-256 verification across all 5 `product/rust/target/debug/` binaries.
+
+### T07 Step 3 follow-up — Clock race fix & frozen clean-source Step 3 verification
+
+Resolved both Step 3 review findings (`36e5af2` -> clean frozen code commit `0140842` ->
+docs/receipt commit on `krish/finals-holder-rust`) while keeping `sqlite` default (`14`
+containers), untouched `product/rust/target/debug/` binaries, legacy `src/`, `9c8a6f3` bundle,
+and unstarted Step 4 (`RED-01..RED-16`) / Step 5 (`--release` benchmarks).
+
+- **Files added/updated:** `product/rust/issuer/src/{lib.rs,ledger.rs,redis_store.rs}`,
+  `product/rust/issuer/src/lua/continuity_check.lua`, `product/rust/issuer/tests/redis_store.rs`,
+  `product/rust/admin/src/separated.rs`, `product/scripts/{verify-issuer-redis-step3.mjs,build-issuer-redis-step3.mjs,check-issuer-redis-verifier.mjs,check-issuer-redis-integration.mjs}`,
+  `product/docs/{step3-issuer-redis-acceptance-receipt.json,step3-issuer-redis-acceptance-receipt.sha256,ISSUER_REDIS_DEPLOYMENT.md,ISSUER_REDIS_IMPLEMENTATION.md,ISSUER_REDIS_DESIGN.md}`,
+  and `product/{README.md,decision.md,parts.md}`.
+- **Deterministic Rust unit & live-Redis regressions:**
+  - `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked --offline -j 2 -- -D warnings`,
+    and `cargo test --workspace --locked --offline -j 2` on `target/step3-redis` (`0` failures, including
+    new mock-RESP unit test `eval_continuity_rejects_expired_deadline_and_out_of_order_clock`).
+  - `node product/scripts/check-issuer-redis.mjs` against real `redis@sha256:7f7d30b...` Docker
+    containers (`target/step2-redis`): **`11/11` live-Redis tests PASS** + `1/1` default-features empty
+    restart test (`cleanup_pending: false`), including `Barrier`-synchronized concurrent issuer write
+    ordering (`redis_continuity_concurrent_issuer_write_and_clock_boundaries`), genuine `UnsafeClock`
+    regressions, mid-RPC generation expiry (`WindowClosed`), and `write_seq` rollback (`Storage`).
+- **Build & frozen clean-source integration acceptance (`01408424d2460ef3cf0bb163596ad56177649065`, `dirty: false`):**
+  - `node product/scripts/build-issuer-redis-step3.mjs`: built clean `0140842` into `target/step3-redis/debug`
+    (`product_source_sha256: 5bca0f1815db64f225d1c09527c64af65068541f2505048c0af7bd4fa9365ab1`,
+    `normal_binaries_unchanged: true`).
+  - Retained failed pre-fix follow-up diagnostic run `product/evidence/issuer-redis-step3-1a270fc31c9/report.json`
+    (`14` assertions before `redis-cli --raw CONFIG GET` trailing empty `save` trimming bug; owned prefixes `0/0/0` cleaned up).
+  - Final clean-source run (`product/evidence/issuer-redis-step3-1a270fef7a9/report.json` and tracked copy
+    [step3-issuer-redis-acceptance-receipt.json](docs/step3-issuer-redis-acceptance-receipt.json)):
+    **`PASS` (`55/55` assertions, `245563ms`)** — verified `isolated_binary_mount_verified: true` on
+    14-container SQLite (`step3-redis/debug` mounted), hardened 15-container Redis isolation/config/flows/holder checks
+    (`route_a: 6, route_b: 2`), clean `issuer` stop/restart recovery (`epoch_remaining_before_outage_ms: 59479`,
+    chunked `<=15s` boundary wait, `resumed_c_available: 5`), `issuer-redis` loss/replacement isolation
+    (`fence_complete: false`, `healthy_offline_retire_exit_code: 78`, `local-anchor-sealed-history-lost`),
+    `unchanged_at_finish: true`, `normal_binaries_unchanged: true`, and `0/0/0` leftovers across all `3` owned prefixes.
+- **Additional verified checks:** `node product/scripts/verify-issuer-redis-step3.mjs product/docs/step3-issuer-redis-acceptance-receipt.json --require-pass` (`PASS`, `55` assertions),
+  `node product/scripts/check-issuer-redis-verifier.mjs` (`18` offline checks), `node product/scripts/check-five-control.mjs` (`64` checks),
+  `node product/scripts/check-five-compose.mjs` (`17` checks), both preserved T07 SQLite `verify-issuer-storage-pilot.mjs --require-pass`
+  receipts (`PASS`, 15 samples each), untouched SHA-256 across all 5 `product/rust/target/debug/` binaries,
+  contract JSON, Markdown links, `git diff --check`, and secret scan (`0` hits).

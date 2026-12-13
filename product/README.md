@@ -49,8 +49,9 @@ Update (`13 December 2026`, Step 3 opt-in integration complete): SQLite WAL/FULL
 kits. An opt-in **15-container** Redis-backed issuer deployment
 (`--issuer-storage redis`, adding a dedicated memory-only `issuer-redis`
 Unix-socket container with coordinator continuity supervision) is now wired and
-verified in [ISSUER_REDIS_DEPLOYMENT.md](docs/ISSUER_REDIS_DEPLOYMENT.md) alongside
-the [Step 1 design](docs/ISSUER_REDIS_DESIGN.md),
+verified in [ISSUER_REDIS_DEPLOYMENT.md](docs/ISSUER_REDIS_DEPLOYMENT.md)
+([accepted clean-source receipt](docs/step3-issuer-redis-acceptance-receipt.json))
+alongside the [Step 1 design](docs/ISSUER_REDIS_DESIGN.md),
 [Step 2 backend guide](docs/ISSUER_REDIS_IMPLEMENTATION.md), and contract
 [issuer-redis-store-1.json](contracts/issuer-redis-store-1.json). The full
 `RED-01..RED-16` adversarial matrix (Step 4) and matched `--release` benchmarks

@@ -866,3 +866,31 @@ unimplemented design and contract before Step 2 implementation:
 - **UI & verification limits:** Controller snapshot JSON/SSE, CLI `--issuer-storage redis`
   flag checks, and headless Docker integration verified end-to-end; live interactive desktop
   browser click-through of the added `issuer-redis` badge stays deferred to Step 6 rehearsal.
+
+### T07 Step 3 follow-up — Continuity clock ordering and clean-source acceptance provenance (13 December 2026)
+
+- **Post-response continuity clock ordering (`continuity_check.lua`, `redis_store.rs`, `separated.rs`):**
+  Previously, coordinator supervision sampled `wall()` BEFORE calling Redis (`check_active(wall()?)`),
+  causing healthy concurrent issuer writes (`t1 > t0` advancing `meta.last_now_ms`) to trigger
+  false `ERR_UNSAFE_CLOCK` inside Lua and permanently close issuance. `continuity_check.lua` now
+  omits pre-RPC `host_wall` and returns stored `last_now_ms` and `[window_start_ms, window_end_ms)`.
+  Rust (`eval_continuity_with_clock`) samples `wall_before`, runs atomic Lua, checks a `1500ms`
+  operation deadline, and samples a fresh trusted `wall_after` AFTER the response returns,
+  requiring `wall_after >= store_last_now_ms`, `wall_after >= wall_before`, monotonic
+  `observed_wall_ms`, and `[wall_before >= ws, wall_after < we]`. This eliminates healthy
+  concurrency races with ZERO skew allowance while strictly rejecting real clock rollbacks,
+  excessive stalls, and mid-RPC generation expiry (`LedgerError::WindowClosed`).
+- **Narrow private API refinement:** Removed pre-sampled `host_wall_ms` from
+  `IssuerStoreExpectation`, added `last_now_ms` to `IssuerStoreObservation`, changed
+  `CoordinatorIssuerStoreObserver::{open_staged, activate_and_pin, check_active}` and
+  `coordinator_issuer_store_check` to sample `server::now` internally before/after Redis I/O,
+  and exposed `*_with_clock` helpers strictly in library testability paths (no public HTTP routes).
+  SQLite interfaces and historical SQLite receipts (`pilot`, `attribution`) stay untouched.
+- **Clean-source build binding, isolated SQLite proof & runner hygiene (`verify-issuer-redis-step3.mjs`, `build-issuer-redis-step3.mjs`, `check-issuer-redis-integration.mjs`):**
+  Enforced clean product tree before acceptance build (`8128dd8`/`0140842`), SHA-256 digests over
+  `rust+contracts+fixtures` and `scripts+control+web+deploy`, image ID matching (`5` images),
+  distinct isolated binary mounts for BOTH the 14-container SQLite smoke lane (`isolated_binary_mount_verified`)
+  and 15-container Redis lanes, policy-derived chunked waits (`<=15s` per sleep chunk, derived from
+  `rolling.quota_anchor_ms`/`quota_period_ms` rather than modulo real-hour horizon waits), and
+  prefix-owned Docker leftover tracking (`owned_prefixes` only, never touching unrelated containers).
+  Controller/HTTP checks remain separate from human desktop browser click rehearsal.

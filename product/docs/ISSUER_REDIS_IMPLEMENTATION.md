@@ -39,8 +39,15 @@ wire messages (`TF-HOLDER-2.0.0`) completely common.
 - **Explicit backend API:** `Ledger::create_with_backend`,
   `Ledger::open_with_backend`, `Ledger::offline_retire_faulted`,
   `Issuer::open_with_backend`, `Issuer::open_separated_with_backend`,
-  `Ledger::backend_kind`, `Ledger::store_lineage`, `Ledger::write_seq`, and
-  `coordinator_issuer_store_check(socket, &IssuerStoreExpectation)`.
+  `Ledger::backend_kind`, `Ledger::store_lineage`, `Ledger::write_seq`,
+  `CoordinatorIssuerStoreObserver` (`open_staged`, `activate_and_pin`,
+  `check_active`, plus deterministic `*_with_clock` test helpers), and
+  `coordinator_issuer_store_check(socket, &IssuerStoreExpectation)` (alongside
+  `coordinator_issuer_store_check_with_clock`).
+  *Step 3 follow-up observation refinement:* `IssuerStoreExpectation` omits pre-sampled
+  `host_wall_ms`, `IssuerStoreObservation` adds `last_now_ms`, and continuity probes
+  compare a fresh post-response trusted clock (`wall_after`) under a `1500ms` op
+  deadline against stored `last_now_ms` and `window_end_ms` without skew allowance.
 - **`StorageStatus` update:** Replaced SQLite-only struct fields on `StorageStatus`
   with `backend: StorageBackendKind` and `details: BackendDetails::{Sqlite { .. }, Redis { .. }}`
   so Redis never claims SQLite version, WAL, or synchronous mode. Updated the
