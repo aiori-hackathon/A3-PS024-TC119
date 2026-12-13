@@ -6,6 +6,7 @@ import {readFile,mkdir,writeFile,rename} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
+import {monitorEventLoopDelay} from 'node:perf_hooks';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
 import {resolve,join} from 'node:path';
@@ -21,6 +22,7 @@ const flags=process.argv.slice(2),bundleIndex=flags.indexOf('--bundle-root'),ext
 for(let i=0;i<flags.length;i++){if(['--extended','--record','--baseline','--idle'].includes(flags[i]))continue;if(flags[i]==='--bundle-root'&&flags[i+1]&&!flags[i+1].startsWith('--')){i++;continue;}throw Error('Usage: check-five-control-browser.mjs [--extended | --baseline] [--bundle-root DIRECTORY] [--record] [--idle]');}
 const report={schema:'tf-five-control-2',at:new Date().toISOString(),state:'RUNNING',source:null,bundle:null,native:null,sinks:null,recording:null,timing:null,mode:{extended,recording:flags.includes('--record'),idle:flags.includes('--idle')},checks:[],observed:null,routing:null,cleanup:null,failure:null,diagnostic:null};
 let service,browser,directory,native,stopRecording,step='startup';
+const driverLoop=monitorEventLoopDelay({resolution:10});driverLoop.enable();
 function check(name,value){step=name;assert.ok(value,name);report.checks.push(name);}
 async function source(){
   const names=['scripts/check-five-control-browser.mjs','scripts/five-control-isolated.mjs','scripts/five-control-worker.mjs','scripts/five-test-timing.mjs','scripts/serve-five-clients.mjs','scripts/five-client-controller.mjs','scripts/five-client-runtime.mjs','scripts/separated-runtime.mjs','scripts/egress-client.mjs','scripts/egress-network.mjs','scripts/actor-rpc.mjs','scripts/record-five-panel.mjs','scripts/five-security-receipt.mjs','scripts/verify-five-release.mjs','scripts/five-package-config.mjs','scripts/audit-five-topology.mjs','scripts/check-five-native-boundary.mjs','control/index.html','control/control.js','control/control.css','deploy/nginx-separated.conf'];
@@ -87,6 +89,7 @@ finally{
   if(native)try{await native.close();if(report.native)report.native.trust_removed=!native.trusted;}catch{report.state='INCONCLUSIVE';report.failure='native-profile-trust-cleanup';}
   if(browser)await browser.close();if(service)try{await service.close();report.cleanup=service.controller.snapshot().cleanup;}catch{report.state='INCONCLUSIVE';report.failure='cleanup';}
   report.timing=service?.controller.runtime?.testTiming?.()??null;
+  driverLoop.disable();report.driver_timing={event_loop_max_ms:driverLoop.max/1e6,scope:'browser-driver whole-test timing including setup and cleanup; separate from isolated controller worker timing'};
 }
 if(directory){const body=JSON.stringify(report,null,2)+'\n';await writeFile(directory+'/report.json.tmp',body,{mode:0o600});await rename(directory+'/report.json.tmp',directory+'/report.json');await writeFile(directory+'/report.sha256',createHash('sha256').update(body).digest('hex')+'\n');}
 console.log(JSON.stringify({state:report.state,checks:report.checks.length,report:directory?directory+'/report.json':null,failure:report.failure}));if(report.state!=='PASS')process.exitCode=1;
