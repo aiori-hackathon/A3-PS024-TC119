@@ -2080,3 +2080,18 @@ The stale lock from the exited previous review controller was removed only after
 confirming its process was gone. No offline bundle/video regeneration occurred;
 both still wait for Krish's finalization instruction. Startup and native log
 commands are in PRESENTATION_CONTROLS.md.
+
+## T07 planning closeout — implementation not started
+
+Created docs/T07_ISSUER_STORAGE_PLAN.md after Astra 6's read-only source review
+and final draft sanity check. It records the current in-memory regional issuer
+versus durable finals ledger, three storage-loss contracts, five gated parts,
+commit-before-response ordering, independent issuer/replay stores, local failure
+checks, quota-valid bounded benchmarking and the later multiissuer boundary.
+Astra found no material technical errors or overclaims in the final draft.
+
+Only documentation changed. No storage measurements, adapter, process tests,
+container operations, runtime/default changes or media rebuilds were performed.
+Next implementation work is contract freeze and SQLite baseline measurement;
+a Redis prototype remains conditional on evidence or a concrete shared-state
+requirement. Relative document links are checked before this planning commit.

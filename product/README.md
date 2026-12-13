@@ -37,7 +37,7 @@ the imported five-image offline kit, 46 copied-kit UI checks, 11 native boundary
 checks, 77 metadata checks, updated PPT/PDF and labelled checkpoint walkthrough.
 Start with [FINALS_TOPOLOGY_RUNBOOK.md](docs/FINALS_TOPOLOGY_RUNBOOK.md) and the
 [metadata inventory](docs/TOPOLOGY_PRIVACY.md). Human rehearsals and physical
-disconnection remain pending; T07's recovery-cost decision has not started.
+disconnection remain pending; T07's [issuer storage plan](docs/T07_ISSUER_STORAGE_PLAN.md) is reviewed; its measurements and implementation have not started.
 
 From the prepared checkout, with Docker Linux running:
 

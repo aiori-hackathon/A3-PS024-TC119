@@ -602,3 +602,24 @@ T09 same-credential positive-control detail: the SDK pins the exact entry that
 received the known unrelated-key refusal. If expiry removes it before the owner
 step, that step stops as expired instead of silently using the next wallet token.
 An inconclusive outcome is preferable to a misleading same-credential claim.
+
+## T07 issuer storage planning — 13 December 2026
+
+Astra 6 reviewed the current issuer/lifecycle code and the final
+[storage plan](docs/T07_ISSUER_STORAGE_PLAN.md) read-only. The plan is accepted as
+a documentation-only next-step design, not as implemented storage support.
+
+- Keep SQLite WAL/FULL as the current default and known working baseline.
+- A separate memory-only issuer Redis is valid for issuer-process recovery while
+  the store remains continuous; accepting store-loss downtime is an explicit
+  weaker recovery contract, not automatically a security defect.
+- Store loss must not permit empty initialization, quota refill or replay of
+  consumed generation activation. Fresh keys alone do not restore lost budgets.
+- Measure SQLite's material cost first. A single-active Redis adapter is
+  conditional; multiple active issuers require a separate authority/fencing gate.
+- Keep issuer Redis independent of gateway replay Redis; account for all added
+  resources and compare actual guarantees beside performance numbers.
+- Five implementation parts, bounded local correctness/benchmark workloads and
+  adoption gates are recorded in the plan. No storage backend or runtime changed.
+
+Offline bundle and video regeneration remain deferred until finalization.
