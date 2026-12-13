@@ -1,0 +1,619 @@
+{
+  "schema": "tf-five-public-evidence-1",
+  "automated_state": "PASS",
+  "at": "2026-12-13T07:38:57.439Z",
+  "scope": "clean frozen runtime, isolated operator process, finite local functional/native/metadata acceptance; earlier failures and media-only inconclusive retained; no HA/SLO or physical offline certification",
+  "source_commit": "bea9702b485c9732f24a7379281afa5e13620fbc",
+  "runtime_manifest_sha256": "1580ae7d8fb0ec4e7c35e9dc051b245bcc8fb1cdc8cb865455a95e7d6993080f",
+  "images": {
+    "runtime": {
+      "reference": "tokenforge-five-runtime:finals",
+      "id": "sha256:65e11f8ca8bee50b948c8fc9acd0c914793d723c0c69007de590c80d9d42abed"
+    },
+    "operator": {
+      "reference": "tokenforge-five-operator:finals",
+      "id": "sha256:17761eac583ed29b5e713039048d3559a8b9bb4d866bd1e31653928eaffa5341"
+    },
+    "tls": {
+      "reference": "tokenforge-five-tls:finals",
+      "id": "sha256:1b853c6b0664504e084ac2b1bd403ec70bb85c166b3affb61caae7cfe5db4b54"
+    },
+    "node": {
+      "reference": "tokenforge-five-node:finals",
+      "id": "sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205"
+    },
+    "redis": {
+      "reference": "tokenforge-five-redis:finals",
+      "id": "sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"
+    }
+  },
+  "ui_checks": 46,
+  "native_checks": 11,
+  "sink_checks": 77,
+  "component_cases": 9,
+  "component_checks": 112,
+  "worker_disconnect_checks": 12,
+  "origin_arrivals": 10,
+  "resources_served": 10,
+  "spends": 10,
+  "routing": {
+    "a": 2,
+    "b": 8
+  },
+  "helper_commit": "74ce9f478fd490524ef9d8f8716a6a193461b7cb",
+  "helper_source_sha256": "a8161bc7577ec93fdb7b003f946197f7dd19d1bb4ed1f4c5cea40127d9e05163",
+  "helper_working_tree_dirty": false,
+  "report_sha256": "5bd06c1dbb815abec5d9447948ab3dcbcb24603d3d917f5a09aed473ed2cc347",
+  "native": {
+    "state": "PASS",
+    "checks": [
+      "native Chrome refuses untrusted local CA",
+      "native browser negotiates verified TLS 1.3",
+      "native secure WebCrypto context",
+      "native session cookie host-only Secure HttpOnly Strict",
+      "approved native CORS can read protocol refusal",
+      "native credentialed cross-origin read blocked",
+      "private resource not readable through public gateway",
+      "native confirmed logout removes session",
+      "unapproved native origin cannot read gateway",
+      "native external destination refused by fixed proxy",
+      "native boundary probes allocate and deliver nothing"
+    ],
+    "trust_removed": true,
+    "certificate_errors_ignored": false,
+    "routing_bridge": false,
+    "scope": "extra native Chromium HTTPS/auth/CORS probe through same proxy using a temporary localhost-only port and proxy-ingress bridge; main five clients retain isolated internal networks; no native allowance issued"
+  },
+  "sinks": {
+    "state": "PASS",
+    "containers": 14,
+    "private_rpc_logs_disabled": 8,
+    "service_logs_scanned": 6,
+    "canary_inputs": 7,
+    "checks": [
+      "issuer: non-root readonly and no privileges",
+      "issuer: no Docker mount",
+      "issuer: no bootstrap in inspection",
+      "issuer: bounded local service logs",
+      "issuer: scanned inputs absent from bounded logs",
+      "a: non-root readonly and no privileges",
+      "a: no Docker mount",
+      "a: no bootstrap in inspection",
+      "a: no issuer state or signing key",
+      "a: bounded local service logs",
+      "a: scanned inputs absent from bounded logs",
+      "b: non-root readonly and no privileges",
+      "b: no Docker mount",
+      "b: no bootstrap in inspection",
+      "b: no issuer state or signing key",
+      "b: bounded local service logs",
+      "b: scanned inputs absent from bounded logs",
+      "app: non-root readonly and no privileges",
+      "app: no Docker mount",
+      "app: no bootstrap in inspection",
+      "app: bounded local service logs",
+      "app: scanned inputs absent from bounded logs",
+      "origin: non-root readonly and no privileges",
+      "origin: no Docker mount",
+      "origin: no bootstrap in inspection",
+      "origin: no issuer state or signing key",
+      "resource has no admission or holder key",
+      "origin: bounded local service logs",
+      "origin: scanned inputs absent from bounded logs",
+      "redis: non-root readonly and no privileges",
+      "redis: no Docker mount",
+      "redis: no bootstrap in inspection",
+      "redis: bounded local service logs",
+      "redis: scanned inputs absent from bounded logs",
+      "coordinator: non-root readonly and no privileges",
+      "coordinator: no Docker mount",
+      "coordinator: no bootstrap in inspection",
+      "coordinator: private RPC logs disabled",
+      "proxy: non-root readonly and no privileges",
+      "proxy: no Docker mount",
+      "proxy: no bootstrap in inspection",
+      "proxy: no issuer state or signing key",
+      "proxy: private RPC logs disabled",
+      "tls: non-root readonly and no privileges",
+      "tls: no Docker mount",
+      "tls: no bootstrap in inspection",
+      "tls: no issuer state or signing key",
+      "tls: private RPC logs disabled",
+      "client-0: non-root readonly and no privileges",
+      "client-0: no Docker mount",
+      "client-0: no bootstrap in inspection",
+      "client-0: no issuer state or signing key",
+      "client-0: private RPC logs disabled",
+      "client-1: non-root readonly and no privileges",
+      "client-1: no Docker mount",
+      "client-1: no bootstrap in inspection",
+      "client-1: no issuer state or signing key",
+      "client-1: private RPC logs disabled",
+      "client-2: non-root readonly and no privileges",
+      "client-2: no Docker mount",
+      "client-2: no bootstrap in inspection",
+      "client-2: no issuer state or signing key",
+      "client-2: private RPC logs disabled",
+      "client-3: non-root readonly and no privileges",
+      "client-3: no Docker mount",
+      "client-3: no bootstrap in inspection",
+      "client-3: no issuer state or signing key",
+      "client-3: private RPC logs disabled",
+      "client-4: non-root readonly and no privileges",
+      "client-4: no Docker mount",
+      "client-4: no bootstrap in inspection",
+      "client-4: no issuer state or signing key",
+      "client-4: private RPC logs disabled",
+      "TLS access logs disabled",
+      "all fourteen roles inspected",
+      "private RPC logs disabled for eight actors",
+      "six aggregate service logs read"
+    ],
+    "scope": "finite live mount/inspection/log inventory; six access codes/alias plus one known synthetic principal; not a finalized-token canary or forensic deletion audit"
+  },
+  "cleanup": {
+    "fence": true,
+    "removed": true
+  },
+  "timing": {
+    "scope": "test-only monotonic host timing; queue-inclusive, not wire latency or proof of Rust closure cause",
+    "heartbeats": 323,
+    "max_between_completion_and_next_invocation_ms": 222.57979999999225,
+    "max_inferred_due_lag_ms": 22.579799999992247,
+    "max_control_queue_inclusive_ms": 45.17699999999604,
+    "event_loop_max_ms": 284.950527,
+    "samples": [
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 4.106599999999162,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 4.920899999997346,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 4.721100000009756,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 2.0261000000027707,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 1.7005000000062864,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 3.6306000000040513,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 17.511100000003353,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 3.9081999999907566,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 6.13399999999092,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "status",
+        "ms": 4.781400000007125,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 4.0442000000039116,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 2.376300000003539,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 1.6506000000081258,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 4.769499999994878,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 5.068099999989499,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 6.134200000000419,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 2.2182000000029802,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 2.9165000000066357,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 2.052400000000489,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 9.15240000000631,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 20.285600000002887,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 19.756399999998393,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 6.205399999991641,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 4.833199999993667,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 3.8721000000077765,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 4.754300000000512,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 5.381000000008498,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 3.7920000000012806,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 20.054099999993923,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 3.7700999999942724,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 3.7691999999951804,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 2.599399999991874,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 5.4746999999915715,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 3.888299999991432,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 2.66119999998773,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 3.9817000000039116,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 4.709999999991851,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 2.8303000000014435,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "supervise",
+        "ms": 4.5666999999957625,
+        "ok": true,
+        "state": "ACTIVE"
+      },
+      {
+        "kind": "control-queue-inclusive",
+        "action": "fence",
+        "ms": 45.17699999999604,
+        "ok": true,
+        "state": "CLOSED"
+      }
+    ]
+  },
+  "driver_timing": {
+    "event_loop_max_ms": 414.449663,
+    "scope": "browser-driver whole-test timing including setup and cleanup; separate from isolated controller worker timing"
+  },
+  "recording": {
+    "frames": 19,
+    "label": "actual successful run checkpoints; edits/holds are not real-time latency; no narration",
+    "format": "edited-checkpoint-walkthrough",
+    "seconds_per_checkpoint": 3,
+    "continuous_real_time": false
+  },
+  "comparison_history": [
+    {
+      "label": "in-process",
+      "state": "FAIL",
+      "runs": [
+        {
+          "mode": "baseline",
+          "state": "PASS",
+          "checks": 42,
+          "failure": null,
+          "controller_process": "in-process-development",
+          "worker_max_due_lag_ms": 34.0685000000085,
+          "driver_max_event_loop_ms": null
+        },
+        {
+          "mode": "native-prepared",
+          "state": "FAIL",
+          "checks": 17,
+          "failure": "click Get allowance",
+          "controller_process": "in-process-development",
+          "worker_max_due_lag_ms": 305.53269999998156,
+          "driver_max_event_loop_ms": null
+        },
+        {
+          "mode": "recording-only",
+          "state": "FAIL",
+          "checks": 3,
+          "failure": "explicit authority running before boundary checks",
+          "controller_process": "in-process-development",
+          "worker_max_due_lag_ms": 185.2034000000058,
+          "driver_max_event_loop_ms": null
+        },
+        {
+          "mode": "native-prepared-recording-idle",
+          "state": "PASS",
+          "checks": 46,
+          "failure": null,
+          "controller_process": "in-process-development",
+          "worker_max_due_lag_ms": 286.45250000001397,
+          "driver_max_event_loop_ms": null
+        }
+      ]
+    },
+    {
+      "label": "isolated-initial",
+      "state": "FAIL",
+      "runs": [
+        {
+          "mode": "baseline",
+          "state": "PASS",
+          "checks": 42,
+          "failure": null,
+          "controller_process": "isolated-worker-like-normal-CLI",
+          "worker_max_due_lag_ms": 23.09139999999752,
+          "driver_max_event_loop_ms": 105.250815
+        },
+        {
+          "mode": "native-prepared",
+          "state": "PASS",
+          "checks": 45,
+          "failure": null,
+          "controller_process": "isolated-worker-like-normal-CLI",
+          "worker_max_due_lag_ms": 15.863499999999476,
+          "driver_max_event_loop_ms": 637.009919
+        },
+        {
+          "mode": "recording-only",
+          "state": "PASS",
+          "checks": 42,
+          "failure": null,
+          "controller_process": "isolated-worker-like-normal-CLI",
+          "worker_max_due_lag_ms": 15.579399999995076,
+          "driver_max_event_loop_ms": 79.691775
+        },
+        {
+          "mode": "native-prepared-recording-idle",
+          "state": "INCONCLUSIVE",
+          "checks": 46,
+          "failure": "recording",
+          "controller_process": "isolated-worker-like-normal-CLI",
+          "worker_max_due_lag_ms": 17.361599999996542,
+          "driver_max_event_loop_ms": 164.888575
+        }
+      ]
+    }
+  ],
+  "corrected_combined_followup": {
+    "state": "PASS",
+    "checks": 46,
+    "report_file": "verification/isolated-combined-capture-corrected.json"
+  },
+  "verification_files": [
+    {
+      "file": "verification/in-process-matrix.json",
+      "sha256": "76f2aa7b803a89b8eeec31bdcdeaa6da1363b9fd8a14a24bf24f4c05cb12258c"
+    },
+    {
+      "file": "verification/in-process-baseline.json",
+      "sha256": "e3909f8a9095eb0b834225edfba1021fa980943dc7444af1a9c75e00a3f09214"
+    },
+    {
+      "file": "verification/in-process-native-prepared.json",
+      "sha256": "d3c1271ad7849c2e17c85db488c5e31bc1392559ed956af57fa0876a6d4701e6"
+    },
+    {
+      "file": "verification/in-process-recording-only.json",
+      "sha256": "acbb2c0534af3a2ba81cc9963983eee4dfd963499c07cc4d15f1ecb6c3404631"
+    },
+    {
+      "file": "verification/in-process-native-prepared-recording-idle.json",
+      "sha256": "d8bf1b140df74c8628c82c5a11fcd5cd65db94e948b5d2d6c1c6b4a32a9d52df"
+    },
+    {
+      "file": "verification/isolated-initial-matrix.json",
+      "sha256": "4aef2fe1e65cf38d9676ea14e64d953bf0236206b22f40fcdc9002546b9f9045"
+    },
+    {
+      "file": "verification/isolated-initial-baseline.json",
+      "sha256": "d8ccbfaa60a506750ed337bd13d7ff173cd509a5c1fb40c506382f05b0af1fdb"
+    },
+    {
+      "file": "verification/isolated-initial-native-prepared.json",
+      "sha256": "0b1ee16f2fc7eb6d0f7af04b5f5243169b43947b294733260cad864a6f11c68b"
+    },
+    {
+      "file": "verification/isolated-initial-recording-only.json",
+      "sha256": "6cee9689f07ac23a9c611c17760a38dbbbcb7335e217b74e967316532ac55a7b"
+    },
+    {
+      "file": "verification/isolated-initial-native-prepared-recording-idle.json",
+      "sha256": "12dfe28eabe12e3e2f8a7b5a489e47ec7b66163bfc1fafd73739cdbda4cb1bd0"
+    },
+    {
+      "file": "verification/isolated-combined-capture-corrected.json",
+      "sha256": "5bd06c1dbb815abec5d9447948ab3dcbcb24603d3d917f5a09aed473ed2cc347"
+    },
+    {
+      "file": "verification/worker-disconnect.json",
+      "sha256": "98a8e3937cc76304c560032921a1982cc81007a50e803529e1a9dd37d444cd9b"
+    },
+    {
+      "file": "verification/component-nine-cases.json",
+      "sha256": "74bc52394e938167962f7028b6e323f8645380ce7c01c21419cb3c54df7abea2"
+    },
+    {
+      "file": "verification/initial-kit-native-recording-failed.json",
+      "sha256": "2989e08cb081c7b0cd74b8155d87cd46419cb647be6df9da37749670c69839fc"
+    },
+    {
+      "file": "verification/initial-kit-native-failed.json",
+      "sha256": "2a17623af8138a017328a01faaa39b1de315bab313eb778960d8c43f9393ab8e"
+    },
+    {
+      "file": "verification/isolated-combined-continuous-capture-inconclusive.json",
+      "sha256": "234cdb7136e9d349d48c735ffe13bdfa573e7e8546256d799c6516a5219c5aaf"
+    }
+  ],
+  "human_rehearsal": "pending",
+  "physical_disconnect_check": "pending",
+  "confirmed_slot": "pending"
+}

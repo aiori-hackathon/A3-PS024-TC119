@@ -1,3 +1,4 @@
+// HISTORICAL COMPACT recorder. Current T06 walkthrough uses check-five-control-browser.mjs.
 // F06: Captures an offline-playable 60-90s MP4 fallback recording against the
 // active replacement build (live Chromium TLS 1.3 flow + F01 confirmed logout +
 // verified F02/F03 static HTML evidence), with zero exposed secrets/access codes.
@@ -20,7 +21,7 @@ const {chromium} = require('playwright-core');
 const here = dirname(fileURLToPath(import.meta.url));
 const productDir = resolve(here, '../..');
 const repoRoot = resolve(productDir, '..');
-const outMp4 = resolve(here, 'TokenForge-Finals-Fallback.mp4');
+const outMp4 = resolve(here, 'TokenForge-Compact-Fallback.mp4');
 const ffmpegExe = 'C:\\Program Files (x86)\\Labcenter Electronics\\Proteus 8 Professional\\BIN\\ffmpeg.exe';
 
 const executablePath = [

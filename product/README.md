@@ -6,7 +6,7 @@ Privacy Pass Type 2. The existing implementation, IP baseline and ARC remain in
 
 ## Current status
 
-The separate-service finals topology is being built under the
+The separate-service finals topology follows the
 [reviewed design](docs/TOPOLOGY_DESIGN.md) and
 [feature-preservation checklist](docs/TOPOLOGY_PRESERVATION.md).
 [T02 component separation](docs/SEPARATED_SERVICES.md) provides distinct issuer,
@@ -19,12 +19,25 @@ SDK containers through one proxy and TLS ingress to both separate gateways, with
 matching origin/replay counts and per-principal allowance checks. The
 [T05 single-window control](docs/FIVE_CLIENT_CONTROL.md) operates those five
 wallets with explicit Start/Stop, request counts and independent observations.
-The refreshed offline release and complete presentation integration remain T06;
-the historical compact release below remains the accepted fallback.
-The current replacement startup sequence is in
-[FINALS_TOPOLOGY_RUNBOOK.md](docs/FINALS_TOPOLOGY_RUNBOOK.md), with the updated
-[metadata inventory](docs/TOPOLOGY_PRIVACY.md). The T06 source freeze is not
-offline acceptance; the new kit and media require their own recorded checks.
+[T06 automated delivery acceptance](docs/TOPOLOGY_RELEASE_ACCEPTANCE.md) records
+the imported five-image offline kit, 46 copied-kit UI checks, 11 native boundary
+checks, 77 metadata checks, updated PPT/PDF and labelled checkpoint walkthrough.
+Start with [FINALS_TOPOLOGY_RUNBOOK.md](docs/FINALS_TOPOLOGY_RUNBOOK.md) and the
+[metadata inventory](docs/TOPOLOGY_PRIVACY.md). Human rehearsals and physical
+disconnection remain pending; T07's recovery-cost decision has not started.
+
+From the prepared checkout, with Docker Linux running:
+
+```powershell
+node product/scripts/serve-five-clients.mjs
+```
+
+The trusted offline kit instead contains copied scripts, prebuilt binaries and
+client code; it needs no compiler or npm install at runtime. Its local pointer is
+`product/evidence/five-release-latest.json`. The image archive is kept outside
+Git under `.runtime/releases/`; carry the complete kit to the venue.
+
+## Historical component and compact-deployment records
 
 Start with [supported scope and evidence boundaries](docs/SUPPORTED_SCOPE.md).
 Component-stage records below describe their original modes and checks; managed

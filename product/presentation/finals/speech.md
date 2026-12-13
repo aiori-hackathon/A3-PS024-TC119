@@ -69,3 +69,14 @@ Earlier latency numbers keep their original deployment scope; our next cost
 study measures the extra issuer recovery work directly.
 
 Thank you. I am ready for your questions.
+
+## Delivery evidence (not spoken)
+
+The fallback MP4 is an edited automated checkpoint walkthrough of a real run,
+with three-second holds; its cuts and duration do not represent operation latency.
+For the current source-bound acceptance and the failed/inconclusive history,
+see product/docs/TOPOLOGY_RELEASE_ACCEPTANCE.md in the checkout. In the offline
+kit, topology-evidence.json lists the hashes for original verification receipts.
+The runtime verifier binds the runtime; the delivery verifier additionally binds
+these six presentation files. Human rehearsals and physical disconnection remain
+separate checklist items until Krish records them.

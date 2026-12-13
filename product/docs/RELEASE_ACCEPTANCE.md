@@ -1,3 +1,5 @@
+> Historical compact release. Current separate-topology delivery is recorded in [TOPOLOGY_RELEASE_ACCEPTANCE.md](TOPOLOGY_RELEASE_ACCEPTANCE.md). Original source identities below are preserved.
+
 # Finals local release acceptance - 9 December 2026
 
 **PASS within the scope below.** The offline-capable bundle was built from clean

@@ -1,3 +1,5 @@
+> Historical compact deployment. Use [FINALS_TOPOLOGY_RUNBOOK.md](FINALS_TOPOLOGY_RUNBOOK.md) and [TOPOLOGY_RELEASE_ACCEPTANCE.md](TOPOLOGY_RELEASE_ACCEPTANCE.md) for the separate five-client replacement.
+
 # Single-host Docker deployment
 
 This bundle separates the TLS proxy, Rust application/protected origin,

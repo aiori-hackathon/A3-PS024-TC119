@@ -1,4 +1,4 @@
-﻿# Finals topology: startup and six-minute runbook
+# Finals topology: startup and six-minute runbook
 
 This is the T06 replacement journey: five SDK client containers, one shared
 CONNECT proxy, TLS ingress, separate Rust issuer, gateways A/B, app/admission,
@@ -40,8 +40,8 @@ node product/scripts/serve-five-clients.mjs
 The runtime checks frozen image IDs and copied-file integrity. It uses prebuilt
 Rust service binaries and a precompiled SDK actor: no Rust compiler, npm install,
 image pull or cloud API is needed for startup. The lab provisioner is confined
-to a separate trusted operator image; public service images contain no fault
-harness/provisioner. Integrity checks need a trusted original manifest. They do
+to a separate trusted operator image; public service images do not contain the test-only
+separated fixture executable. Integrity checks need a trusted original manifest. They do
 not authenticate an unknown sender.
 
 Read the private startup link directly from the terminal. Click **Start lab
@@ -114,7 +114,8 @@ before investigating it. Never prune all Docker resources.
 
 Open `presentation/TokenForge-Finals-Fallback.mp4` from the delivery kit if the
 live laptop cannot continue. It is recorded from the actual replacement panel,
-labelled recorded and played faster; it is not a live demonstration. The PDF
+labelled as edited actual checkpoints with presentation holds; it is not a
+continuous real-time recording or a live demonstration. The PDF
 is a second fallback if PowerPoint is unavailable.
 
 ## Human completion gates (must be filled by Krish)

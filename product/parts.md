@@ -1862,3 +1862,99 @@ build and verify five-image kit from clean source; import/run its actual copied
 controller with native boundaries, metadata inventory and recording; generate
 and visually verify PPT/PDF; bind media to the kit; record final technical
 acceptance and remaining human gates. Do not call this checkpoint finals-ready.
+
+## Topology T06 - implementation, media and automated delivery complete, 13 December 2026
+
+### Frozen runtime and acceptance
+
+- Clean runtime freeze `bea9702b485c9732f24a7379281afa5e13620fbc` produced five
+  image IDs, a 215,350,784-byte archive and a 34-file runtime manifest. The
+  archive was verified and imported locally. Its copied controller ran actual
+  release binaries and precompiled client code without a compiler, Rust source
+  tree or node_modules in the kit. No image/dependency download was needed.
+- Full two-gateway component campaign: **9 cases / 112 assertions PASS** from
+  the runtime freeze, with SHA-256 receipt. Existing crypto/parsers were unchanged;
+  cached optimized workspace binaries and the separate lab helper compiled.
+- Final copied-kit run `five-control-1797147001647`: **46 checks PASS**, plus
+  **11 native Chrome boundary checks** and **77 finite metadata inventory checks**.
+  Actual A-E wallets were 0/3/4/4/4; origin arrivals/handling/spends **10/10/10**;
+  observed gateway routes **A 2 / B 8**. Same wallets/backend identity survived
+  panel refresh and repeated actions, the idle interval stayed active, and Stop
+  confirmed fencing/owned cleanup. Native profile trust was removed; certificate
+  checks and shared-proxy transport were not bypassed.
+- Controller/HTTP regressions **44 PASS**, legacy actor/RPC tests **63 PASS**,
+  integrity fixtures **11 PASS**, and isolated-worker preparation/active parent
+  disconnect checks **12 PASS**. The last explicitly verified no owned containers,
+  networks or volume remained after the worker exited.
+
+### Investigation and test architecture
+
+- The first actual-kit runs fenced with no resource delivery. The initial fixed
+  in-process matrix had two PASS/two FAIL. It coupled the browser driver and
+  controller in one Node event loop; the recording-only attempt observed a
+  >1.7s stall. The native attempt's first Rust closure cause was not exported,
+  so no precise peer/deadline cause is claimed.
+- Focused Astra 6 read-only review advised preparing native Chrome before
+  activation, deferring browser/profile cleanup until after fencing, bounded
+  timing diagnostics and matching the real controller/browser process boundary.
+  No reviewer test output was counted as runtime evidence.
+- Added test-only isolated controller worker and fixed private IPC. The copied
+  kit code remains unchanged. Cancellation is checked around preparation and
+  activation; parent disconnect disables supervision before bounded cleanup.
+  Worker and browser-driver timing scopes are separate, not subtracted as one
+  clock. No original-expiry or fail-closed rule was relaxed.
+- The isolated fixed matrix had baseline, native and recording-only PASS; the
+  combined mode passed all 46 functional checks but its continuous recording
+  failed and stayed INCONCLUSIVE. A targeted continuous-capture follow-up also
+  stayed INCONCLUSIVE. Switched to serialized, labelled actual checkpoints;
+  the final affected-mode follow-up passed and generated the accepted walkthrough.
+  All original failed/inconclusive reports remain unchanged. The kit includes
+  sixteen original verification JSON files and their hashes in the public summary.
+
+### Presenter delivery
+
+- Replaced the ten-slide PPTX/PDF, architecture diagram and speech with the
+  actual separate topology and observed current evidence. Kept historical
+  performance in labelled backup material. Native document author metadata is
+  Krish Sonpal; regional contributions and faculty guide remain credited.
+- PPTX package/layout/font-grid/import checks: zero findings; imported slide
+  count ten. PowerPoint opened the exact deck and exported a ten-page PDF.
+  Rendered/reviewed all pages, then corrected wording/punctuation and reviewed
+  the revised pages. The generic optional Office XML wrapper could not run
+  because its Python environment lacks defusedxml; no dependency was downloaded.
+- Fallback MP4: **57 seconds, 19 actual UI checkpoints, H.264**, decoded without
+  error. The on-screen label says automated edited checkpoints, not live or
+  continuous footage. It contains no private bootstrap URL or token/key bytes.
+  Its holds/cuts are not operation timings and it is not a human rehearsal.
+- Added the source/image-bound public evidence summary, current runbook,
+  metadata inventory and acceptance record. Root/product READMEs now point to
+  the separate finals product. Older compact deployment docs and recorder are
+  labelled historical; the old recorder no longer overwrites the current video.
+- Bound six presenter files to the runtime manifest with a separate presentation
+  manifest. Original raw verification-file hashes are transitively recorded in
+  the verified public JSON; the acceptance note provides a checksum command.
+
+### Completion boundaries
+
+T06's implementation and automated delivery are complete; the final verification
+and Git closeout checks follow below. The runtime keeps the original safety
+leases, SQLite WAL/FULL, private role mounts and legacy IP/ARC code. Live operator
+observations are controller/ingress plus independent origin/Redis observations,
+not an invented per-gateway native audit trail. Finite local checks are not an
+HA, universal host stability or deployment-latency guarantee.
+
+Krish must still confirm the slot, perform two timed human rehearsals and the
+physical network-disconnected laptop check. Those remain PENDING. T07's marginal
+issuer recovery-cost measurement and explicit storage decision have not started.
+
+Final T06 closeout checks: runtime + six-file presentation delivery verifier
+passed from the copied kit. Sixteen original verification receipts matched the
+hashes in its verified public evidence JSON. Presentation-manifest SHA-256:
+`09fd1877838c8747e5fa320af8c07491c00477a9e47eb8cba41e5b167525e80e`.
+The final ten-slide deck passed package/layout/font-grid and first-party import
+checks with zero findings; native PowerPoint PDF export and visual review passed.
+The complete MP4 decoded without error. `git diff --check` and producer syntax
+checks passed; 311 relative documentation links resolved with zero missing;
+the narrow credential check passed for 414 text files. No demo fixture remains
+running. Commits remain on `krish/finals-holder-rust`, with Krish attribution;
+main is unchanged. Manual gates remain pending as recorded above.

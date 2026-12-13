@@ -92,6 +92,28 @@ reset or a substitute for T03's retained-ledger restart/rotation commands.
 The full new sink inventory, approved holder demonstration integration, offline
 release and media reconciliation remain T06. T07 remains the cost decision.
 
+## T06 automated acceptance update - 13 December 2026
+
+[Current delivery evidence](TOPOLOGY_RELEASE_ACCEPTANCE.md) covers the clean
+runtime freeze, five prebuilt images, actual copied-kit journey, native TLS/auth/
+CORS boundary checks, finite new sink inventory, recorded component results and
+source-bound media. The new operator uses controller/ingress observations and
+independent origin/Redis counts; these are not relabelled native gateway metrics.
+The legacy cohosted observer format and its historical timing receipts retain
+their own mode/scope. Current A/B routing counts are in the verified kit receipt.
+
+The full component campaign passed 9 cases/112 checks. The final isolated-kit
+run passed 46 UI checks plus 11 native and 77 inventory checks, with 10/10/10
+origin arrivals/handling/spends and completed fence/cleanup. The test-worker
+disconnect checks passed 12 assertions. Failed/inconclusive comparison attempts
+are retained. The fallback is explicitly edited actual checkpoints, not
+continuous real-time footage or a latency measurement.
+
+PRIV-01 and PKG-01 have the scoped automated records linked above. HUMAN-01
+remains pending until Krish completes timed human rehearsals and the physical
+network-disconnected laptop check. PERF-01 is T07 and remains pending. No
+durability or lease rule was relaxed to obtain these results.
+
 ## Deferred features and unchanged limits
 
 No new cryptography, overlapping rotation, transparent Redis failover, gateway rolling replacement, persistent wallet, remote dashboard, sliding-window anonymous quota, unique-human enrollment or exactly-once resource delivery. ARC and IP reference implementations remain unchanged. Recovery is not removed for an assumed speed benefit. T07 may recommend a later behavior change only with explicit consequences and renewed affected acceptance.

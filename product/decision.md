@@ -530,3 +530,22 @@ format, replay behavior, SQLite durability or Rust source was changed in T06.
 The deck generator and new runbook describe the actual separate topology.
 Generated PPT/PDF/video replacement and frozen-kit acceptance occur AFTER this
 source freeze. Human rehearsals and physical disconnection remain human gates.
+
+## T06 delivery closeout - 13 December 2026
+
+| Decision | Reason and observed boundary |
+| --- | --- |
+| Freeze actual runtime at bea9702; bind subsequent helper/media identities separately | Prevents changing the tested images beneath the presentation. The five-image kit has immutable IDs and a trusted file manifest; later test/media commits are not mislabelled as runtime rebuilds |
+| Isolate the test browser driver from the copied controller | Initial comparisons placed Playwright, synchronous profile operations and screenshots in the heartbeat process, unlike normal CLI deployment. A >1.7s event-loop stall was observed; prepared-browser changes alone did not remove every failure. The worker architecture matches normal deployment and measures both processes separately |
+| Keep original leases/expiry and fail-closed behavior unchanged | The failed runs correctly fenced; extending deadlines without identifying the failing budget would trade away safety semantics. Read-only Astra 6 advice informed the investigation; the reviewer ran no tests and the review is not a cryptographic audit |
+| Give test IPC fixed operations, bounded messages/timeouts, cancellation checks and parent-disconnect cleanup | Process isolation must not leave an orphan renewing authority. Both preparation and active parent disconnection were tested with actual owned-resource removal (12 assertions) |
+| Retain both fixed comparison matrices and targeted follow-ups | The isolated matrix had three report PASS and one media-only INCONCLUSIVE despite 46 functional checks. Those historical states are preserved, not rewritten. Retest after the media correction was limited to the affected combined mode |
+| Use serialized actual checkpoints for the fallback | Continuous capture failed in otherwise functionally passing runs. The final 57-second walkthrough is an explicitly labelled edit, with 19 real frames held three seconds; its duration is not latency or evidence of a human rehearsal |
+| Use current separate-topology slides and keep old measurements historical | Corrects the earlier cohosted architecture mismatch. The main deck shows actual containers and current counts; historical performance remains a scoped backup, not a new five-client SLO or pure Rust-language causation claim |
+| Keep human gates open and T07 separate | Browser external-route refusal does not certify physical network disconnection. Two timed rehearsals and the physical laptop check require Krish; recovery-cost measurement has not yet justified any SQLite/durability change |
+
+The technical kit/media acceptance is complete at the documented finite scope.
+The current runbook and acceptance note are the primary pointers; older compact
+records and media generators remain explicitly historical. No automatic main
+merge, production availability assertion or patent/novel-cryptography claim was
+introduced by this work.

@@ -4,11 +4,27 @@ TokenForge protects a research resource through a Privacy Pass gateway, with one
 - **Team introduction video:** https://youtu.be/4pnofXzmptA
 - **System demonstration:** https://youtu.be/SlHhNhLCCNw
 
+## Current finals demonstration
+
+The Rust holder product in [`product/`](product/README.md) runs five real client
+containers through one shared proxy, two separate gateways and an isolated
+resource, with a separate issuer and shared replay cache. Use the
+[current startup and demo runbook](product/docs/FINALS_TOPOLOGY_RUNBOOK.md),
+[automated acceptance record](product/docs/TOPOLOGY_RELEASE_ACCEPTANCE.md), and
+[working-demo deck](product/presentation/finals/TokenForge-Finals-2026.pdf).
+The prepared-laptop offline kit contains five prebuilt images and the recorded
+checkpoint walkthrough. Human timed rehearsals and a physical offline check
+remain separate completion gates. Earlier videos and `src/` profiles below are
+preserved regional references.
+
 ## TokenForge — PS-024
 
 Team **A3-PS024-TC119**, Pandit Deendayal Energy University. Krish Sonpal: gateway/replay/security/integration; Mihir Goswami: issuer/client/controller/lab/deployment. Faculty guide: Dr. Kaushal Shah.
 
-The organizer-owned repository and submitted assets above are preserved. All implementation source lives under `src/` as requested by the existing `src/README.md`.
+The organizer-owned repository and earlier submitted assets are preserved.
+Original/regional source lives under `src/`; the standalone finals holder
+product and its documentation live under `product/`. Krish owns the current
+finals implementation; the team roles above describe the regional contributions.
 
 **Standards-based baseline:** the original laboratory is implemented and runs locally; a fresh-machine rehearsal is still pending. One controller recreates ten hardened containers (proxy, issuer, gateway with one or two workers, Redis, private origin, five clients on five internal networks), bootstraps the replay store through the shared artifact ([Redis bootstrap](docs/implementation/REDIS_BOOTSTRAP.md)), enables one run, supervises it and closes it through the reset barrier. The demo suite and the full seventeen-scenario security suite pass on a Windows 11 Docker Desktop host (the demo suite also runs on GitHub's Linux runner in CI), each scenario judged from the private origin's own counters and not from client claims. Versioned aggregate measurements and a fixed alternating B0/B1 experiment are implemented; see the [benchmark methodology](docs/lab/BENCHMARK.md). Historical small-burst results did not distinguish the profiles. Limits are stated, not hidden: Redis and origin links are plaintext on internal networks; only the recorded-highwater clock rollback is detected; a stolen unused token wins once (bearer-token limit); the proxy's 64-tunnel ceiling stops clients reaching the gateway's per-worker socket cap. See the [lab controller](docs/lab/CONTROLLER.md), [scenarios and reports](docs/lab/SCENARIOS_AND_REPORTS.md), [infrastructure](docs/lab/INFRA.md), the [demonstration guide](docs/demo/DEMO.md), the [runtime/controller guide](docs/implementation/GATEWAY_RUNTIME.md), [gateway status](src/services/gateway/README.md) and historical [G0 status](docs/implementation/G0_STATUS.md).
 
