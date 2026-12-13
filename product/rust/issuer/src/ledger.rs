@@ -109,7 +109,6 @@ pub struct IssuerStoreExpectation {
     pub coordinator_boot: String,
     pub members_digest: String,
     pub observed_write_seq: u64,
-    pub host_wall_ms: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,6 +118,7 @@ pub struct IssuerStoreObservation {
     pub write_seq: u64,
     pub grants: u64,
     pub operations: u64,
+    pub last_now_ms: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

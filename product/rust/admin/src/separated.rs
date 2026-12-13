@@ -983,7 +983,7 @@ impl Cluster {
                         && observer
                             .lock()
                             .map_err(|_| "issuer-store-lock")?
-                            .activate_and_pin(wall()?)
+                            .activate_and_pin()
                             .is_err()
                     {
                         self.issuer_store_faulted.store(true, Ordering::SeqCst);
@@ -1080,7 +1080,7 @@ fn spawn_issuer_worker(
                         let ok = observer
                             .lock()
                             .map_err(|_| "issuer-store-lock")?
-                            .check_active(wall().map_err(|_| "wall")?)
+                            .check_active()
                             .is_ok();
                         if !ok {
                             store_faulted.store(true, Ordering::SeqCst);
@@ -1259,12 +1259,7 @@ pub fn serve_coordinator_with_storage(storage: &StorageConfig) -> Result<()> {
                 &policy,
             ))?;
             let observer = issuer(CoordinatorIssuerStoreObserver::open_staged(
-                socket,
-                &identity,
-                &policy,
-                &boot,
-                &members,
-                wall()?,
+                socket, &identity, &policy, &boot, &members,
             ))?;
             Some(Arc::new(Mutex::new(observer)))
         }

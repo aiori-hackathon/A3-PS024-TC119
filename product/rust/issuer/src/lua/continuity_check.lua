@@ -8,8 +8,7 @@ local exp_pdigest = ARGV[6]
 local exp_coord = ARGV[7]
 local exp_members = ARGV[8]
 local min_seq_s = ARGV[9]
-local host_wall_s = ARGV[10]
-local stage = ARGV[11]
+local stage = ARGV[10]
 if stage ~= 'STAGED' and stage ~= 'ACTIVE' then
   return err('ERR_STORAGE', 'invalid-continuity-stage')
 end
@@ -37,12 +36,8 @@ end
 local last_now = parse_u64(mv[6])
 local seq = parse_u64(mv[10])
 local min_seq = parse_u64(min_seq_s)
-local host_wall = parse_u64(host_wall_s)
-if not last_now or not seq or not min_seq or not host_wall or seq < min_seq then
+if not last_now or not seq or not min_seq or seq < min_seq then
   return err('ERR_STORAGE', 'write-seq-regression-or-invalid')
-end
-if host_wall < last_now then
-  return err('ERR_UNSAFE_CLOCK', 'clock-behind-store')
 end
 
 local gkey = k(pfx, 'generation:' .. exp_gen)
@@ -52,8 +47,11 @@ if rtype(gkey) ~= 'hash' or rtype(akey) ~= 'hash' then
 end
 local gv = redis.call('HMGET', gkey, 'state', 'policy_digest', 'window_start_ms', 'window_end_ms')
 local ws, we = parse_u64(gv[3]), parse_u64(gv[4])
-if gv[1] ~= stage or gv[2] ~= exp_pdigest or not ws or not we or host_wall < ws or host_wall >= we then
-  return err('ERR_STORAGE', 'generation-inactive-or-expired')
+if gv[1] ~= stage or gv[2] ~= exp_pdigest or not ws or not we or ws >= we then
+  return err('ERR_STORAGE', 'generation-inactive-or-corrupt')
+end
+if last_now >= we then
+  return err('ERR_WINDOW_CLOSED', 'store-window-closed')
 end
 local av = redis.call('HMGET', akey, 'consumed', 'fenced', 'coordinator_boot', 'members_digest')
 if stage == 'STAGED' then
@@ -65,4 +63,4 @@ else
     return err('ERR_STORAGE', 'coordinator-binding-mismatch')
   end
 end
-return { 'OK_CONTINUOUS', mv[10], mv[11] or '0', mv[12] or '0' }
+return { 'OK_CONTINUOUS', mv[10], mv[11] or '0', mv[12] or '0', mv[6], gv[3], gv[4] }

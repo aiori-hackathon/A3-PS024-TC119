@@ -1,4 +1,5 @@
 #![cfg(unix)]
+use redis::ConnectionAddr;
 use std::{
     fs,
     os::unix::fs::symlink,
@@ -8,7 +9,7 @@ use std::{
 use tokenforge_issuer::{
     Allocation, BackendDetails, CoordinatorIssuerStoreObserver, Issuer, IssuerStoreExpectation,
     Ledger, LedgerError, ReserveOutcome, StorageBackendKind, StorageConfig,
-    coordinator_issuer_store_check, generate_key, pinned_redis_store_identity, server,
+    coordinator_issuer_store_check_with_clock, generate_key, pinned_redis_store_identity, server,
 };
 use tokenforge_protocol::{
     self as p, GrantDescriptor, IssueRequest, Policy, RegisterGrant, RollingPolicy,
@@ -303,7 +304,8 @@ fn redis_explicit_create_strict_open_and_lifecycle() {
         serde_json::from_slice(&fs::read(state.join("issuer-redis-anchor.json")).unwrap()).unwrap();
 
     // Coordinator read-only continuity check
-    let obs = coordinator_issuer_store_check(
+    let mut one_shot_step = 0u8;
+    let obs = coordinator_issuer_store_check_with_clock(
         &sock,
         &IssuerStoreExpectation {
             service_id: policy.service_id.clone(),
@@ -315,7 +317,10 @@ fn redis_explicit_create_strict_open_and_lifecycle() {
             coordinator_boot: coord,
             members_digest: members,
             observed_write_seq: seq_after_act,
-            host_wall_ms: now + 7,
+        },
+        || {
+            one_shot_step += 1;
+            Ok(now + 7 + u64::from(one_shot_step))
         },
     )
     .unwrap();
@@ -680,22 +685,24 @@ fn redis_terminal_latch_and_faulted_retirement() {
     let ident = pinned_redis_store_identity(&st_obs, &p_obs).unwrap();
     let c_boot = "ab".repeat(16);
     let m_dig = "cd".repeat(32);
-    let mut observer = CoordinatorIssuerStoreObserver::open_staged(
+    let mut observer = CoordinatorIssuerStoreObserver::open_staged_with_clock(
         &sock,
         &ident,
         &p_obs,
         &c_boot,
         &m_dig,
-        t_obs + 2,
+        || Ok(t_obs + 2),
     )
     .unwrap();
     assert!(observer.observed_write_seq() >= 3);
     l_obs
         .activate_separated(&c_boot, &m_dig, t_obs + 3)
         .unwrap();
-    let obs_act = observer.activate_and_pin(t_obs + 4).unwrap();
+    let obs_act = observer
+        .activate_and_pin_with_clock(|| Ok(t_obs + 4))
+        .unwrap();
     assert!(obs_act.write_seq >= 4);
-    assert!(observer.check_active(t_obs + 5).is_ok());
+    assert!(observer.check_active_with_clock(|| Ok(t_obs + 5)).is_ok());
     // Pending mutation injected in Redis permanently terminates persistent observer
     let pm_key = format!("tf:issuer:v1:{}:pending_mutation", p_obs.service_id);
     let _: i64 = redis::cmd("HSET")
@@ -705,14 +712,14 @@ fn redis_terminal_latch_and_faulted_retirement() {
         .query(&mut raw)
         .unwrap();
     assert!(matches!(
-        observer.check_active(t_obs + 6),
+        observer.check_active_with_clock(|| Ok(t_obs + 6)),
         Err(LedgerError::Storage)
     ));
     assert!(observer.is_terminated());
     let _: i64 = redis::cmd("DEL").arg(&pm_key).query(&mut raw).unwrap();
     // Once terminated, observer never silently reconnects/resumes
     assert!(matches!(
-        observer.check_active(t_obs + 7),
+        observer.check_active_with_clock(|| Ok(t_obs + 7)),
         Err(LedgerError::Faulted)
     ));
 }
@@ -1355,4 +1362,240 @@ fn redis_restart_replacement_and_bad_config_refused() {
             assert!(matches!(err, Err(LedgerError::Storage)));
         }
     }
+}
+
+#[test]
+#[ignore]
+fn redis_continuity_concurrent_issuer_write_and_clock_boundaries() {
+    use std::sync::{Arc, Condvar, Mutex};
+
+    let sock = redis_socket_from_env();
+    let dir = TempDir::new("continuity-clock");
+    let state = dir.0.join("state");
+    let keys = dir.0.join("keys");
+    let mut policy = unique_policy(true, &keys);
+    let base_now = server::now().unwrap();
+    policy.window_start_ms = base_now.saturating_sub(1_000);
+    policy.window_end_ms = base_now + 60_000;
+    policy.rolling.as_mut().unwrap().quota_anchor_ms = policy.window_start_ms;
+    policy.quota_epoch_id = p::quota_epoch(&policy, base_now).unwrap();
+
+    let cfg = redis_cfg(&sock);
+    let mut ledger = Ledger::create_with_backend(&state, &policy, &cfg, base_now).unwrap();
+    ledger
+        .stage_initial(&[7u8; 32], &[8u8; 32], base_now + 1)
+        .unwrap();
+    ledger.enable_separated().unwrap();
+
+    let ident = pinned_redis_store_identity(&state, &policy).unwrap();
+    let c_boot = "ab".repeat(16);
+    let m_dig = "cd".repeat(32);
+    let mut observer = CoordinatorIssuerStoreObserver::open_staged_with_clock(
+        &sock,
+        &ident,
+        &policy,
+        &c_boot,
+        &m_dig,
+        || Ok(base_now + 2),
+    )
+    .unwrap();
+
+    ledger
+        .activate_separated(&c_boot, &m_dig, base_now + 3)
+        .unwrap();
+    let seq_before = observer
+        .activate_and_pin_with_clock(|| Ok(base_now + 4))
+        .unwrap()
+        .write_seq;
+
+    // 1. Deterministic concurrency race: observer captures t0 BEFORE concurrent issuer write at t1 = t0 + 500,
+    // executes LUA_CONTINUITY AFTER the write completes, then samples t_after = t1 + 10 AFTER response.
+    // Must stay healthy without skew allowance!
+    let t0 = base_now + 10;
+    let t1 = base_now + 510;
+    let t_after = t1 + 10;
+    let gate = Arc::new((Mutex::new(0u8), Condvar::new()));
+    let gate_issuer = gate.clone();
+    let (reg, _, _) = make_registration(&policy, t1, 1, 1);
+
+    let obs_concurrent = std::thread::scope(|scope| {
+        let writer = scope.spawn(move || {
+            let (lock, cv) = &*gate_issuer;
+            let mut phase = lock.lock().unwrap();
+            while *phase < 1 {
+                phase = cv.wait(phase).unwrap();
+            }
+            drop(phase);
+            ledger.register(&reg, t1).unwrap();
+            let mut phase = lock.lock().unwrap();
+            *phase = 2;
+            cv.notify_all();
+            ledger
+        });
+
+        let mut call_num = 0u8;
+        let obs = observer
+            .check_active_with_clock(|| {
+                call_num += 1;
+                if call_num == 1 {
+                    let (lock, cv) = &*gate;
+                    {
+                        let mut phase = lock.lock().unwrap();
+                        *phase = 1;
+                        cv.notify_all();
+                        while *phase < 2 {
+                            phase = cv.wait(phase).unwrap();
+                        }
+                    }
+                    Ok(t0)
+                } else {
+                    Ok(t_after)
+                }
+            })
+            .unwrap();
+        let ret_ledger = writer.join().unwrap();
+        (obs, ret_ledger)
+    });
+    assert!(!observer.is_terminated());
+    assert!(obs_concurrent.0.write_seq > seq_before);
+    assert_eq!(obs_concurrent.0.last_now_ms, t1);
+    assert!(observer.check_active_with_clock(|| Ok(t_after + 1)).is_ok());
+
+    let anchor_raw: serde_json::Value =
+        serde_json::from_slice(&fs::read(state.join("issuer-redis-anchor.json")).unwrap()).unwrap();
+    let expect = IssuerStoreExpectation {
+        service_id: policy.service_id.clone(),
+        redis_run_id: anchor_raw["redis_run_id"].as_str().unwrap().into(),
+        deployment_id: anchor_raw["deployment_id"].as_str().unwrap().into(),
+        store_lineage: ident.store_lineage.clone(),
+        generation_id: policy.generation_id.clone(),
+        policy_digest: p::policy_digest(&policy).unwrap(),
+        coordinator_boot: c_boot.clone(),
+        members_digest: m_dig.clone(),
+        observed_write_seq: obs_concurrent.0.write_seq,
+    };
+    let mut one_call = 0u8;
+    let one_obs = coordinator_issuer_store_check_with_clock(&sock, &expect, || {
+        one_call += 1;
+        Ok(if one_call == 1 { t0 } else { t_after + 2 })
+    })
+    .unwrap();
+    assert_eq!(one_obs.last_now_ms, t1);
+
+    // 2. Genuine trusted clock regression on one-shot & observer (wall_after < store last_now_ms)
+    let mut reg_step = 0u8;
+    assert!(matches!(
+        coordinator_issuer_store_check_with_clock(&sock, &expect, || {
+            reg_step += 1;
+            Ok(if reg_step == 1 { t_after + 5 } else { t1 - 1 })
+        }),
+        Err(LedgerError::UnsafeClock)
+    ));
+
+    // Local clock jump backward even if >= store_last_now_ms is refused on observer & latches terminated
+    let mut jump_step = 0u8;
+    assert!(matches!(
+        observer.check_active_with_clock(|| {
+            jump_step += 1;
+            Ok(if jump_step == 1 {
+                t_after + 20
+            } else {
+                t_after + 15
+            })
+        }),
+        Err(LedgerError::UnsafeClock)
+    ));
+    assert!(observer.is_terminated());
+    assert!(matches!(
+        observer.check_active_with_clock(|| Ok(t_after + 30)),
+        Err(LedgerError::Faulted)
+    ));
+
+    // 3. Generation expiry DURING operation: wall_before < window_end_ms, wall_after == window_end_ms
+    let dir_exp = TempDir::new("continuity-expiry");
+    let st_exp = dir_exp.0.join("state");
+    let keys_exp = dir_exp.0.join("keys");
+    let mut p_exp = unique_policy(false, &keys_exp);
+    p_exp.window_start_ms = base_now.saturating_sub(1_000);
+    p_exp.window_end_ms = base_now + 10_000;
+    p_exp.quota_epoch_id = p::quota_epoch(&p_exp, base_now).unwrap();
+    let mut l_exp = Ledger::create_with_backend(&st_exp, &p_exp, &cfg, base_now).unwrap();
+    l_exp
+        .stage_initial(&[7u8; 32], &[8u8; 32], base_now + 1)
+        .unwrap();
+    l_exp.enable_separated().unwrap();
+    let ident_exp = pinned_redis_store_identity(&st_exp, &p_exp).unwrap();
+    let mut obs_exp = CoordinatorIssuerStoreObserver::open_staged_with_clock(
+        &sock,
+        &ident_exp,
+        &p_exp,
+        &c_boot,
+        &m_dig,
+        || Ok(base_now + 2),
+    )
+    .unwrap();
+    l_exp
+        .activate_separated(&c_boot, &m_dig, base_now + 3)
+        .unwrap();
+    obs_exp
+        .activate_and_pin_with_clock(|| Ok(base_now + 4))
+        .unwrap();
+
+    let mut exp_step = 0u8;
+    assert!(matches!(
+        obs_exp.check_active_with_clock(|| {
+            exp_step += 1;
+            Ok(if exp_step == 1 {
+                p_exp.window_end_ms - 1
+            } else {
+                p_exp.window_end_ms
+            })
+        }),
+        Err(LedgerError::WindowClosed)
+    ));
+    assert!(obs_exp.is_terminated());
+    assert!(matches!(
+        obs_exp.check_active_with_clock(|| Ok(p_exp.window_end_ms - 1)),
+        Err(LedgerError::Faulted)
+    ));
+
+    // 4. Genuine store continuity loss: write_seq rollback below observed_write_seq
+    let dir_rb = TempDir::new("continuity-rollback");
+    let st_rb = dir_rb.0.join("state");
+    let keys_rb = dir_rb.0.join("keys");
+    let p_rb = unique_policy(false, &keys_rb);
+    let mut l_rb = Ledger::create_with_backend(&st_rb, &p_rb, &cfg, base_now).unwrap();
+    l_rb.stage_initial(&[7u8; 32], &[8u8; 32], base_now + 1)
+        .unwrap();
+    l_rb.enable_separated().unwrap();
+    let ident_rb = pinned_redis_store_identity(&st_rb, &p_rb).unwrap();
+    let mut obs_rb = CoordinatorIssuerStoreObserver::open_staged_with_clock(
+        &sock,
+        &ident_rb,
+        &p_rb,
+        &c_boot,
+        &m_dig,
+        || Ok(base_now + 2),
+    )
+    .unwrap();
+    l_rb.activate_separated(&c_boot, &m_dig, base_now + 3)
+        .unwrap();
+    obs_rb
+        .activate_and_pin_with_clock(|| Ok(base_now + 4))
+        .unwrap();
+    let mut raw = redis::Client::open(ConnectionAddr::Unix(sock))
+        .unwrap()
+        .get_connection()
+        .unwrap();
+    let _: i64 = redis::cmd("HSET")
+        .arg(format!("tf:issuer:v1:{}:meta", p_rb.service_id))
+        .arg("write_seq")
+        .arg("1")
+        .query(&mut raw)
+        .unwrap();
+    assert!(matches!(
+        obs_rb.check_active_with_clock(|| Ok(base_now + 5)),
+        Err(LedgerError::Storage)
+    ));
+    assert!(obs_rb.is_terminated());
 }

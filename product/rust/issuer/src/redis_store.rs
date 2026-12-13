@@ -1657,11 +1657,9 @@ fn valid_holder_keys(context: &[u8], nonce: &[u8]) -> Result<()> {
     }
 }
 
-fn eval_continuity(
-    conn: &mut Connection,
-    expected: &IssuerStoreExpectation,
-    stage: &str,
-) -> Result<IssuerStoreObservation> {
+const CONTINUITY_OP_DEADLINE: Duration = Duration::from_millis(1500);
+
+fn valid_expectation(expected: &IssuerStoreExpectation) -> Result<()> {
     if !is_hex40(&expected.redis_run_id)
         || !hex_id(&expected.deployment_id)
         || !hex_id(&expected.store_lineage)
@@ -1670,13 +1668,33 @@ fn eval_continuity(
         || !hex_id(&expected.coordinator_boot)
         || !is_hex64(&expected.members_digest)
         || expected.observed_write_seq < 1
-        || safe_now(expected.host_wall_ms).is_err()
     {
         return Err(LedgerError::InvalidInput);
     }
+    Ok(())
+}
+
+fn eval_continuity_with_clock<F>(
+    conn: &mut Connection,
+    expected: &IssuerStoreExpectation,
+    stage: &str,
+    observed_wall_ms: u64,
+    op_start: std::time::Instant,
+    op_deadline: Duration,
+    mut clock: F,
+) -> Result<(IssuerStoreObservation, u64)>
+where
+    F: FnMut() -> Result<u64>,
+{
+    valid_expectation(expected)?;
+    safe_now(observed_wall_ms)?;
+    let wall_before = clock()?;
+    safe_now(wall_before)?;
+    if observed_wall_ms > 0 && wall_before < observed_wall_ms {
+        return Err(LedgerError::UnsafeClock);
+    }
     let pfx = prefix(&expected.service_id);
     let min_seq_s = expected.observed_write_seq.to_string();
-    let wall_s = expected.host_wall_ms.to_string();
     let items = parse_reply(eval_array(
         conn,
         LUA_CONTINUITY,
@@ -1690,10 +1708,12 @@ fn eval_continuity(
             &expected.coordinator_boot,
             &expected.members_digest,
             &min_seq_s,
-            &wall_s,
             stage,
         ],
     )?)?;
+    if op_start.elapsed() > op_deadline {
+        return Err(LedgerError::Storage);
+    }
     let write_seq: u64 = value_string(items.get(1).ok_or(LedgerError::Storage)?)?
         .parse()
         .map_err(|_| LedgerError::Storage)?;
@@ -1703,13 +1723,46 @@ fn eval_continuity(
     let operations: u64 = value_string(items.get(3).ok_or(LedgerError::Storage)?)?
         .parse()
         .map_err(|_| LedgerError::Storage)?;
-    Ok(IssuerStoreObservation {
-        redis_run_id: expected.redis_run_id.clone(),
-        store_lineage: expected.store_lineage.clone(),
-        write_seq,
-        grants,
-        operations,
-    })
+    let last_now_ms: u64 = value_string(items.get(4).ok_or(LedgerError::Storage)?)?
+        .parse()
+        .map_err(|_| LedgerError::Storage)?;
+    let window_start_ms: u64 = value_string(items.get(5).ok_or(LedgerError::Storage)?)?
+        .parse()
+        .map_err(|_| LedgerError::Storage)?;
+    let window_end_ms: u64 = value_string(items.get(6).ok_or(LedgerError::Storage)?)?
+        .parse()
+        .map_err(|_| LedgerError::Storage)?;
+    safe_now(last_now_ms)?;
+    safe_now(window_start_ms)?;
+    safe_now(window_end_ms)?;
+    if window_start_ms >= window_end_ms || write_seq < expected.observed_write_seq {
+        return Err(LedgerError::Storage);
+    }
+    // Sample fresh trusted wall clock AFTER the atomic Redis read returns so valid
+    // concurrent issuer writes committed before the read cannot look like clock rollback.
+    let wall_after = clock()?;
+    safe_now(wall_after)?;
+    if wall_after < wall_before
+        || (observed_wall_ms > 0 && wall_after < observed_wall_ms)
+        || wall_after < last_now_ms
+    {
+        return Err(LedgerError::UnsafeClock);
+    }
+    if wall_before < window_start_ms || wall_after < window_start_ms || wall_after >= window_end_ms
+    {
+        return Err(LedgerError::WindowClosed);
+    }
+    Ok((
+        IssuerStoreObservation {
+            redis_run_id: expected.redis_run_id.clone(),
+            store_lineage: expected.store_lineage.clone(),
+            write_seq,
+            grants,
+            operations,
+            last_now_ms,
+        },
+        wall_after,
+    ))
 }
 
 /// Read-only pinned anchor reader for Step 3 separated coordinator startup.
@@ -1747,6 +1800,7 @@ pub fn pinned_redis_store_identity(
 pub struct CoordinatorIssuerStoreObserver {
     conn: Connection,
     expectation: IssuerStoreExpectation,
+    observed_wall_ms: u64,
     terminated: bool,
 }
 
@@ -1757,8 +1811,28 @@ impl CoordinatorIssuerStoreObserver {
         policy: &Policy,
         coordinator_boot: &str,
         members_digest: &str,
-        host_wall_ms: u64,
     ) -> Result<Self> {
+        Self::open_staged_with_clock(
+            socket,
+            identity,
+            policy,
+            coordinator_boot,
+            members_digest,
+            crate::server::now,
+        )
+    }
+
+    pub fn open_staged_with_clock<F>(
+        socket: &Path,
+        identity: &RedisStoreIdentity,
+        policy: &Policy,
+        coordinator_boot: &str,
+        members_digest: &str,
+        mut clock: F,
+    ) -> Result<Self>
+    where
+        F: FnMut() -> Result<u64>,
+    {
         protocol::validate_policy(policy)?;
         if identity.service_id != policy.service_id {
             return Err(LedgerError::PolicyMismatch);
@@ -1773,35 +1847,67 @@ impl CoordinatorIssuerStoreObserver {
             coordinator_boot: coordinator_boot.to_string(),
             members_digest: members_digest.to_string(),
             observed_write_seq: 1,
-            host_wall_ms,
         };
+        valid_expectation(&expectation)?;
+        let op_start = std::time::Instant::now();
         let mut conn = connect_unix(socket)?;
         let info = inspect_redis(&mut conn)?;
         if info.run_id != expectation.redis_run_id {
             return Err(LedgerError::Storage);
         }
-        let obs = eval_continuity(&mut conn, &expectation, "STAGED")?;
+        let (obs, wall_after) = eval_continuity_with_clock(
+            &mut conn,
+            &expectation,
+            "STAGED",
+            0,
+            op_start,
+            CONTINUITY_OP_DEADLINE,
+            &mut clock,
+        )?;
         expectation.observed_write_seq = obs.write_seq;
         Ok(Self {
             conn,
             expectation,
+            observed_wall_ms: wall_after,
             terminated: false,
         })
     }
 
-    pub fn activate_and_pin(&mut self, host_wall_ms: u64) -> Result<IssuerStoreObservation> {
-        self.check_active(host_wall_ms)
+    pub fn activate_and_pin(&mut self) -> Result<IssuerStoreObservation> {
+        self.check_active()
     }
 
-    pub fn check_active(&mut self, host_wall_ms: u64) -> Result<IssuerStoreObservation> {
+    pub fn activate_and_pin_with_clock<F>(&mut self, clock: F) -> Result<IssuerStoreObservation>
+    where
+        F: FnMut() -> Result<u64>,
+    {
+        self.check_active_with_clock(clock)
+    }
+
+    pub fn check_active(&mut self) -> Result<IssuerStoreObservation> {
+        self.check_active_with_clock(crate::server::now)
+    }
+
+    pub fn check_active_with_clock<F>(&mut self, clock: F) -> Result<IssuerStoreObservation>
+    where
+        F: FnMut() -> Result<u64>,
+    {
         if self.terminated {
             return Err(LedgerError::Faulted);
         }
-        self.expectation.host_wall_ms = host_wall_ms;
-        match eval_continuity(&mut self.conn, &self.expectation, "ACTIVE") {
-            Ok(obs) => {
+        match eval_continuity_with_clock(
+            &mut self.conn,
+            &self.expectation,
+            "ACTIVE",
+            self.observed_wall_ms,
+            std::time::Instant::now(),
+            CONTINUITY_OP_DEADLINE,
+            clock,
+        ) {
+            Ok((obs, wall_after)) => {
                 self.expectation.observed_write_seq =
                     self.expectation.observed_write_seq.max(obs.write_seq);
+                self.observed_wall_ms = self.observed_wall_ms.max(wall_after);
                 Ok(obs)
             }
             Err(err) => {
@@ -1826,24 +1932,34 @@ pub fn coordinator_issuer_store_check(
     socket: &Path,
     expected: &IssuerStoreExpectation,
 ) -> Result<IssuerStoreObservation> {
-    if !is_hex40(&expected.redis_run_id)
-        || !hex_id(&expected.deployment_id)
-        || !hex_id(&expected.store_lineage)
-        || !hex_id(&expected.generation_id)
-        || !is_hex64(&expected.policy_digest)
-        || !hex_id(&expected.coordinator_boot)
-        || !is_hex64(&expected.members_digest)
-        || expected.observed_write_seq < 1
-        || safe_now(expected.host_wall_ms).is_err()
-    {
-        return Err(LedgerError::InvalidInput);
-    }
+    coordinator_issuer_store_check_with_clock(socket, expected, crate::server::now)
+}
+
+pub fn coordinator_issuer_store_check_with_clock<F>(
+    socket: &Path,
+    expected: &IssuerStoreExpectation,
+    clock: F,
+) -> Result<IssuerStoreObservation>
+where
+    F: FnMut() -> Result<u64>,
+{
+    valid_expectation(expected)?;
+    let op_start = std::time::Instant::now();
     let mut conn = connect_unix(socket)?;
     let info = inspect_redis(&mut conn)?;
     if info.run_id != expected.redis_run_id {
         return Err(LedgerError::Storage);
     }
-    eval_continuity(&mut conn, expected, "ACTIVE")
+    eval_continuity_with_clock(
+        &mut conn,
+        expected,
+        "ACTIVE",
+        0,
+        op_start,
+        CONTINUITY_OP_DEADLINE,
+        clock,
+    )
+    .map(|(obs, _)| obs)
 }
 
 #[cfg(all(test, unix))]
@@ -2042,6 +2158,114 @@ mod tests {
             drop(ledger);
             let _ = server.join();
         }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn eval_continuity_rejects_expired_deadline_and_out_of_order_clock() {
+        use std::io::Write;
+        let mut r = [0u8; 8];
+        getrandom::fill(&mut r).unwrap();
+        let dir = std::env::temp_dir().join(format!(
+            "tf-cont-deadline-{}-{}",
+            std::process::id(),
+            protocol::hex(&r)
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+
+        let sock = dir.join("mock.sock");
+        let listener = UnixListener::bind(&sock).unwrap();
+        fs::set_permissions(&sock, fs::Permissions::from_mode(0o600)).unwrap();
+        let fixture: Value =
+            serde_json::from_str(include_str!("../../../fixtures/holder-v2-golden.json")).unwrap();
+        let mut policy: Policy =
+            serde_json::from_value(fixture["messages"]["Policy"].clone()).unwrap();
+        let now = crate::server::now().unwrap();
+        policy.window_start_ms = now.saturating_sub(5000);
+        policy.window_end_ms = now + 300_000;
+        policy.quota_epoch_id = protocol::epoch_id(
+            &policy.service_id,
+            policy.window_start_ms,
+            policy.window_end_ms,
+        )
+        .unwrap();
+
+        let ws_s = policy.window_start_ms.to_string();
+        let we_s = policy.window_end_ms.to_string();
+        let store_last_s = (now + 50).to_string();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
+            while let Some(args) = read_resp_args(&mut reader) {
+                let cmd = args.first().map(String::as_str).unwrap_or("");
+                if cmd.eq_ignore_ascii_case("CLIENT") {
+                    let _ = stream.write_all(b"+OK\r\n");
+                } else if cmd.eq_ignore_ascii_case("EVAL") {
+                    std::thread::sleep(Duration::from_millis(40));
+                    let _ = stream.write_all(&resp_array(&[
+                        "OK_CONTINUOUS",
+                        "5",
+                        "0",
+                        "0",
+                        &store_last_s,
+                        &ws_s,
+                        &we_s,
+                    ]));
+                } else {
+                    break;
+                }
+            }
+        });
+
+        let mut conn = connect_unix(&sock).unwrap();
+        let expected = IssuerStoreExpectation {
+            service_id: policy.service_id.clone(),
+            redis_run_id: "ab".repeat(20),
+            deployment_id: "11".repeat(16),
+            store_lineage: "22".repeat(16),
+            generation_id: policy.generation_id.clone(),
+            policy_digest: protocol::policy_digest(&policy).unwrap(),
+            coordinator_boot: "33".repeat(16),
+            members_digest: "44".repeat(32),
+            observed_write_seq: 1,
+        };
+        // Over-deadline response refuses cleanly instead of extending authorization.
+        let mut step = 0u8;
+        let res_deadline = eval_continuity_with_clock(
+            &mut conn,
+            &expected,
+            "ACTIVE",
+            now,
+            std::time::Instant::now(),
+            Duration::from_millis(10),
+            || {
+                step += 1;
+                Ok(if step == 1 { now } else { now + 60 })
+            },
+        );
+        assert!(matches!(res_deadline, Err(LedgerError::Storage)));
+
+        // Within deadline + fresh wall_after >= store_last_now_ms (now+50) passes even though wall_before (now) < store_last_now_ms!
+        let mut step2 = 0u8;
+        let (obs, wall_after) = eval_continuity_with_clock(
+            &mut conn,
+            &expected,
+            "ACTIVE",
+            now,
+            std::time::Instant::now(),
+            Duration::from_millis(500),
+            || {
+                step2 += 1;
+                Ok(if step2 == 1 { now } else { now + 55 })
+            },
+        )
+        .unwrap();
+        assert_eq!(obs.last_now_ms, now + 50);
+        assert_eq!(wall_after, now + 55);
+
+        drop(conn);
+        let _ = server.join();
         let _ = fs::remove_dir_all(&dir);
     }
 }

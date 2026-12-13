@@ -18,6 +18,7 @@ pub use ledger::{
     StorageBackendKind, StorageConfig, StorageStatus,
 };
 pub use redis_store::{
-    CoordinatorIssuerStoreObserver, coordinator_issuer_store_check, pinned_redis_store_identity,
+    CoordinatorIssuerStoreObserver, coordinator_issuer_store_check,
+    coordinator_issuer_store_check_with_clock, pinned_redis_store_identity,
 };
 pub use signer::{Issuer, Signer, generate_key};
