@@ -277,6 +277,8 @@ impl Ledger {
                 .execute("UPDATE metadata SET faulted=1 WHERE singleton=1", []);
             return Err(LedgerError::UnsafeClock);
         }
+        #[cfg(feature = "storage-measurement")]
+        let mut measurement = crate::storage_measurement::transaction_span();
         let outcome = transaction(
             &mut self.conn,
             &self.policy,
@@ -285,6 +287,12 @@ impl Ledger {
             allow_retired,
             logic,
         );
+        #[cfg(feature = "storage-measurement")]
+        if let Some(ref mut span) = measurement {
+            span.result(&outcome);
+        }
+        #[cfg(feature = "storage-measurement")]
+        drop(measurement);
         if matches!(
             outcome,
             Err(LedgerError::Storage | LedgerError::UnsafeClock | LedgerError::Faulted)
@@ -303,6 +311,10 @@ impl Ledger {
     pub fn register(&mut self, request: &RegisterGrant, now: u64) -> Result<GrantAck> {
         protocol::validate_registration(request, &self.policy)?;
         let descriptor = protocol::encode(&request.descriptor)?;
+        #[cfg(feature = "storage-measurement")]
+        let _tag = crate::storage_measurement::TransactionTag::set(
+            crate::storage_measurement::Stage::Registration,
+        );
         self.transact(now,true,false,|conn,p| {
             let d=&request.descriptor;
             let prior:Option<(String,Vec<u8>,Vec<u8>,String)>=conn.query_row("SELECT principal,descriptor_json,ack_json,grant_id FROM grants WHERE registration_id=?1",[&d.registration_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).optional()?;
@@ -338,6 +350,10 @@ impl Ledger {
         let descriptor = protocol::encode(&request.descriptor)?;
         let digest = protocol::operation_digest(request, &self.policy)?;
         let batch = protocol::canonical(&serde_json::json!(request.blinded_requests_b64url))?;
+        #[cfg(feature = "storage-measurement")]
+        let _tag = crate::storage_measurement::TransactionTag::set(
+            crate::storage_measurement::Stage::Reservation,
+        );
         self.transact(now,true,false,|conn,p| {
             let row:Option<(String,String,Vec<u8>,String)>=conn.query_row("SELECT generation_id,voucher_commitment,descriptor_json,state FROM grants WHERE grant_id=?1",[&request.grant_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).optional()?;
             let (generation,commitment,binding,state)=row.ok_or(LedgerError::Denied)?;
@@ -374,6 +390,9 @@ impl Ledger {
         }
         // Exclusive issuer ownership keeps this read adjacent to reservation;
         // no second write transaction/fsync is needed for a result lookup.
+        #[cfg(feature = "storage-measurement")]
+        let mut measurement =
+            crate::storage_measurement::Span::begin(crate::storage_measurement::Stage::Lookup);
         let result = (|| {
             let wire: Option<Vec<u8>> = self.conn.query_row(
                 "SELECT response_json FROM issuance_operations WHERE grant_id=?1",
@@ -389,6 +408,10 @@ impl Ledger {
             })
             .transpose()
         })();
+        #[cfg(feature = "storage-measurement")]
+        measurement.lookup(&result);
+        #[cfg(feature = "storage-measurement")]
+        drop(measurement);
         if result.is_err() {
             self.fault();
         }
@@ -405,6 +428,10 @@ impl Ledger {
         let wire = protocol::encode(response)?;
         let digest = protocol::operation_digest(request, &self.policy)?;
         let batch = protocol::canonical(&serde_json::json!(request.blinded_requests_b64url))?;
+        #[cfg(feature = "storage-measurement")]
+        let _tag = crate::storage_measurement::TransactionTag::set(
+            crate::storage_measurement::Stage::Completion,
+        );
         self.transact(now, true, false, |conn, _| {
             let ack_bytes:Vec<u8>=conn.query_row("SELECT ack_json FROM grants WHERE grant_id=?1",[&request.grant_id],|r|r.get(0))?;
             let ack=protocol::decode::<GrantAck>(&ack_bytes).map_err(|_|LedgerError::Storage)?;

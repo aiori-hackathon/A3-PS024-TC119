@@ -165,6 +165,8 @@ impl Issuer {
         self.authority.as_ref().is_some_and(|a| a.ready())
     }
     pub fn register(&mut self, request: &RegisterGrant, now: u64) -> Result<GrantAck> {
+        #[cfg(feature = "storage-measurement")]
+        let mut measurement = crate::storage_measurement::Scope::begin("register");
         let result = self.register_inner(request, now);
         self.metrics.add(
             if result.is_ok() {
@@ -174,6 +176,8 @@ impl Issuer {
             },
             1,
         );
+        #[cfg(feature = "storage-measurement")]
+        measurement.result(&result);
         result
     }
     fn register_inner(&mut self, request: &RegisterGrant, now: u64) -> Result<GrantAck> {
@@ -191,6 +195,8 @@ impl Issuer {
         request: &IssueRequest,
         clock: impl Fn() -> Result<u64>,
     ) -> Result<IssueResponse> {
+        #[cfg(feature = "storage-measurement")]
+        let mut measurement = crate::storage_measurement::Scope::begin("issue");
         let mut timer = self.metrics.timer(protocol::telemetry::Stage::Issuance);
         let result = self.issue_inner(request, clock);
         if result.is_ok() {
@@ -199,6 +205,8 @@ impl Issuer {
             self.metrics
                 .add(protocol::telemetry::Counter::IssuanceRefused, 1);
         }
+        #[cfg(feature = "storage-measurement")]
+        measurement.result(&result);
         result
     }
     fn issue_inner(
@@ -218,7 +226,15 @@ impl Issuer {
             return Ok(response);
         }
         let mut signing = self.metrics.timer(protocol::telemetry::Stage::Signing);
-        let response = match self.signer.sign(request, &self.policy) {
+        #[cfg(feature = "storage-measurement")]
+        let mut measurement =
+            crate::storage_measurement::Span::begin(crate::storage_measurement::Stage::Signing);
+        let signed = self.signer.sign(request, &self.policy);
+        #[cfg(feature = "storage-measurement")]
+        measurement.result(&signed);
+        #[cfg(feature = "storage-measurement")]
+        drop(measurement);
+        let response = match signed {
             Ok(response) => response,
             Err(error) => {
                 self.ledger.fault();

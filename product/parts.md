@@ -2129,3 +2129,27 @@ T07.1 contract/fixtures/budgets/provenance gate is complete. T07.2 began with th
 pilot; precise storage, RSA/queue/backend/cached-retry attribution remains open.
 No Redis candidate was implemented or selected and no runtime default changed.
 No Rust rebuild, image download or media/bundle regeneration was needed.
+
+## T07.2 - detailed SQLite attribution tooling
+
+Added optional storage-measurement issuer spans for actual registration,
+reservation/completion transaction calls, completed lookup, the existing signing
+method, issuer core and queue wait. Default builds omit instrumentation. The
+cached offline builder uses a separate target directory with build provenance;
+only the fixture mounts the alternate issuer binary. Normal artifacts remain
+unchanged. Docs: docs/T07_SQLITE_ATTRIBUTION.md.
+
+Extended the bounded three-period pilot with one exact-envelope retry per
+accepted issuance. Envelope/digest stay in private actor memory. The receipt
+reconciles 45 issuer calls, equal cached responses, no cached signing stage and
+the original 75-token/15-delivery settled counts. Original receipts remain valid.
+Initial synthetic checks: 11 pilot and 15 attribution verifier checks passed.
+Actual acceptance and issuer checks are recorded below once completed.
+
+Redis implementation and media/offline bundle regeneration remain deferred.
+
+T07.2 pre-measurement checks: cached offline build and rustfmt check passed;
+issuer tests passed with feature enabled (26 passed, 1 ignored helper) and with
+default features (25 passed, 1 ignored helper). The 11 original and 15 attribution
+synthetic verifier checks passed. The accepted original receipt still verifies.
+All four normal debug binary hashes were unchanged after both builds/test modes.

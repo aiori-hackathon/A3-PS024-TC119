@@ -208,18 +208,26 @@ async fn handle(
     let occupancy = state.metrics.occupy(Pool::IssuerWork);
     // The worker owns capacity even if the HTTP peer disconnects. No SQL
     // transaction or async runtime thread spans private RSA computation.
+    #[cfg(feature = "storage-measurement")]
+    let queued = std::time::Instant::now();
     let work = tokio::task::spawn_blocking(move || -> Result<Vec<u8>> {
         let _permit = permit;
         let _occupancy = occupancy;
         let mut issuer = state.issuer.lock().map_err(|_| LedgerError::Faulted)?;
+        #[cfg(feature = "storage-measurement")]
+        let queue_wait = queued.elapsed();
         if private {
             let request = protocol::decode::<RegisterGrant>(&body)?;
+            #[cfg(feature = "storage-measurement")]
+            crate::storage_measurement::queue_for_next_scope(queue_wait);
             let ack = issuer.register(&request, now()?)?;
             protocol::demo_events::emit(protocol::demo_events::Step::GrantRegistered);
             Ok(protocol::encode(&ack)?)
         } else {
             let request = protocol::decode::<IssueRequest>(&body)?;
             protocol::demo_events::emit(protocol::demo_events::Step::RequestReceived);
+            #[cfg(feature = "storage-measurement")]
+            crate::storage_measurement::queue_for_next_scope(queue_wait);
             let result = issuer.issue(&request, now)?;
             protocol::demo_events::emit(protocol::demo_events::Step::IssuanceCompleted);
             Ok(protocol::encode(&result)?)

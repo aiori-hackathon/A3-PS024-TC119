@@ -653,3 +653,24 @@ T07.1 closure: the three-period pilot at cb06af9 reconciled 15 acquisitions,
 and 102.231 ms issuance-HTTP median scoped to the measured flow. Neither number
 is a SQLite/fsync duration. Continue with storage/signing attribution before
 setting an adoption budget or entering the conditional Redis implementation.
+
+## T07.2 detailed attribution - 13 December 2026
+
+Use an opt-in issuer Cargo feature and fixture-only binary mount rather than
+changing normal telemetry schemas, wire fields or storage behavior. Build into
+a separate target directory and bind source/image/binary provenance. Normal
+demo binaries remain intact. Measure actual transaction, lookup, signing-method,
+issuer-core and blocking/mutex queue wall times. Transaction time is not isolated
+fsync, and issuer core is not the full HTTP handler. Explicit scopes and overhead
+are recorded in docs/T07_SQLITE_ATTRIBUTION.md.
+
+Add one exact completed-response retry per accepted batch, with envelope/digest
+retained only in private actor memory. Require equal bytes, no second signing
+stage and unchanged settled allocation/delivery counts. Local numeric measurement
+sequences group serial calls without exporting protocol IDs. Missing/dropped or
+malformed records prevent PASS. Release stderr between event writes so native
+audit progress remains independent.
+
+No Redis adapter, default backend change or media/offline regeneration follows
+from these fixtures alone. Assess the measured opportunity before setting an
+absolute candidate adoption target.

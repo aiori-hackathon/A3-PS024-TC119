@@ -1,10 +1,12 @@
 // TEST ONLY: measured SDK actor; never copied into the presentation/offline kit.
 import {createInterface} from 'node:readline';
 import {performance} from 'node:perf_hooks';
+import {createHash} from 'node:crypto';
 import {createClient,TokenForgeError} from '../web/src/sdk.ts';
 import {createProxyFetch} from './egress-client.mjs';
 import * as c from '../web/src/protocol.ts';
-let ca,policy,client,cookie,csrf,active=null,busy=false;
+let ca,policy,client,cookie,csrf,active=null,busy=false,retryEnabled=false,retryEnvelope=null;
+const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 const peers=new Set(),gateways=new Set();
 const round=n=>Math.round(n*1000)/1000;
 const routes=new Set(['/v2/holder/prepare','/app/admit','/v2/holder/issue']);
@@ -13,7 +15,9 @@ globalThis.fetch=async(url,options)=>{
   const measured=active,start=performance.now(),path=new URL(url).pathname;
   const row=measured?{route:routes.has(path)?path:'other',status:null,duration_ms:null,outcome:'offered'}:null;
   if(row){if(measured.http.length>=12)measured.overflow=true;else measured.http.push(row);}
-  try{const response=await base(url,options);if(row){row.status=response.status;row.outcome=response.ok?'response-ok':'response-refused';}return response;}
+  try{const response=await base(url,options);if(row){row.status=response.status;row.outcome=response.ok?'response-ok':'response-refused';}
+    if(retryEnabled&&active&&path==='/v2/holder/issue'&&response.ok){if(!(options.body instanceof Uint8Array)||options.body.length>20000)throw Error('bounded fixture envelope');retryEnvelope={body:options.body.slice(),responseDigest:digest(new Uint8Array(await response.clone().arrayBuffer()))};}
+    return response;}
   catch{if(row)row.outcome='transport-uncertain';throw new TokenForgeError('TRANSPORT_UNCERTAIN','same-issuance');}
   finally{if(row)row.duration_ms=round(performance.now()-start);}
 };
@@ -33,13 +37,21 @@ async function command(op,input){
     client=await createClient({policy,onEvent});return {configured:true};
   }
   if(!client)throw Error('not configured');
+  if(op==='enable-exact-retry'){if(Object.keys(input).length||retryEnabled)throw Error('fixed opt-in only');retryEnabled=true;return {enabled:true};}
+  if(op==='measure-cached-retry'){
+    if(Object.keys(input).length||!retryEnabled||!retryEnvelope)throw Error('exact envelope unavailable');
+    const start=performance.now();let status=null,identical_response=false,reason=null;
+    try{const response=await base('https://issuer.localhost:8443/v2/holder/issue',{method:'POST',headers:{'content-type':'application/json'},body:retryEnvelope.body,redirect:'error',signal:AbortSignal.timeout(20000)});status=response.status;identical_response=response.ok&&digest(new Uint8Array(await response.arrayBuffer()))===retryEnvelope.responseDigest;if(!identical_response)reason='RETRY_UNCONFIRMED';}
+    catch{reason='RETRY_UNCERTAIN';}
+    return {accepted:status===200&&identical_response,status,identical_response,reason,duration_ms:round(performance.now()-start)};
+  }
   if(op==='path-stats')return {egress_peers:[...peers],gateway_peers:[...gateways]};
   if(op==='status')return {...client.status};
   if(op==='measure-acquire'){
     if(Object.keys(input).length||policy.quota!==5)throw Error('fixed pilot only');
     // Dispose unused old tokens, never the issuer's allocation. This new wallet
     // is created before timing; the next control read then uses this batch.
-    client.dispose();client=await createClient({policy,onEvent});
+    retryEnvelope=null;client.dispose();client=await createClient({policy,onEvent});
     const cpu=process.cpuUsage(),start=performance.now();active={start,http:[],milestones:[],quota_epoch_id:null,overflow:false};
     let accepted=false,count=0,reason=null;
     try{count=await client.acquire({admit,count:5});accepted=count===5;}

@@ -4,17 +4,19 @@ import contract from '../contracts/issuer-storage-evaluation-1.json' with {type:
 import {clientStages} from './demo-events.mjs';
 import {epochId} from '../web/src/protocol.ts';
 import {summary} from './benchmark-stats.mjs';
+import {attributionSchema,unmeasured,validateAttribution} from './issuer-storage-attribution.mjs';
 const finite=n=>Number.isFinite(n)&&n>=0;
 const exact=(o,keys)=>assert.deepEqual(Object.keys(o).sort(),keys.slice().sort());
 export async function validatePilot(report,{requirePass=false}={}){
   const rootKeys=new Set(['schema','contract','profile','state','scored_comparison','at','samples','rounds','unmeasured','source','machine','binary_sha256','images','actor_bundle_sha256','policy','clocks','issuer_limits','issuer_cgroup_before','issuer_cgroup_after','driver_cpu','measured_span_ms','identities_unchanged','common_egress','ledger','source_unchanged','summary','cleanup','elapsed_ms','failure']);
+  const attribution=report.schema===attributionSchema;if(attribution)rootKeys.add('instrumentation');
   assert.ok(Object.keys(report).every(k=>rootKeys.has(k)));
   const scan=(v,depth=0)=>{assert.ok(depth<=12);if(v&&typeof v==='object')for(const [key,item]of Object.entries(v)){assert.ok(!/token_b64|private_key|cookie|voucher_b64|nonce_b64|admission_principal|authorization|password|secret/i.test(key));scan(item,depth+1);}};scan(report);
-  assert.equal(report.schema,'tf-issuer-storage-pilot-1');assert.equal(report.contract,contract.version);
+  assert.ok(['tf-issuer-storage-pilot-1',attributionSchema].includes(report.schema));assert.equal(report.contract,contract.version);
   assert.ok(['PASS','FAIL','INCONCLUSIVE'].includes(report.state));assert.ok(Array.isArray(report.samples)&&report.samples.length<=15);
   assert.equal(report.profile,'S');assert.equal(report.scored_comparison,false);
   for(const sample of report.samples){
-    exact(sample,['round','client','measurement','control_delivered']);assert.ok(contract.pilot.clients.includes(sample.client));assert.ok([1,2,3].includes(sample.round));
+    exact(sample,['round','client','measurement','control_delivered',...(attribution?['cached_retry','issuer_operations']:[])]);assert.ok(contract.pilot.clients.includes(sample.client));assert.ok([1,2,3].includes(sample.round));
     const m=sample.measurement;if(m===null){assert.notEqual(report.state,'PASS');continue;}exact(m,['accepted','count','reason','duration_ms','http','milestones','quota_epoch_id','overflow','cpu_user_us','cpu_system_us','rss_after_bytes']);
     assert.equal(typeof m.accepted,'boolean');assert.equal(typeof sample.control_delivered,'boolean');assert.ok(finite(m.duration_ms));assert.ok(Number.isInteger(m.count)&&m.count>=0&&m.count<=5);
     assert.ok([null,'ADMISSION_DENIED','EXPIRED','TRANSPORT_UNCERTAIN','ACQUISITION_UNCERTAIN','ACQUISITION_UNCONFIRMED'].includes(m.reason));
@@ -24,7 +26,8 @@ export async function validatePilot(report,{requirePass=false}={}){
     for(const row of m.milestones){exact(row,['stage','elapsed_ms']);assert.ok(clientStages.has(row.stage)&&finite(row.elapsed_ms)&&row.elapsed_ms<=m.duration_ms+1);}
   }
   const omitted=report.unmeasured;
-  assert.deepEqual(omitted,contract.unmeasured_in_initial_pilot);
+  assert.deepEqual(omitted,attribution?unmeasured:contract.unmeasured_in_initial_pilot);
+  if(attribution)validateAttribution(report);
   if(report.state==='PASS'){
     assert.equal(report.source.dirty,false);assert.match(report.source.commit,/^[a-f0-9]{40}$/);assert.match(report.source.sha256,/^[a-f0-9]{64}$/);
     exact(report.binary_sha256,['admin','issuer','gateway','example-app']);assert.ok(Object.values(report.binary_sha256).every(x=>/^[a-f0-9]{64}$/.test(x)));

@@ -8,6 +8,7 @@ publish.workspace = true
 [features]
 default = []
 fault-injection = []
+storage-measurement = []
 
 [[example]]
 name = "fault-worker"

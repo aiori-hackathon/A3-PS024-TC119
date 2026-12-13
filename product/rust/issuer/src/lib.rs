@@ -9,5 +9,7 @@ mod separated;
 pub mod server;
 mod signer;
 mod storage;
+#[cfg(feature = "storage-measurement")]
+pub mod storage_measurement;
 pub use ledger::{Allocation, Ledger, LedgerError, ReserveOutcome, Result, StorageStatus};
 pub use signer::{Issuer, Signer, generate_key};
