@@ -2023,3 +2023,11 @@ condition. The real receipt remains explicitly bound to source 7321ec9; no new
 live result is claimed for a lint-only source edit. Local binaries are refreshed
 before opening the updated demo. The old stopped controller was replaced only
 after its completed fence/removal state was checked; its kit remains a fallback.
+
+### Delivery timing decision — 13 December 2026
+
+Krish explicitly deferred rebuilding the offline bundle and refreshing the
+recorded video until the interface and behavior are finalized. Do not start
+those delivery tasks during ongoing feedback changes. Continue using the current
+checkout for live review; preserve the previous frozen kit/video as fallback.
+Resume both delivery tasks together after Krish confirms finalization.
