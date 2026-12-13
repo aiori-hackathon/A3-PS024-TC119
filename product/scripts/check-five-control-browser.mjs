@@ -44,7 +44,7 @@ try{
   const errors=[];page.on('pageerror',()=>errors.push('page-error'));await page.goto(service.url);await page.locator('#phase').filter({hasText:'IDLE'}).waitFor();
   check('private fragment removed',!new URL(page.url()).hash);
   if(flags.includes('--record'))stopRecording=await recordFivePanel(page,directory);
-  async function settle(){await service.controller.job;await page.reload();const expected=service.controller.snapshot().phase;await page.waitForFunction(p=>document.getElementById('phase').textContent.startsWith(p),expected);}
+  async function settle(){await service.controller.job;const selected=await page.locator('#selected').inputValue(),count=await page.locator('#count').inputValue();await page.reload();const expected=service.controller.snapshot().phase;await page.waitForFunction(p=>document.getElementById('phase').textContent.startsWith(p),expected);await page.locator('#selected').selectOption(selected);await page.locator('#count').fill(count);if(stopRecording)await stopRecording.capture();}
   async function click(locator){step='click '+(await locator.textContent());const [response]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/action')&&r.request().method()==='POST'),locator.click()]);check('local action accepted '+report.checks.length,response.status()===202);await settle();}
   const card=label=>page.locator('.client').filter({has:page.getByRole('heading',{name:'Client '+label,exact:true})});
   await click(page.locator('#start'));check('actual five clients',service.controller.runtime.clients.length===5&&await page.locator('.client').count()===5);
@@ -74,7 +74,7 @@ try{
   check('both gateways delivered',routing.a>0&&routing.b>0&&routing.a+routing.b===10);report.routing=routing;
   report.observed={clients:s.clients,counts:s.observation,authority:s.members.authority};
   if(extended){step='metadata inventory';report.sinks=kit?await service.audit():await auditFiveTopology(service.controller.runtime);check('new topology live sink inventory',report.sinks.state==='PASS');}
-  if(kit){await page.locator('#security').scrollIntoViewIfNeeded();await page.locator('#security').click();await page.locator('#security-result').filter({hasText:'RECORDED COMPONENT VALIDATION'}).waitFor();check('offline kit displays complete recorded component evidence',await page.locator('#security-result').textContent().then(t=>t.includes(kit.source_commit)));if(flags.includes('--record'))await page.waitForTimeout(6000);}
+  if(kit){await page.locator('#security').scrollIntoViewIfNeeded();await page.locator('#security').click();await page.locator('#security-result').filter({hasText:'RECORDED COMPONENT VALIDATION'}).waitFor();check('offline kit displays complete recorded component evidence',await page.locator('#security-result').textContent().then(t=>t.includes(kit.source_commit)));if(stopRecording)await stopRecording.capture();}
   await page.screenshot({path:directory+'/panel.png',fullPage:true});
   await click(page.locator('#stop'));s=service.controller.snapshot();check('stop confirms fence and cleanup',s.phase==='STOPPED'&&s.cleanup.fence&&s.cleanup.removed);
   check('no hidden restart',await page.locator('#start').isDisabled());check('no browser errors',errors.length===0);check('source unchanged',JSON.stringify(await source())===JSON.stringify(report.source));
