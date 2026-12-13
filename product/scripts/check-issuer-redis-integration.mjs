@@ -278,7 +278,7 @@ try {
       'maxmemory',
       'port',
       'unixsocketperm',
-    )).stdout.trim().split(/\r?\n/);
+    )).stdout.replace(/\r?\n$/, '').split(/\r?\n/);
     const cfgMap = {};
     for (let i = 0; i + 1 < cfgOut.length; i += 2) cfgMap[cfgOut[i]] = cfgOut[i + 1];
     const cfgOk =
