@@ -7,24 +7,25 @@ import {randomBytes} from 'node:crypto';
 import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as sleep} from 'node:timers/promises';
+import {packaged} from './five-package-config.mjs';
 const execute=promisify(execFile);
 export const context=process.platform==='win32'?['--context','desktop-linux']:[];
 export const docker=(...args)=>execute('docker',[...context,...args],{timeout:45000,maxBuffer:131072});
 export const root=fileURLToPath(new URL('../../',import.meta.url));
-export const rust='tokenforge-product-toolchain:rust-1.89.0',node='node:24.22.1-bookworm-slim';
-export const redis='redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe';
+export const rust=packaged?.images.runtime.reference??'tokenforge-product-toolchain:rust-1.89.0',node=packaged?.images.node.reference??'node:24.22.1-bookworm-slim';
+export const redis=packaged?.images.redis.reference??'redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe';
 export const bind=(source,target)=>['--mount',`type=bind,source=${root+source},target=${target},readonly`];
-export const bin=()=>bind('product/rust/target/debug','/binaries');
-export const common=()=>['--pull=never','--network=none','--read-only','--user','10001:10001','--cap-drop=ALL','--security-opt=no-new-privileges:true','--pids-limit=128','--memory=512m','--tmpfs','/tmp:rw,nosuid,size=32m,uid=10001,gid=10001,mode=0700'];
+export const bin=()=>packaged?[]:bind('product/rust/target/debug','/binaries');
+export const common=(logs=false)=>['--pull=never','--network=none',...(logs?['--log-driver=local','--log-opt=max-size=1m','--log-opt=max-file=1','--log-opt=compress=false']:['--log-driver=none']),'--read-only','--user','10001:10001','--cap-drop=ALL','--security-opt=no-new-privileges:true','--pids-limit=128','--memory=512m','--tmpfs','/tmp:rw,nosuid,size=32m,uid=10001,gid=10001,mode=0700'];
 const version=privateContract.version;
 export class SeparatedRuntime {
   constructor(label,{onCheck=(name,ok)=>assert.ok(ok,name),provision='provision-separated',appOrigin='https://app.example'}={}){assert.ok(['provision-separated','provision-network'].includes(provision));assert.ok(['https://app.example','https://app.localhost:8443'].includes(appOrigin));this.check=onCheck;this.provision=provision;this.appOrigin=appOrigin;this.label=label;this.prefix='tokenforge-t03-'+randomBytes(5).toString('hex');this.volume=this.prefix+'-state';
     this.names=[];this.children=[];this.supervising=false;this.cleanup=false;}
   sub(name,target,ro=false){if(this.nextGeneration)name=({config:'next-config','issuer-key':'next-issuer-key',holder:'next-holder'})[name]??name;return ['--mount',`type=volume,source=${this.volume},target=${target},volume-subpath=${name}${ro?',readonly':''}`];}
-  async helper(action,mounts){return docker('run','--rm',...common(),...bin(),...mounts,rust,'/binaries/examples/separated-fixture',action);}
+  async helper(action,mounts){return docker('run','--rm',...common(),...bin(),...mounts,packaged?.images.operator.reference??rust,'/binaries/examples/separated-fixture',action);}
   async start(role,image,mounts,command,marker,interactive=false){
     const name=this.prefix+'-'+role+(this.nextGeneration?'-next':'');this.names.push(name);
-    const child=spawn('docker',[...context,'run','--name',name,'--label','tokenforge.owner='+this.prefix,'--stop-signal=SIGINT',...(interactive?['-i']:[]),...common(),...mounts,image,...command],{stdio:[interactive?'pipe':'ignore','pipe','pipe']});
+    const child=spawn('docker',[...context,'run','--name',name,'--label','tokenforge.owner='+this.prefix,'--stop-signal=SIGINT',...(interactive?['-i']:[]),...common(!interactive),...mounts,image,...command],{stdio:[interactive?'pipe':'ignore','pipe','pipe']});
     this.children.push(child);let out='';
     await new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>reject(Error(role+' readiness timeout')),30000);

@@ -21,6 +21,10 @@ matching origin/replay counts and per-principal allowance checks. The
 wallets with explicit Start/Stop, request counts and independent observations.
 The refreshed offline release and complete presentation integration remain T06;
 the historical compact release below remains the accepted fallback.
+The current replacement startup sequence is in
+[FINALS_TOPOLOGY_RUNBOOK.md](docs/FINALS_TOPOLOGY_RUNBOOK.md), with the updated
+[metadata inventory](docs/TOPOLOGY_PRIVACY.md). The T06 source freeze is not
+offline acceptance; the new kit and media require their own recorded checks.
 
 Start with [supported scope and evidence boundaries](docs/SUPPORTED_SCOPE.md).
 Component-stage records below describe their original modes and checks; managed

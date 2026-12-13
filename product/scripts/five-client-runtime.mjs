@@ -4,18 +4,21 @@ import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {readFile,mkdir,unlink} from 'node:fs/promises';
 import {SeparatedRuntime,docker,context,root,node,common,bind} from './separated-runtime.mjs';
-import {attachJsonLineRpc} from './shared-egress.mjs';
-const tlsImage='tokenforge-product-tls:finals',cryptoImage='tokenforge-product:finals';
+import {attachJsonLineRpc} from './actor-rpc.mjs';
+import {packaged} from './five-package-config.mjs';
+const tlsImage=packaged?.images.tls.reference??'tokenforge-product-tls:finals',cryptoImage=packaged?.images.runtime.reference??'tokenforge-product:finals';
 export class FiveClientRuntime extends SeparatedRuntime {
   constructor(options={}) {
     super('five-clients',{...options,provision:'provision-network',appOrigin:'https://app.localhost:8443'});
     this.deferCoordinator=true; // Stage network actors before starting safety leases.
+    this.nativeBrowserProbe=options.nativeBrowserProbe===true;this.beforeActivate=options.beforeActivate;
     this.prefix=this.prefix.replace('t03','t04');this.volume=this.prefix+'-state';
     this.networks=[];this.clients=[];this.bundle='product/.runtime/'+this.prefix+'-client.mjs';
+    if(packaged)this.bundle='product/control/client-bundle.mjs';
   }
-  async network(label) {
+  async network(label,{internal=true}={}) {
     const name=this.prefix+'-net-'+label;
-    await docker('network','create','--internal','--label','tokenforge.owner='+this.prefix,name);
+    await docker('network','create',...(internal?['--internal']:[]),'--label','tokenforge.owner='+this.prefix,name);
     this.networks.push(name);return name;
   }
   async inspect(name) {
@@ -26,7 +29,7 @@ export class FiveClientRuntime extends SeparatedRuntime {
     const name=this.prefix+'-'+role;this.names.push(name);
     const limits=common().filter(value=>value!=='--network=none');
     await docker('create','--name',name,'--label','tokenforge.owner='+this.prefix,
-      ...(interactive?['-i']:[]),...limits,'--network',network,'--network-alias',alias,...mounts,image,...args);
+      ...(interactive?['-i']:[]),...limits,...(role==='proxy'&&this.nativeBrowserProbe?['--publish','127.0.0.1::8080']:[]),'--network',network,'--network-alias',alias,...mounts,image,...args);
     if(!interactive){await docker('start',name);return {name};}
     const child=spawn('docker',[...context,'start','--attach','--interactive',name],{stdio:['pipe','pipe','pipe']});
     child.stderr.resume();this.children.push(child);
@@ -50,11 +53,14 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
       '--entrypoint','cat',cryptoImage,'/operator/ca.crt')).stdout;
   }
   async startNetwork() {
+    if(packaged)for(const image of Object.values(packaged.images)){
+      const actual=JSON.parse((await docker('image','inspect',image.reference)).stdout)[0];assert.equal(actual.Id,image.id,'frozen image identity');
+    }
     for(const image of [node,tlsImage])await docker('image','inspect',image);
     await mkdir(root+'product/.runtime',{recursive:true});
-    const require=createRequire(new URL('../web/package.json',import.meta.url));
+    if(!packaged){const require=createRequire(new URL('../web/package.json',import.meta.url));
     await require('esbuild').build({entryPoints:[root+'product/scripts/egress-client.mjs'],outfile:root+this.bundle,
-      bundle:true,platform:'browser',external:['node:*'],format:'esm',target:'es2022',legalComments:'eof'});
+      bundle:true,platform:'browser',external:['node:*'],format:'esm',target:'es2022',legalComments:'eof'});}
     this.stage='provision';await this.provisionState();assert.equal(this.seed.codes.length,5);assert.equal(new Set(this.seed.codes).size,5);
     this.stage='certificates';await this.certificates();this.stage='backend';await this.startGeneration();
     this.stage='networks';
@@ -65,7 +71,9 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
     await docker('run','--rm',...common(),...tlsMounts,'--entrypoint','nginx',tlsImage,'-t');
     this.tls=await this.createNetworkService('tls',this.egress,tlsImage,tlsMounts,[]);
     await docker('exec',this.tls.name,'nginx','-t');
-    this.stage='proxy';this.proxy=await this.actor('proxy',this.clientNetworks[0],'product/scripts/egress-network.mjs',['proxy','--direct-tls'],true);
+    const proxyNetwork=this.nativeBrowserProbe?await this.network('native-browser-probe',{internal:false}):this.clientNetworks[0];
+    this.stage='proxy';this.proxy=await this.actor('proxy',proxyNetwork,'product/scripts/egress-network.mjs',['proxy','--direct-tls'],true);
+    if(this.nativeBrowserProbe)await docker('network','connect','--alias','proxy',this.clientNetworks[0],this.proxy.name);
     await docker('network','connect',this.egress,this.proxy.name);
     for(const net of this.clientNetworks.slice(1))await docker('network','connect','--alias','proxy',net,this.proxy.name);
     this.stage='clients';for(const [i,name]of ['a','b','c','d','e'].entries())this.clients.push(await this.actor('client-'+name,this.clientNetworks[i],this.bundle));
@@ -81,6 +89,8 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
       this.clientIps.push(info.NetworkSettings.Networks[this.clientNetworks[i]].IPAddress);
       await client.call('transport-init',{ca:this.ca,policy:this.seed.policy});
     }
+    if(this.nativeBrowserProbe){const port=(await this.inspect(this.proxy.name)).NetworkSettings.Ports['8080/tcp'];assert.equal(port.length,1);assert.equal(port[0].HostIp,'127.0.0.1');this.nativeProxyPort=Number(port[0].HostPort);}
+    if(this.beforeActivate)await this.beforeActivate(this);
     this.stage='activation';await this.startCoordinator();
     this.identity=await this.serviceIdentity();this.stage=null;
   }
@@ -113,7 +123,7 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
         assert.equal(info.Labels?.['tokenforge.owner'],this.prefix);await docker('network','rm',name);
       }catch(e){failed??=e;}
     }
-    await unlink(root+this.bundle).catch(()=>{});
+    if(!packaged)await unlink(root+this.bundle).catch(()=>{});
     if(failed){this.cleanup=false;throw failed;}
   }
 }

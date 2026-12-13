@@ -6,6 +6,9 @@ import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 import {FiveClientController,ControlError} from './five-client-controller.mjs';
 import {validateFiveClientReport} from './five-client-report.mjs';
+import {readSecurityReceipt} from './five-security-receipt.mjs';
+import {packaged} from './five-package-config.mjs';
+import {verifyFiveRelease} from './verify-five-release.mjs';
 const assets=new URL('../control/',import.meta.url),evidence=new URL('../evidence/',import.meta.url);
 const equal=(a,b)=>typeof a==='string'&&a.length===b.length&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 async function jsonBody(req){
@@ -28,6 +31,7 @@ async function topologyReceipt(){
   return {recorded:false};
 }
 export async function createControlServer({controller=new FiveClientController(),port=8787,observeMs=15000}={}){
+  if(packaged)await verifyFiveRelease(fileURLToPath(new URL('../../',import.meta.url)));
   const bootstrap=randomBytes(32).toString('hex'),session=randomBytes(32).toString('hex'),csrf=randomBytes(32).toString('hex');
   const content=new Map();for(const [path,name,type]of [['/','index.html','text/html'],['/control.js','control.js','text/javascript'],['/control.css','control.css','text/css']])content.set(path,{body:await readFile(new URL(name,assets)),type});
   let origin,closing=false;
@@ -50,6 +54,7 @@ export async function createControlServer({controller=new FiveClientController()
       if(!cookies.some(x=>equal(x,'tf_control='+session)))throw new ControlError('LOCAL_AUTH_REQUIRED',401);
       if(req.method==='GET'&&req.url==='/api/state'){send(200,{...controller.snapshot(),csrf});return;}
       if(req.method==='GET'&&req.url==='/api/receipt'){send(200,await topologyReceipt());return;}
+      if(req.method==='GET'&&req.url==='/api/security'){send(200,await readSecurityReceipt(fileURLToPath(evidence)));return;}
       if(req.method==='POST'&&req.url==='/api/action'){
         if(req.headers.origin!==origin||!equal(req.headers['x-tokenforge-csrf'],csrf))throw new ControlError('LOCAL_CSRF_REQUIRED',403);
         send(202,controller.submit(await jsonBody(req)));return;

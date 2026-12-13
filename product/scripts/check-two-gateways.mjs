@@ -144,5 +144,6 @@ const report={schema:'tf-two-gateways-2',status:failure?'FAIL':complete?'PASS':'
   scope:'local format3 fixed-member authority; UDS SDK adapter; no TLS, five-client network or HA acceptance',...(failure?{failure}:{})};
 const dir=new URL('../evidence/',import.meta.url);await mkdir(dir,{recursive:true});const out=fileURLToPath(new URL('two-gateways.json',dir));
 await writeFile(out+'.tmp',JSON.stringify(report,null,2)+'\n');await rename(out+'.tmp',out);
+await writeFile(out.slice(0,-5)+'.sha256',createHash('sha256').update(await readFile(out)).digest('hex')+'\n');
 console.log(JSON.stringify({status:report.status,cases:cases.length,checks:checks.length,...(failure?{failure}:{})}));
 if(failure)process.exitCode=1;

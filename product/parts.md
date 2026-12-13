@@ -1831,3 +1831,34 @@ change, which is checked separately in the final UI journey.
   attempts remain failed evidence. The staging-order correction and honest
   process-versus-authority display do not promise that a heavily stalled host
   cannot later lose a safety lease. Next: **T06**, then the measured **T07** decision.
+
+## Topology T06 source checkpoint - 13 December 2026
+
+T06 is in progress, not accepted by this source checkpoint. Added pure-Node
+packaged runtime configuration, extracted bounded actor RPC from the legacy
+shared-egress driver, clean-source kit builder/import/verifiers, precompiled
+client packaging and production-versus-lab-operator image separation. Added
+finite mount/log inventory, separate native Chrome boundary checks, recorded
+component evidence display and fallback capture. Updated architecture source,
+deck source, speech, current privacy inventory and operational runbook; earlier
+compact documents are explicitly historical.
+
+Development evidence: 41 main checks + 11 native boundary checks + 77 metadata
+inventory checks passed in `five-control-1797143612274`. Controller checks are
+44 PASS, legacy RPC/proxy checks 63 PASS, integrity fixtures 11 PASS. Cached
+Rust release workspace binaries/examples compiled successfully with no download.
+These development checks are not clean offline-kit acceptance.
+
+Corrected during development: Docker local logs reject max-file=1 with default
+compression, so compression is explicitly disabled; failed-start cleanup no
+longer runs twice; native probe port mappings require a dedicated test-only
+proxy-ingress bridge because Docker internal networks do not publish them; a
+Chrome certificate-error page could interrupt immediate certificate-manager
+navigation, so initialization now uses a fresh page. No certificate checks or
+short authority leases were weakened. Earlier failed attempts remain failed.
+
+Next after this source checkpoint: complete nine-case lifecycle campaign;
+build and verify five-image kit from clean source; import/run its actual copied
+controller with native boundaries, metadata inventory and recording; generate
+and visually verify PPT/PDF; bind media to the kit; record final technical
+acceptance and remaining human gates. Do not call this checkpoint finals-ready.

@@ -1,3 +1,5 @@
+> Historical compact-deployment reference. For the separate five-client finals topology use [FINALS_TOPOLOGY_RUNBOOK.md](FINALS_TOPOLOGY_RUNBOOK.md) and [TOPOLOGY_PRIVACY.md](TOPOLOGY_PRIVACY.md). Original receipts below retain their original source/scope.
+
 # TokenForge Finals Presenter Runbook (F06)
 
 This runbook defines the exact practical presentation sequence, offline setup,

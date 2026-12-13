@@ -40,6 +40,8 @@ f.failActor();s=await act(c,{action:'observe'});check('actor loss wallet unknown
 f.expire();check('expired separate from stopped',c.snapshot().phase==='EXPIRED'&&c.runtime===f.runtime);assert.throws(()=>c.submit({action:'access',client:'B',count:1}));checks++;
 s=await act(c,{action:'stop'});check('fence and cleanup',s.phase==='STOPPED'&&s.cleanup.fence&&s.cleanup.removed);assert.throws(()=>c.submit({action:'start'}));checks++;
 check('stopped remains stopped after expiry',s.clients.every(c=>c.state==='stopped'&&c.available===null));
+const startFailure=fixture();let cleanups=0;startFailure.runtime.startNetwork=async()=>{throw Error('synthetic setup failure');};startFailure.runtime.finish=async()=>{cleanups++;startFailure.runtime.cleanup=true;};
+await act(startFailure.controller,{action:'start'});await startFailure.controller.close();check('failed-start cleanup is not repeated',cleanups===1&&startFailure.controller.snapshot().cleanup.removed);
 const stopFailure=fixture();await act(stopFailure.controller,{action:'start'});stopFailure.runtime.fence=async()=>({fence_complete:false});
 s=await act(stopFailure.controller,{action:'stop'});check('incomplete fence cannot look stopped',s.phase==='UNCERTAIN'&&!s.cleanup.fence&&s.cleanup.removed);
 const u=fixture();await act(u.controller,{action:'start'});u.uncertainAccess();s=await act(u.controller,{action:'access',client:'A',count:51});

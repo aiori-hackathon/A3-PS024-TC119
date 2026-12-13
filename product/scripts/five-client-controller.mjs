@@ -33,7 +33,7 @@ export class FiveClientController {
   submit(input){
     const action=validateAction(input);if(this.busy)throw new ControlError('ACTION_IN_PROGRESS',409);
     if(action.action==='start'&&this.started)throw new ControlError('RUN_ALREADY_CREATED',409);
-    if(action.action==='stop'&&(!this.runtime||this.phase==='STOPPED'))throw new ControlError('NO_ACTIVE_RUN',409);
+    if(action.action==='stop'&&(!this.runtime||this.phase==='STOPPED'||this.cleanup.removed))throw new ControlError('NO_ACTIVE_RUN',409);
     if(!['start','stop'].includes(action.action)&&!['RUNNING','FENCED'].includes(this.phase))throw new ControlError('RUN_NOT_AVAILABLE',409);
     if(['acquire','access','alias'].includes(action.action)&&(this.phase!=='RUNNING'||this.now()>=this.policy.end))throw new ControlError('ALLOWANCE_CLOSED',409);
     if(action.action==='alias'&&this.clients[0].available!==0)throw new ControlError('ALIAS_REQUIRES_EMPTY_A',409);
@@ -75,7 +75,8 @@ export class FiveClientController {
         this.policy={quota:policy.quota,start:policy.window_start_ms,end:policy.window_end_ms};
         for(let i=0;i<5;i++)await this.runtime.clients[i].call('setup',{ca:this.runtime.ca,policy,code:this.runtime.seed.codes[i]});
         this.phase='RUNNING';await this.observe();this.event(action,null,this.phase==='RUNNING'?'SERVICES_RUNNING':'AUTHORITY_CLOSED');
-      }catch{
+      }catch(error){
+        this.startupFailure={stage:this.runtime.stage??'startup',code:typeof error.code==='number'?error.code:null};
         try{await this.runtime.finish();this.cleanup.removed=this.runtime.cleanup===true;}catch{/* retain uncertainty */}
         this.phase='UNCERTAIN';throw Error('start unavailable');
       }
@@ -113,7 +114,7 @@ export class FiveClientController {
   }
   async close(){
     await this.job;
-    if(this.runtime&&this.phase!=='STOPPED'){
+    if(this.runtime&&this.phase!=='STOPPED'&&!this.cleanup.removed){
       this.busy=true;try{await this.execute({action:'stop'});}finally{this.busy=false;}
     }
   }

@@ -505,3 +505,28 @@ that avoidable exposure without lengthening safety leases or allowing acceptance
 before explicit activation. Same-generation reopening after closure remains
 forbidden. The specific expiry source in the observed closed run was not exported
 by the Rust coordinator, so it is not attributed to one member without evidence.
+
+## T06 source freeze - 13 December 2026 (acceptance still pending)
+
+The replacement kit uses five frozen images: production Rust services, a
+separate trusted lab provisioner, Node SDK actors, Nginx and replay Redis. It
+precompiles the SDK actor and removes the runtime dependency on esbuild,
+node_modules, Rust sources and the compiler image. Legacy compact image tags
+and bundles are preserved. An optional immutable package config pins image IDs;
+CLI import and startup verify the trusted file manifest.
+
+Private interactive RPC logging is disabled. Noninteractive service startup
+logs use bounded local logging (one 1 MiB file, compression disabled). The
+fourteen-container live inventory scopes its seven named canaries and never
+claims a finalized-token or forensic-erasure audit. Native Chrome boundary
+acceptance uses an explicitly additional proxy-ingress bridge and loopback-only
+port in test mode; normal five-client presentation topology stays internal.
+Disposable profile trust is removed; Windows/user CA trust is never changed.
+
+Holder/recovery outcomes are displayed only from complete checksum-verified
+nine-case component evidence, clearly labelled recorded. This avoids presenting
+another test fixture's activity as live panel actions. No new protocol, token
+format, replay behavior, SQLite durability or Rust source was changed in T06.
+The deck generator and new runbook describe the actual separate topology.
+Generated PPT/PDF/video replacement and frozen-kit acceptance occur AFTER this
+source freeze. Human rehearsals and physical disconnection remain human gates.
