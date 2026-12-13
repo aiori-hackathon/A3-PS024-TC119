@@ -1,0 +1,2375 @@
+{
+  "schema": "tf-issuer-storage-pilot-1",
+  "contract": "TF-ISSUER-STORE-EVALUATION-1.0.0",
+  "profile": "S",
+  "state": "PASS",
+  "scored_comparison": false,
+  "at": "2026-12-13T15:01:10.573Z",
+  "samples": [
+    {
+      "round": 1,
+      "client": "A",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 376.156,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 16.344,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 11.382,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 10.312,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.949,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.799,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 17.841,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 104.904,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 1.572
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 25.46
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 65.391
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 65.991
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 81.358
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 104.158
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 104.561
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 119.267
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 140.569
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 140.911
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 154.976
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 176.754
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 177.221
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 190.26
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 212.156
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 237.111
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 348.102
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 376.151
+          }
+        ],
+        "quota_epoch_id": "77e965e6c45001d1b9da01b23d1ac6fe5221491f2e17d6ea2ad4faefa82b1f43",
+        "overflow": false,
+        "cpu_user_us": 276806,
+        "cpu_system_us": 46002,
+        "rss_after_bytes": 80166912
+      },
+      "control_delivered": true
+    },
+    {
+      "round": 1,
+      "client": "B",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 354.225,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.171,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 11.229,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 11.164,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.118,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.334,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 14.029,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 101.991,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 0.967
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 14.864
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 50.394
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 50.975
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 65.917
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 89.056
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 89.551
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 104.958
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 127.869
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 128.223
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 140.765
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 163
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 163.453
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 176.106
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 198.089
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 218.635
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 327.236
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 354.22
+          }
+        ],
+        "quota_epoch_id": "77e965e6c45001d1b9da01b23d1ac6fe5221491f2e17d6ea2ad4faefa82b1f43",
+        "overflow": false,
+        "cpu_user_us": 267423,
+        "cpu_system_us": 32262,
+        "rss_after_bytes": 80302080
+      },
+      "control_delivered": true
+    },
+    {
+      "round": 1,
+      "client": "C",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 350.857,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 10.475,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.014,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.172,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.291,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.34,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 14.455,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 103.136,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 0.978
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 16.645
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 50.305
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 50.7
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 63.734
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 86.408
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 86.906
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 100.026
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 122.966
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 123.35
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 136.417
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 157.867
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 158.365
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 171.217
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 193.28
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 214.373
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 324.886
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 350.852
+          }
+        ],
+        "quota_epoch_id": "77e965e6c45001d1b9da01b23d1ac6fe5221491f2e17d6ea2ad4faefa82b1f43",
+        "overflow": false,
+        "cpu_user_us": 266705,
+        "cpu_system_us": 28324,
+        "rss_after_bytes": 79634432
+      },
+      "control_delivered": true
+    },
+    {
+      "round": 1,
+      "client": "D",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 383.564,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 10.367,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 12.644,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 12.82,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 11.579,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.845,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 15.126,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 101.795,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 0.816
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 16.174
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 61.879
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 62.518
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 80.353
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 109.626
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 110.229
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 129.146
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 151.083
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 151.542
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 167.059
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 190.407
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 190.86
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 203.652
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 226.317
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 247.633
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 356.64
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 383.559
+          }
+        ],
+        "quota_epoch_id": "77e965e6c45001d1b9da01b23d1ac6fe5221491f2e17d6ea2ad4faefa82b1f43",
+        "overflow": false,
+        "cpu_user_us": 312668,
+        "cpu_system_us": 37140,
+        "rss_after_bytes": 80179200
+      },
+      "control_delivered": true
+    },
+    {
+      "round": 1,
+      "client": "E",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 352.245,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.993,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.597,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.899,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.813,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.389,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 13.736,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 102.992,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 0.922
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 15.523
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 51.069
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 51.646
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 64.078
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 88.409
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 88.815
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 101.743
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 125.091
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 125.478
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 138.218
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 160.284
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 160.711
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 173.728
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 195.515
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 215.336
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 325
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 352.241
+          }
+        ],
+        "quota_epoch_id": "77e965e6c45001d1b9da01b23d1ac6fe5221491f2e17d6ea2ad4faefa82b1f43",
+        "overflow": false,
+        "cpu_user_us": 281354,
+        "cpu_system_us": 26332,
+        "rss_after_bytes": 80175104
+      },
+      "control_delivered": true
+    },
+    {
+      "round": 2,
+      "client": "A",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 361.653,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 12.905,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 14.555,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 11.425,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 10.233,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.78,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 16.822,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 102.163,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 0.558
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 20.503
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 52.546
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 53.133
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 75.99
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 100.602
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 100.968
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 115.858
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 137.716
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 138.055
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 152.113
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 173.076
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 173.612
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 186.11
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 206.96
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 228.966
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 336.382
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 361.647
+          }
+        ],
+        "quota_epoch_id": "ed5bddc4fdc063778e6b6d3f4d8089df9beabfff6ecfca6451ca6f982e12db6e",
+        "overflow": false,
+        "cpu_user_us": 220815,
+        "cpu_system_us": 13992,
+        "rss_after_bytes": 81629184
+      },
+      "control_delivered": true
+    },
+    {
+      "round": 2,
+      "client": "B",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 323.114,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.599,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.04,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.871,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.263,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.425,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 14.551,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 101.55,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 0.235
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 13.026
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 35.557
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 35.949
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 47.178
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 68.645
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 69.138
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 81.266
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 102.818
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 103.175
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 114.723
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 135.949
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 136.55
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 149.133
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 170.953
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 190.7
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 297.09
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 323.107
+          }
+        ],
+        "quota_epoch_id": "ed5bddc4fdc063778e6b6d3f4d8089df9beabfff6ecfca6451ca6f982e12db6e",
+        "overflow": false,
+        "cpu_user_us": 193947,
+        "cpu_system_us": 14033,
+        "rss_after_bytes": 81707008
+      },
+      "control_delivered": true
+    },
+    {
+      "round": 2,
+      "client": "C",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 333.3,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.751,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.363,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.351,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.335,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 10.803,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 14.459,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 102.231,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 0.269
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 13.268
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 35.745
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 36.131
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 47.821
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 70.39
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 70.682
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 82.161
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 104.372
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 104.834
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 116.299
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 137.999
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 138.436
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 152.206
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 174.533
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 195.678
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 303.378
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 333.293
+          }
+        ],
+        "quota_epoch_id": "ed5bddc4fdc063778e6b6d3f4d8089df9beabfff6ecfca6451ca6f982e12db6e",
+        "overflow": false,
+        "cpu_user_us": 187045,
+        "cpu_system_us": 28670,
+        "rss_after_bytes": 81969152
+      },
+      "control_delivered": true
+    },
+    {
+      "round": 2,
+      "client": "D",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 324.48,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.821,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.486,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.892,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.247,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.506,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 14.568,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 102.357,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 0.229
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 12.419
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 34.359
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 34.633
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 47.398
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 69.286
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 69.767
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 81.91
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 103.625
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 104.087
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 116.555
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 138.521
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 139.057
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 150.743
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 172.498
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 191.731
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 299.283
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 324.473
+          }
+        ],
+        "quota_epoch_id": "ed5bddc4fdc063778e6b6d3f4d8089df9beabfff6ecfca6451ca6f982e12db6e",
+        "overflow": false,
+        "cpu_user_us": 191903,
+        "cpu_system_us": 12322,
+        "rss_after_bytes": 82366464
+      },
+      "control_delivered": true
+    },
+    {
+      "round": 2,
+      "client": "E",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 329.799,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.379,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 11.333,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.907,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.64,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.1,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 13.583,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 102.735,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 0.206
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 11.92
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 34.223
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 34.606
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 49.341
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 72.202
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 72.576
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 85.063
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 106.755
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 107.165
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 119.562
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 141.698
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 142.232
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 154.572
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 176.246
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 196.022
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 303.575
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 329.791
+          }
+        ],
+        "quota_epoch_id": "ed5bddc4fdc063778e6b6d3f4d8089df9beabfff6ecfca6451ca6f982e12db6e",
+        "overflow": false,
+        "cpu_user_us": 189770,
+        "cpu_system_us": 22160,
+        "rss_after_bytes": 81764352
+      },
+      "control_delivered": true
+    },
+    {
+      "round": 3,
+      "client": "A",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 330.643,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 12.896,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 10.416,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.066,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.543,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.41,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 15.057,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 100.742,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 0.356
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 17.725
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 42.343
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 42.779
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 57.499
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 80.201
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 80.736
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 92.952
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 113.875
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 114.157
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 125.904
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 146.649
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 146.956
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 160.078
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 181.096
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 200.419
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 306.409
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 330.638
+          }
+        ],
+        "quota_epoch_id": "b6c87d4ec76a53f98bfa74a6ae8d1729683242d574059f4e2309682fde352f1d",
+        "overflow": false,
+        "cpu_user_us": 195184,
+        "cpu_system_us": 4288,
+        "rss_after_bytes": 82284544
+      },
+      "control_delivered": true
+    },
+    {
+      "round": 3,
+      "client": "B",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 358.988,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.118,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 12.576,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.882,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.454,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.697,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 13.334,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 123.939,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 0.211
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 11.443
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 32.501
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 32.816
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 48.312
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 69.847
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 70.297
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 83.514
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 105.284
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 105.562
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 117.101
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 138.282
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 138.709
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 150.225
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 171.499
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 189.094
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 323.613
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 358.982
+          }
+        ],
+        "quota_epoch_id": "b6c87d4ec76a53f98bfa74a6ae8d1729683242d574059f4e2309682fde352f1d",
+        "overflow": false,
+        "cpu_user_us": 198843,
+        "cpu_system_us": 8281,
+        "rss_after_bytes": 82755584
+      },
+      "control_delivered": true
+    },
+    {
+      "round": 3,
+      "client": "C",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 350.16,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 14.745,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.521,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 10.891,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.144,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 10.09,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 15.205,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 106.613,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 0.579
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 20.985
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 47.462
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 47.885
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 60.305
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 81.49
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 81.834
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 96.271
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 119.544
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 120.047
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 132.794
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 154.366
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 154.676
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 168.497
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 193.572
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 213.556
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 324.84
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 350.155
+          }
+        ],
+        "quota_epoch_id": "b6c87d4ec76a53f98bfa74a6ae8d1729683242d574059f4e2309682fde352f1d",
+        "overflow": false,
+        "cpu_user_us": 199031,
+        "cpu_system_us": 12462,
+        "rss_after_bytes": 83148800
+      },
+      "control_delivered": true
+    },
+    {
+      "round": 3,
+      "client": "D",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 327.958,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.251,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.462,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.327,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.521,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 11.273,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 14.842,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 100.98,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 0.27
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 12.554
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 35.473
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 35.81
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 47.434
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 69.487
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 69.879
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 81.991
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 103.245
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 103.53
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 115.397
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 140.1
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 140.443
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 154.523
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 176.822
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 195.865
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 302.62
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 327.954
+          }
+        ],
+        "quota_epoch_id": "b6c87d4ec76a53f98bfa74a6ae8d1729683242d574059f4e2309682fde352f1d",
+        "overflow": false,
+        "cpu_user_us": 190264,
+        "cpu_system_us": 8525,
+        "rss_after_bytes": 83415040
+      },
+      "control_delivered": true
+    },
+    {
+      "round": 3,
+      "client": "E",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 338.155,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 7.902,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.457,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.108,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.161,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 12.752,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 15.297,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 100.09,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 0.204
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 11.141
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 32.056
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 32.441
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 43.664
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 64.455
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 64.883
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 75.989
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 97.743
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 98.015
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 108.929
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 143.417
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 144.029
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 161.103
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 186.132
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 207.99
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 313.275
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 338.149
+          }
+        ],
+        "quota_epoch_id": "b6c87d4ec76a53f98bfa74a6ae8d1729683242d574059f4e2309682fde352f1d",
+        "overflow": false,
+        "cpu_user_us": 193611,
+        "cpu_system_us": 14990,
+        "rss_after_bytes": 82550784
+      },
+      "control_delivered": true
+    }
+  ],
+  "rounds": [
+    {
+      "round": 1,
+      "start_ms": 1797174120000,
+      "end_ms": 1797174180000,
+      "before": {
+        "origin_arrivals": 0,
+        "origin_served": 0,
+        "origin_active": 0,
+        "spends": 0
+      },
+      "after": {
+        "origin_arrivals": 5,
+        "origin_served": 5,
+        "origin_active": 0,
+        "spends": 5
+      },
+      "authority": "ACTIVE"
+    },
+    {
+      "round": 2,
+      "start_ms": 1797174180000,
+      "end_ms": 1797174240000,
+      "before": {
+        "origin_arrivals": 5,
+        "origin_served": 5,
+        "origin_active": 0,
+        "spends": 5
+      },
+      "after": {
+        "origin_arrivals": 10,
+        "origin_served": 10,
+        "origin_active": 0,
+        "spends": 10
+      },
+      "authority": "ACTIVE"
+    },
+    {
+      "round": 3,
+      "start_ms": 1797174240000,
+      "end_ms": 1797174300000,
+      "before": {
+        "origin_arrivals": 10,
+        "origin_served": 10,
+        "origin_active": 0,
+        "spends": 10
+      },
+      "after": {
+        "origin_arrivals": 15,
+        "origin_served": 15,
+        "origin_active": 0,
+        "spends": 15
+      },
+      "authority": "ACTIVE"
+    }
+  ],
+  "unmeasured": [
+    "backend_only_handler_time",
+    "registration_transaction_time",
+    "reservation_transaction_time",
+    "completion_transaction_time",
+    "fsync_time",
+    "cached_retry_latency",
+    "saturated_throughput"
+  ],
+  "source": {
+    "commit": "cb06af9c0355e6256735e8ed9971ab23a0a42119",
+    "dirty": false,
+    "sha256": "dfca96c8a03470fefb76e0c9fa45fe607c06610b42a6d5a7039779d26caeab2e"
+  },
+  "machine": {
+    "docker_version": "29.10.1",
+    "docker_os": "linux",
+    "docker_arch": "x86_64",
+    "docker_cpus": 12,
+    "docker_memory_bytes": 8156631040,
+    "docker_kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "driver_node": "v24.22.1",
+    "driver_cpu_model": "12th Gen Intel(R) Core(TM) i5-1235U",
+    "driver_logical_cpus": 12,
+    "driver_total_memory_bytes": 16832090112,
+    "driver_os_release": "10.0.26300",
+    "power_and_thermal_state": "not-collected"
+  },
+  "binary_sha256": {
+    "admin": "89bbb7d61cc37cdc9cdf7e604390bd8745baaae35aca0d0dcbee6c584b415ca3",
+    "issuer": "beaf4584c0c6f6c3424f3f572331bf449812eb325b5360d0eee5bccfac9c3925",
+    "gateway": "28c0c59da9ffd65c5018980b15f99525e45b4b22c0dc7521e37a034c013d7fa6",
+    "example-app": "0f00be2dfb504fa70c9b23efcac201259f209a91653735f2118bc904d706db1f"
+  },
+  "images": {
+    "tokenforge-product-toolchain:rust-1.89.0": "sha256:513f2e6bd64d1fe580ca1826c98f883a9939aae4eb11f8fef9e678f6a5c9ce3e",
+    "tokenforge-product:finals": "sha256:3bee9615b856be40fd15fcb7f1a3a7d1b5063066ba05c6861e3e2245b0c6d863",
+    "tokenforge-product-tls:finals": "sha256:1b853c6b0664504e084ac2b1bd403ec70bb85c166b3affb61caae7cfe5db4b54",
+    "node:24.22.1-bookworm-slim": "sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205",
+    "redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe": "sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"
+  },
+  "actor_bundle_sha256": "23e0d516772b1c6ae859f816a1bf4f8b8c5664b463eba64a5c24367e639801bd",
+  "policy": {
+    "service_id": "separated-fca45b9fb933e1da0cdfc2acab83520c",
+    "policy_digest": "5d23b8bcdb732cff1d7046f8109b39616c22553280f68a137510b0f0b867eeb7",
+    "generation_id": "fca45b9fb933e1da0cdfc2acab83520c"
+  },
+  "clocks": {
+    "quota_period_ms": 60000,
+    "voucher_ttl_ms": 30000,
+    "token_ttl_ms": 120000,
+    "generation_ms": 3600000
+  },
+  "issuer_limits": {
+    "memory_bytes": 536870912,
+    "pids_limit": 128,
+    "cgroup_namespace": "private"
+  },
+  "issuer_cgroup_before": {
+    "cpu": {
+      "usage_usec": 222988,
+      "user_usec": 104667,
+      "system_usec": 118320,
+      "nr_periods": 0,
+      "nr_throttled": 0,
+      "throttled_usec": 0
+    },
+    "lifetime_peak_memory_bytes": 17215488
+  },
+  "driver_cpu": {
+    "user": 704000,
+    "system": 453000
+  },
+  "measured_span_ms": 154160.7641,
+  "issuer_cgroup_after": {
+    "cpu": {
+      "usage_usec": 4317100,
+      "user_usec": 2633762,
+      "system_usec": 1683338,
+      "nr_periods": 0,
+      "nr_throttled": 0,
+      "throttled_usec": 0
+    },
+    "lifetime_peak_memory_bytes": 19955712
+  },
+  "identities_unchanged": true,
+  "common_egress": true,
+  "ledger": {
+    "journal_mode": "wal",
+    "writer_synchronous_policy": "FULL (2)",
+    "writer_policy_evidence": "frozen-source-storage-rs-enforced",
+    "grants": 15,
+    "allocated_tokens": 75,
+    "grant_tokens": 75,
+    "completed_operations": 15,
+    "reserved_operations": 0,
+    "allocation_rows": 15,
+    "generation_rows": 1
+  },
+  "source_unchanged": true,
+  "summary": {
+    "sdk_acquisition": {
+      "count": 15,
+      "min_ms": 323.114,
+      "p50_ms": 350.16,
+      "p95_ms": 383.564,
+      "p99_ms": null,
+      "max_ms": 383.564,
+      "histogram": {
+        "upper_bounds_ms": [
+          0.1,
+          0.25,
+          0.5,
+          1,
+          2,
+          5,
+          10,
+          20,
+          50,
+          100,
+          200,
+          500,
+          1000,
+          2000,
+          5000,
+          10000
+        ],
+        "counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          15,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "quantile_method": "exact nearest rank; p99 suppressed below 10000 successes"
+    },
+    "prepare_http": {
+      "count": 75,
+      "min_ms": 7.902,
+      "p50_ms": 9.247,
+      "p95_ms": 12.905,
+      "p99_ms": null,
+      "max_ms": 16.344,
+      "histogram": {
+        "upper_bounds_ms": [
+          0.1,
+          0.25,
+          0.5,
+          1,
+          2,
+          5,
+          10,
+          20,
+          50,
+          100,
+          200,
+          500,
+          1000,
+          2000,
+          5000,
+          10000
+        ],
+        "counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          51,
+          24,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "quantile_method": "exact nearest rank; p99 suppressed below 10000 successes"
+    },
+    "admission_http": {
+      "count": 15,
+      "min_ms": 13.334,
+      "p50_ms": 14.568,
+      "p95_ms": 17.841,
+      "p99_ms": null,
+      "max_ms": 17.841,
+      "histogram": {
+        "upper_bounds_ms": [
+          0.1,
+          0.25,
+          0.5,
+          1,
+          2,
+          5,
+          10,
+          20,
+          50,
+          100,
+          200,
+          500,
+          1000,
+          2000,
+          5000,
+          10000
+        ],
+        "counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          15,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "quantile_method": "exact nearest rank; p99 suppressed below 10000 successes"
+    },
+    "issuance_http": {
+      "count": 15,
+      "min_ms": 100.09,
+      "p50_ms": 102.231,
+      "p95_ms": 123.939,
+      "p99_ms": null,
+      "max_ms": 123.939,
+      "histogram": {
+        "upper_bounds_ms": [
+          0.1,
+          0.25,
+          0.5,
+          1,
+          2,
+          5,
+          10,
+          20,
+          50,
+          100,
+          200,
+          500,
+          1000,
+          2000,
+          5000,
+          10000
+        ],
+        "counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          15,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "quantile_method": "exact nearest rank; p99 suppressed below 10000 successes"
+    }
+  },
+  "cleanup": {
+    "fence": true,
+    "removed": true
+  },
+  "elapsed_ms": 178366.3132
+}

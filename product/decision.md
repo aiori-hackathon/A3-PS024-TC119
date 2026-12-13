@@ -647,3 +647,9 @@ reader connection's synchronous pragma.
 
 The pilot is preliminary T07.2 work; detailed storage attribution and any absolute
 adoption target remain pending. Offline bundle/video stay deferred.
+
+T07.1 closure: the three-period pilot at cb06af9 reconciled 15 acquisitions,
+75 allocations and 15 deliveries/spends. Keep the resulting 350.160 ms SDK median
+and 102.231 ms issuance-HTTP median scoped to the measured flow. Neither number
+is a SQLite/fsync duration. Continue with storage/signing attribution before
+setting an adoption budget or entering the conditional Redis implementation.

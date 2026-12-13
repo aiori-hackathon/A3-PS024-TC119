@@ -2109,3 +2109,23 @@ run passes. The report binds source/binary/image/config identities, actual Docke
 resources, raw bounded actor-local timings and aggregate settled counts. It names
 all unmeasured storage/backend stages explicitly. Synthetic verifier regressions
 passed 11 checks; syntax checks passed. Actual pilot acceptance is pending below.
+
+### T07.1 acceptance and initial T07.2 observations
+
+Accepted finite real pilot at clean source cb06af9: PASS, 15/15 offered acquisitions,
+75 allocated tokens, 15 independent origin deliveries/spends across three real
+quota epochs. Settled SQLite had 15 grants, 15 complete issuance operations,
+15 allocation rows, matching allocated/grant counts 75, and no pending operation.
+The runtime identities/common proxy stayed consistent; fence/removal confirmed.
+
+Receipt: product/evidence/t07-issuer-storage-pilot-1797174248947/report.json.
+Its exact public copy/checksum and results are under product/docs/t07-sqlite-pilot-*
+and T07_SQLITE_PILOT_RESULTS.md. Receipt verification --require-pass passed.
+The acquisition p50/p95 was 350.160/383.564 ms. Admission HTTP p50/p95 was
+14.568/17.841 ms; five-token issuance HTTP 102.231/123.939 ms. These contain
+networking/service work and are not SQL transaction or fsync measurements.
+
+T07.1 contract/fixtures/budgets/provenance gate is complete. T07.2 began with this
+pilot; precise storage, RSA/queue/backend/cached-retry attribution remains open.
+No Redis candidate was implemented or selected and no runtime default changed.
+No Rust rebuild, image download or media/bundle regeneration was needed.

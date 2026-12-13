@@ -1,6 +1,8 @@
 # T07 — issuer storage decision and shared-Redis evaluation
 
-Status: reviewed implementation plan; measurements and Redis adapter NOT started.
+Status: T07.1 complete; initial SQLite-backed pilot accepted. Detailed storage
+attribution and the conditional Redis adapter remain pending. See
+[pilot results](T07_SQLITE_PILOT_RESULTS.md).
 Reviewed baseline: `3eb3494` on `krish/finals-holder-rust`.
 Owner: Krish Sonpal, the sole current developer.
 Review: Astra 6 performed a read-only architecture/code review; no runtime tests

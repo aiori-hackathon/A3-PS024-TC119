@@ -1,7 +1,8 @@
 # T07.1 frozen contract and initial SQLite-backed acquisition pilot
 
-Status: contract and pilot tooling prepared. Actual results are recorded separately
-after a clean-source run. Redis evaluation and migration have not started.
+Status: T07.1 complete; the initial real pilot passed. See
+[results](T07_SQLITE_PILOT_RESULTS.md). Detailed storage attribution and Redis
+evaluation/migration have not started.
 
 Contract: [issuer-storage-evaluation-1.json](../contracts/issuer-storage-evaluation-1.json),
 version `TF-ISSUER-STORE-EVALUATION-1.0.0`. This is an evaluation/state contract,
