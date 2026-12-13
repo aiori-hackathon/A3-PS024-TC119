@@ -684,3 +684,22 @@ They do not show SQLite as the main bottleneck or establish a Redis speedup.
 Retain SQLite as the baseline. A Redis candidate remains conditional on a useful
 measurable benefit or explicit shared-state requirement with its store-loss
 contract; freeze the absolute target before scoring any future candidate.
+
+## T07.5 storage selection - 13 December 2026
+
+Retain profile S: one Rust issuer with the current SQLite WAL/FULL ledger;
+two gateways continue sharing their existing replay Redis. The measured paired
+registration/reservation/completion median is 15.938 ms. The run does not support
+assuming that issuer storage dominates acquisition or that a Redis adapter would
+produce a useful end-to-end improvement. Current deployment needs one active
+issuer; a hypothetical second issuer is a separate authority/shared-state gate.
+
+Use the reviewed early-exit gate rather than build a candidate merely to fill a
+checklist. T07.3 was not undertaken and T07.4 was not run; neither is labelled
+implemented or PASS. The direct marginal durable-recovery cost remains unmeasured.
+A new candidate needs a concrete requirement, declared store-loss contract and
+absolute adoption target before scoring. No runtime migration, fallback, new
+container or binary rebuild is part of this decision.
+
+Rationale and reopening conditions: docs/T07_ISSUER_STORAGE_DECISION.md. Offline
+bundle/video regeneration stays deferred until Krish explicitly finalizes.

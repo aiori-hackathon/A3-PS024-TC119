@@ -2174,3 +2174,21 @@ Exact public receipt/checksum: docs/t07-sqlite-attribution-receipt.json and
 .sha256; interpretation in docs/T07_SQLITE_ATTRIBUTION_RESULTS.md. Receipt
 --require-pass verified. Default debug binaries remained intact; no bundle/video
 was regenerated. T07.2 is complete; T07.3 remains conditional on its adoption gate.
+
+## T07.5 - close storage evaluation with SQLite retained
+
+Reviewed the accepted pilot/attribution receipts against the conditional adoption
+gate. Published docs/T07_ISSUER_STORAGE_DECISION.md with measured scopes, actual
+14-container architecture, process-versus-store recovery boundaries, reasons to
+retain SQLite, future shared-state gates and explicit unperformed work. Updated
+product README, storage plan/results links and preservation status.
+
+T07.1/T07.2 are complete; T07.3 Redis implementation was not undertaken and T07.4
+candidate scoring was not run. T07.5 closes with profile S retained. PERF-01 has
+a measured storage slice and decision, but no matched marginal recovery-cost
+comparison; this is explicitly deferred, not called a passing comparison.
+
+Documentation only: normal runtime/binaries, startup, Redis replay behavior,
+legacy IP/ARC, history receipts and media are unchanged. No downloads, Docker
+runs or full regression repetition are needed. Relative links, both public
+receipt verifiers/checksums and diff checks are the closeout checks.

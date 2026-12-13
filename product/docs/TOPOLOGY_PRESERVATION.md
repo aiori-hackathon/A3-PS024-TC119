@@ -114,6 +114,16 @@ remains pending until Krish completes timed human rehearsals and the physical
 network-disconnected laptop check. PERF-01 is T07 and remains pending. No
 durability or lease rule was relaxed to obtain these results.
 
+## T07 storage decision update - 13 December 2026
+
+[Storage closeout](T07_ISSUER_STORAGE_DECISION.md) retains the single-active
+SQLite issuer and shared gateway replay Redis after the accepted finite pilot
+and stage attribution. No runtime guarantee or topology changed. PERF-01 has
+scoped measurements and an explicit decision; its matched marginal recovery-cost
+comparison remains unperformed/deferred with the unselected Redis candidate.
+Do not claim that comparison passed. HUMAN-01 and final media/offline refresh
+remain separate; refresh still waits for Krish's finalization instruction.
+
 ## Deferred features and unchanged limits
 
 No new cryptography, overlapping rotation, transparent Redis failover, gateway rolling replacement, persistent wallet, remote dashboard, sliding-window anonymous quota, unique-human enrollment or exactly-once resource delivery. ARC and IP reference implementations remain unchanged. Recovery is not removed for an assumed speed benefit. T07 may recommend a later behavior change only with explicit consequences and renewed affected acceptance.

@@ -113,3 +113,7 @@ receipt both passed `verify-issuer-storage-pilot.mjs --require-pass`.
 T07.2 attribution is complete. T07.3 Redis implementation remains conditional;
 its guarantee/cost decision is the next gate. Offline bundle and recorded video
 remain deferred until Krish explicitly finalizes the demo.
+
+Subsequent closeout: [the storage decision](T07_ISSUER_STORAGE_DECISION.md)
+retains SQLite and does not undertake the conditional Redis candidate/comparison.
+The measurements and receipt above remain unchanged.

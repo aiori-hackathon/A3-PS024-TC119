@@ -1,7 +1,8 @@
 # T07 — issuer storage decision and shared-Redis evaluation
 
-Status: T07.1 and T07.2 complete; initial SQLite pilot and detailed stage
-attribution accepted. The Redis adapter remains conditional. See
+Status: closed with the [T07.5 retention decision](T07_ISSUER_STORAGE_DECISION.md).
+T07.1 and T07.2 are accepted; conditional T07.3/T07.4 were not undertaken.
+The plan below remains the gate for any future candidate. See
 [pilot results](T07_SQLITE_PILOT_RESULTS.md) and
 [attribution results](T07_SQLITE_ATTRIBUTION_RESULTS.md).
 Reviewed baseline: `3eb3494` on `krish/finals-holder-rust`.

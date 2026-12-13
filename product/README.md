@@ -37,7 +37,11 @@ the imported five-image offline kit, 46 copied-kit UI checks, 11 native boundary
 checks, 77 metadata checks, updated PPT/PDF and labelled checkpoint walkthrough.
 Start with [FINALS_TOPOLOGY_RUNBOOK.md](docs/FINALS_TOPOLOGY_RUNBOOK.md) and the
 [metadata inventory](docs/TOPOLOGY_PRIVACY.md). Human rehearsals and physical
-disconnection remain pending; T07's [initial SQLite-backed pilot](docs/T07_SQLITE_PILOT_RESULTS.md) passed; detailed storage attribution and any Redis adapter remain pending.
+disconnection remain pending. T07's [initial pilot](docs/T07_SQLITE_PILOT_RESULTS.md)
+and [detailed attribution](docs/T07_SQLITE_ATTRIBUTION_RESULTS.md) passed.
+The [storage decision](docs/T07_ISSUER_STORAGE_DECISION.md) retains SQLite for the
+single active issuer and Redis for gateway replay protection. No issuer Redis
+adapter or SQLite-versus-Redis performance comparison was implemented.
 
 From the prepared checkout, with Docker Linux running:
 
