@@ -34,7 +34,10 @@ export async function createControlServer({controller=new FiveClientController()
   if(packaged)await verifyFiveRelease(fileURLToPath(new URL('../../',import.meta.url)));
   const bootstrap=randomBytes(32).toString('hex'),session=randomBytes(32).toString('hex'),csrf=randomBytes(32).toString('hex');
   const content=new Map();for(const [path,name,type]of [['/','index.html','text/html'],['/control.js','control.js','text/javascript'],['/control.css','control.css','text/css']])content.set(path,{body:await readFile(new URL(name,assets)),type});
-  let origin,closing=false;
+  let origin,closing=false;const streams=new Set();
+  const state=()=>({...controller.snapshot(),csrf});
+  const publish=()=>{for(const res of streams){if(!res.write('event: state\ndata: '+JSON.stringify(state())+'\n\n'))res.destroy();}};
+  const unsubscribe=controller.subscribe(publish);
   const server=createServer({maxHeaderSize:4096},(req,res)=>{(async()=>{
     const send=(status,value,type='application/json')=>{res.writeHead(status,{'content-type':type+'; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff',
       'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -52,7 +55,13 @@ export async function createControlServer({controller=new FiveClientController()
       }
       const cookies=(req.headers.cookie??'').split(';').map(x=>x.trim());
       if(!cookies.some(x=>equal(x,'tf_control='+session)))throw new ControlError('LOCAL_AUTH_REQUIRED',401);
-      if(req.method==='GET'&&req.url==='/api/state'){send(200,{...controller.snapshot(),csrf});return;}
+      if(req.method==='GET'&&req.url==='/api/state'){send(200,state());return;}
+      if(req.method==='GET'&&req.url==='/api/events'){
+        if(streams.size>=8)throw new ControlError('STREAM_LIMIT',429);
+        res.writeHead(200,{'content-type':'text/event-stream; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','x-accel-buffering':'no','cross-origin-resource-policy':'same-origin'});
+        streams.add(res);res.on('close',()=>streams.delete(res));
+        res.write('retry: 1000\nevent: state\ndata: '+JSON.stringify(state())+'\n\n');return;
+      }
       if(req.method==='GET'&&req.url==='/api/receipt'){send(200,await topologyReceipt());return;}
       if(req.method==='GET'&&req.url==='/api/security'){send(200,await readSecurityReceipt(fileURLToPath(evidence)));return;}
       if(req.method==='POST'&&req.url==='/api/action'){
@@ -64,9 +73,10 @@ export async function createControlServer({controller=new FiveClientController()
   })().catch(()=>res.destroy());});
   server.requestTimeout=5000;server.headersTimeout=5000;server.keepAliveTimeout=1000;server.maxHeadersCount=20;server.maxConnections=16;
   await new Promise((yes,no)=>{server.once('error',no);server.listen(port,'127.0.0.1',yes);});origin='http://127.0.0.1:'+server.address().port;
-  const timer=observeMs?setInterval(()=>{if(!controller.busy&&['RUNNING','FENCED'].includes(controller.phase))try{controller.submit({action:'observe'});}catch{/* next observation remains explicit */}},observeMs):null;
+  const timer=observeMs?setInterval(()=>{if(!controller.busy)controller.refreshDiagnostics();},observeMs):null;
+  const heartbeat=setInterval(()=>{for(const res of streams)if(!res.write(': keepalive\n\n'))res.destroy();},15000);heartbeat.unref();
   return {origin,url:origin+'/#'+bootstrap,controller,
-    async close(){closing=true;clearInterval(timer);try{await controller.close();}finally{server.closeAllConnections();await new Promise(done=>server.close(done));}}};
+    async close(){closing=true;clearInterval(timer);clearInterval(heartbeat);unsubscribe();for(const res of streams)res.end();streams.clear();try{await controller.close();}finally{server.closeAllConnections();await new Promise(done=>server.close(done));}}};
 }
 if(process.argv[1]&&resolve(process.argv[1]).toLowerCase()===fileURLToPath(import.meta.url).toLowerCase()){
   if(process.argv.length!==2){console.error('Usage: node product/scripts/serve-five-clients.mjs');process.exitCode=1;}

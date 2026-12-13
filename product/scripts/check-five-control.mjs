@@ -24,7 +24,7 @@ function fixture(){
   const controller=new FiveClientController({runtimeFactory:()=>runtime,now:()=>now});
   return {controller,runtime,expire:()=>{now=900001;},failObserve:()=>{observationFails=true;},failActor:()=>{actorFails=true;},uncertainAccess:()=>{accessUncertain=true;}};
 }
-async function act(c,a){c.submit(a);await c.job;return c.snapshot();}
+async function act(c,a){c.submit(a);await c.job;await c.diagnostics;return c.snapshot();}
 for(const invalid of [null,{},[],{action:'exec',command:'anything'},{action:'start',quota:9},{action:'access',client:'F',count:1},{action:'access',client:'A',count:0},{action:'access',client:'A',count:52},{action:'access',client:'A',count:1.1},{action:'alias',client:'B'}]){assert.throws(()=>validateAction(invalid));checks++;}
 const f=fixture(),c=f.controller;check('idle',c.snapshot().phase==='IDLE');
 const a=c.submit({action:'start'});assert.throws(()=>c.submit({action:'start'}));checks++;await c.job;
@@ -46,11 +46,17 @@ const stopFailure=fixture();await act(stopFailure.controller,{action:'start'});s
 s=await act(stopFailure.controller,{action:'stop'});check('incomplete fence cannot look stopped',s.phase==='UNCERTAIN'&&!s.cleanup.fence&&s.cleanup.removed);
 const u=fixture();await act(u.controller,{action:'start'});u.uncertainAccess();s=await act(u.controller,{action:'access',client:'A',count:51});
 check('uncertain dispatch not retried',s.events.filter(e=>e.result==='ACCESS_UNCERTAIN').length===1&&s.clients[0].uncertain===1);await u.controller.close();
+const slow=fixture();await act(slow.controller,{action:'start'});let release;
+slow.runtime.observeNetwork=()=>new Promise(done=>{release=()=>done({origin_arrivals:0,origin_served:0,origin_active:0,spends:0});});
+slow.controller.submit({action:'acquire',client:'A'});await slow.controller.job;
+check('wallet published without waiting for diagnostics',slow.controller.snapshot().clients[0].available===5&&!slow.controller.busy&&slow.controller.observing);
+release();await slow.controller.diagnostics;await slow.controller.close();
 const h=fixture(),service=await createControlServer({controller:h.controller,port:0,observeMs:0});
 try{
   const request=(path,options={})=>fetch(service.origin+path,{...options,redirect:'error'});
   check('page loads', (await request('/')).status===200);
   check('state needs local auth',(await request('/api/state')).status===401);
+  check('stream needs local auth',(await request('/api/events')).status===401);
   const wrongHost=await new Promise((yes,no)=>{const q=httpRequest(service.origin,{headers:{host:'untrusted.invalid'}},r=>{r.resume();r.on('end',()=>yes(r.statusCode));});q.on('error',no);q.end();});
   check('wrong Host refused',wrongHost===403);
   check('cross-origin refused',(await request('/api/session',{method:'POST',headers:{origin:'http://untrusted.invalid','content-type':'application/json'},body:'{}'})).status===403);
@@ -59,6 +65,16 @@ try{
   check('authenticated local bootstrap',response.status===200);const cookie=response.headers.get('set-cookie').split(';')[0];
   check('cookie protected',response.headers.get('set-cookie').includes('HttpOnly')&&response.headers.get('set-cookie').includes('SameSite=Strict'));
   const state=await (await request('/api/state',{headers:{cookie}})).json();
+  const abort=new AbortController(),stream=await request('/api/events',{headers:{cookie},signal:abort.signal});
+  check('SSE has no-store content type',stream.headers.get('content-type').startsWith('text/event-stream')&&stream.headers.get('cache-control')==='no-store');
+  const reader=stream.body.getReader(),first=new TextDecoder().decode((await reader.read()).value);
+  check('SSE initial snapshot',first.includes('event: state')&&first.includes('"phase":"IDLE"'));
+  h.controller.event('observe',null,'OBSERVATION_UNAVAILABLE');
+  const update=new TextDecoder().decode((await reader.read()).value);
+  check('SSE pushes changes without polling',update.includes('OBSERVATION_UNAVAILABLE'));abort.abort();await reader.cancel().catch(()=>{});
+  const reconnect=await request('/api/events',{headers:{cookie}}),reconnectReader=reconnect.body.getReader();
+  check('SSE reconnect returns current snapshot without actions',new TextDecoder().decode((await reconnectReader.read()).value).includes('OBSERVATION_UNAVAILABLE')&&h.controller.operation===0);
+  await reconnectReader.cancel();
   check('CSRF required',(await request('/api/action',{method:'POST',headers:{cookie,origin:service.origin,'content-type':'application/json'},body:'{"action":"start"}'})).status===403);
   const headers={cookie,origin:service.origin,'content-type':'application/json','x-tokenforge-csrf':state.csrf};
   check('invalid action refused',(await request('/api/action',{method:'POST',headers,body:'{"action":"start","quota":99}'})).status===400);

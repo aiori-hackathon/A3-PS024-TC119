@@ -24,4 +24,10 @@ $('alias').addEventListener('click',()=>action({action:'alias',client:'A'}));$('
 $('receipt').addEventListener('click',async()=>{try{const r=await api('/api/receipt');$('receipt-result').hidden=false;$('receipt-result').textContent=r.recorded?'RECORDED · '+r.at+'\nSource '+r.source.commit+' (development receipt)\nFive clients / one proxy / two gateways\nGateway A: '+r.routing.a+' · B: '+r.routing.b+' delivered\nFinal origin / handled / spends: '+[r.events.at(-1).origin_arrivals,r.events.at(-1).origin_served,r.events.at(-1).spends].join(' / '):'No verified complete topology receipt available.';}catch(error){$('notice').textContent=error.message;}});
 $('security').addEventListener('click',async()=>{try{const r=await api('/api/security');$('security-result').hidden=false;$('security-result').textContent=r.recorded?'RECORDED COMPONENT VALIDATION\n'+r.at+' · source '+r.source_commit+'\n'+r.scope+'\n\n'+r.checks.map(n=>'PASS · '+n).join('\n'):'No complete, checksum-verified component receipt available.';}catch(error){$('notice').textContent=error.message;}});
 try{const key=location.hash.slice(1);if(key){history.replaceState(null,'','/');await api('/api/session',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key})});}await refresh();}catch{$('notice').textContent='Open the private operator link printed by the controller.';}
-setInterval(refresh,2000);setInterval(tick,1000);
+// Commands remain explicit POSTs. Reconnection only obtains the current snapshot;
+// it never repeats an acquisition or resource request.
+const updates=new EventSource('/api/events');
+updates.addEventListener('state',event=>{try{render(JSON.parse(event.data));}catch{$('notice').textContent='Live update unavailable';}});
+updates.onerror=()=>{$('notice').textContent='Live updates reconnecting…';for(const id of ['start','stop','observe','access','alias'])$(id).disabled=true;for(const button of document.querySelectorAll('.client button'))button.disabled=true;};
+window.addEventListener('pagehide',()=>updates.close(),{once:true});
+setInterval(tick,1000);

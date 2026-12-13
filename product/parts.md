@@ -1958,3 +1958,16 @@ checks passed; 311 relative documentation links resolved with zero missing;
 the narrow credential check passed for 414 text files. No demo fixture remains
 running. Commits remain on `krish/finals-holder-rust`, with Krish attribution;
 main is unchanged. Manual gates remain pending as recorded above.
+
+## T08a — live state delivery
+
+Added authenticated SSE snapshots, reconnect handling, stream limits and slow
+consumer cleanup. Removed the browser's two-second state polling. Per-request
+wallet/action updates now precede diagnostics; periodic independent observations
+run without taking the action lock. Existing explicit observation remains.
+
+Validation: `node product/scripts/check-five-control.mjs` passed 50 checks,
+including initial/pushed/reconnected SSE state, authentication, and an intentionally
+blocked diagnostic that does not block completed wallet updates/actions.
+Real-browser acceptance and clock rollover remain pending in the next slice.
+No frozen kit, Rust protocol, authority deadline or image was changed here.

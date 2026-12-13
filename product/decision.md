@@ -549,3 +549,16 @@ The current runbook and acceptance note are the primary pointers; older compact
 records and media generators remain explicitly historical. No automatic main
 merge, production availability assertion or patent/novel-cryptography claim was
 introduced by this work.
+
+## T08a live operator updates — 13 December 2026
+
+Use authenticated same-origin SSE for server-to-browser snapshots; keep explicit
+CSRF-protected POST commands. Reconnection returns current state and never
+replays commands. Bound streams to eight, disconnect slow consumers instead of
+queueing snapshots, and close streams during shutdown. Confirmed per-request
+results and wallet status publish before Docker diagnostics. Periodic diagnostics
+use a separate read-only path with no actor RPC, so they do not occupy the action
+queue. Explicit Observe still refreshes actors under the action lock. Independent
+counts retain observation timestamps and are not claimed as immediate receipts.
+The frozen T06 kit remains unchanged. Clock separation is a separate protocol
+change; SSE alone does not implement rollover.

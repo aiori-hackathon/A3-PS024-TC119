@@ -19,10 +19,13 @@ export class FiveClientController {
     this.clients=labels.map(emptyClient);this.events=[];this.observation=null;this.members=null;this.runtime=null;
     this.policy=null;this.observedAt=null;this.last=null;this.job=Promise.resolve();this.sequence=0;this.run=null;
     this.cleanup={fence:false,removed:false};
+    this.listeners=new Set();this.diagnostics=Promise.resolve();this.observing=false;
   }
+  subscribe(listener){this.listeners.add(listener);return ()=>this.listeners.delete(listener);}
+  changed(){for(const listener of this.listeners)try{listener();}catch{/* An observer cannot interrupt an action. */}}
   event(action,client,result,details={}){
     this.events.push({id:++this.sequence,at:new Date(this.now()).toISOString(),action,client:client??null,result,...details});
-    if(this.events.length>100)this.events.shift();this.last=result;
+    if(this.events.length>100)this.events.shift();this.last=result;this.changed();
   }
   snapshot(){
     const expired=this.policy&&this.now()>=this.policy.end&&['RUNNING','FENCED'].includes(this.phase);
@@ -37,33 +40,41 @@ export class FiveClientController {
     if(!['start','stop'].includes(action.action)&&!['RUNNING','FENCED'].includes(this.phase))throw new ControlError('RUN_NOT_AVAILABLE',409);
     if(['acquire','access','alias'].includes(action.action)&&(this.phase!=='RUNNING'||this.now()>=this.policy.end))throw new ControlError('ALLOWANCE_CLOSED',409);
     if(action.action==='alias'&&this.clients[0].available!==0)throw new ControlError('ALIAS_REQUIRES_EMPTY_A',409);
-    this.busy=true;const operation=++this.operation;
+    this.busy=true;const operation=++this.operation;this.changed();
     this.job=this.execute(action).catch(()=>{
       this.observation=null;this.observedAt=null;this.members=null;
       if(action.client){const c=this.clients[labels.indexOf(action.client)];c.available=null;c.state='unavailable';c.observed_at=null;c.uncertain++;}
       else if(action.action!=='observe')this.phase='UNCERTAIN';
       this.event(action.action,action.client,'OPERATION_UNCERTAIN');
-    }).finally(()=>{this.busy=false;});
+    }).finally(()=>{this.busy=false;this.changed();});
     return {operation};
   }
   async clientStatus(index){
     const status=await this.runtime.clients[index].call('status');
     if(!Number.isInteger(status.available)||status.available<0||status.available>this.policy.quota||!allowedStates.has(status.state)||typeof status.pending!=='boolean')throw Error('bad status');
     Object.assign(this.clients[index],{available:status.available,state:status.state,pending:status.pending,observed_at:new Date(this.now()).toISOString()});
+    this.changed();
   }
-  async observe(){
-    this.observation=null;this.observedAt=null;this.members=null;
+  refreshDiagnostics(){
+    if(this.observing||!this.runtime||!['RUNNING','FENCED'].includes(this.phase))return this.diagnostics;
+    this.observing=true;
+    this.diagnostics=this.observe(false).finally(()=>{this.observing=false;this.changed();});
+    return this.diagnostics;
+  }
+  async observe(refreshActors=true){
     try{
       const status=await this.runtime.control({action:'status'}),observation=await this.runtime.observeNetwork();
-      const roles={};for(const role of ['a','b','issuer','origin','redis','coordinator'])roles[role]=(await this.runtime.inspect(this.runtime[role].name)).State.Running===true;
-      let common=true;for(const actor of this.runtime.clients){const path=await actor.call('path-stats');if(path.egress_peers.length!==1||path.egress_peers[0]!==this.runtime.proxyIp)common=false;}
+      const roles=Object.fromEntries(await Promise.all(['a','b','issuer','origin','redis','coordinator'].map(async role=>[role,(await this.runtime.inspect(this.runtime[role].name)).State.Running===true])));
+      let common=this.observation?.common_egress??false;
+      if(refreshActors){common=true;for(const actor of this.runtime.clients){const path=await actor.call('path-stats');if(path.egress_peers.length!==1||path.egress_peers[0]!==this.runtime.proxyIp)common=false;}}
       this.observation={...observation,common_egress:common};this.observedAt=new Date(this.now()).toISOString();
       this.members={processes:roles,authority:status.state,issuer_available:status.issuer_available===true};
       if(status.state!=='ACTIVE'&&this.phase==='RUNNING'&&this.now()<this.policy.end)this.phase='FENCED';
-    }catch{this.event('observe',null,'OBSERVATION_UNAVAILABLE');}
-    for(let i=0;i<5;i++){
+    }catch{this.observation=null;this.observedAt=null;this.members=null;this.event('observe',null,'OBSERVATION_UNAVAILABLE');}
+    if(refreshActors)for(let i=0;i<5;i++){
       try{await this.clientStatus(i);}catch{Object.assign(this.clients[i],{available:null,state:'unavailable',pending:false,observed_at:null});}
     }
+    this.changed();
   }
   async execute(input){
     const {action,client:label}=input;
@@ -84,6 +95,7 @@ export class FiveClientController {
     }
     if(action==='stop'){
       this.phase='FENCING';this.event(action,null,'FENCING');
+      await this.diagnostics;
       try{const fence=await this.runtime.fence();this.cleanup.fence=fence.fence_complete===true;}
       finally{await this.runtime.finish();this.cleanup.removed=this.runtime.cleanup===true;}
       if(!this.cleanup.fence||!this.cleanup.removed)throw Error('stop incomplete');
@@ -91,7 +103,7 @@ export class FiveClientController {
       for(const c of this.clients)Object.assign(c,{available:null,state:'stopped',pending:false,observed_at:null});
       this.event(action,null,'STOPPED');return;
     }
-    if(action==='observe'){await this.observe();return;}
+    if(action==='observe'){await this.diagnostics;await this.observe();return;}
     const index=labels.indexOf(label),actor=this.runtime.clients[index],c=this.clients[index];
     this.event(action,label,'STARTED');
     if(action==='acquire'){
@@ -103,6 +115,7 @@ export class FiveClientController {
     }else if(action==='access'){
       for(let i=0;i<input.count;i++){
         const result=await actor.call('try-read');
+        await this.clientStatus(index);
         const outcome=result.delivered?'RESOURCE_DELIVERED':result.reason==='WALLET_EMPTY'?'NO_TOKEN':
           result.reason==='EXPIRED'?'EXPIRED':['ACCESS_DENIED','ALREADY_SPENT','GENERATION_RETIRED'].includes(result.reason)?'ACCESS_REFUSED':'ACCESS_UNCERTAIN';
         if(outcome==='RESOURCE_DELIVERED')c.delivered++;else if(outcome==='ACCESS_UNCERTAIN')c.uncertain++;else c.refused++;
@@ -110,7 +123,9 @@ export class FiveClientController {
         if(outcome==='ACCESS_UNCERTAIN')break; // Never automatically retry an uncertain dispatch.
       }
     }
-    await this.observe();
+    // Publish the confirmed wallet/action result before slow Docker diagnostics.
+    if(action!=='access')await this.clientStatus(index);
+    this.changed();this.refreshDiagnostics();
   }
   async close(){
     await this.job;
