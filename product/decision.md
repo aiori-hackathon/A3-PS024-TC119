@@ -792,3 +792,34 @@ unimplemented design and contract before Step 2 implementation:
   over dedicated Unix socket (`/issuer-redis/redis.sock`, 250ms bounded I/O); left
   live 15th-container Compose/admin wiring, `RED-01..RED-16`, and matched release
   benchmarks for Steps 3-5 (`runtime_migration_implemented` stays `false`).
+### T07 Step 2 follow-up — crossed-epoch retry, read-path latch, Redis checkpoints & bounds
+
+- Crossed-epoch registration idempotency (`redis_store::register`, `lua/register.lua`):
+  Removed the pre-idempotency Rust `quota_epoch` gate and enforced
+  `d.quota_epoch_id == cur_epoch_id` inside `LUA_REGISTER` *after* exact `idx:reg`
+  lookup, conflict, and original `expires_ms` checks (matching SQLite precedence
+  without shifting rolled-over grants into the new epoch or charging new quota).
+- Read-path terminal fault latch (`Mutex<FaultState>` + persistent `Mutex<Connection>`):
+  Eliminated unlatched `?` returns across `&self` read paths (`status`,
+  `allocation`, `allocation_at`, `is_managed`, `fence_complete`,
+  `generation_state`, `coordinator_binding`, `check_generation_keys`) and
+  `write_seq` / post-EVAL decode paths. Live `RedisLedger` now latches in memory
+  and best-effort persists `terminal_faulted = true` + `meta.faulted = '1'`
+  without remote `HSET` on foreign `run_id` mismatches and without claiming anchor
+  persistence when local `write_anchor` fails; `server.rs` `Authority` closure on
+  `Storage | Faulted | UnsafeClock` was verified intact.
+- Honest Redis checkpoint boundaries (`checkpoints.rs`, `redis_store.rs`):
+  Replaced misleading post-EVAL `BeforeReservationCommit` and pre-EVAL
+  `BeforeResponseCommit` uses on Redis with explicit checkpoints
+  `BeforeRedisReservationDispatch`, `BeforeRedisPhase3Commit`,
+  `AfterRedisReservationReplyUnobserved`, and `BeforeRedisResponseDispatch`,
+  preserving SQLite rollback checkpoints for SQLite alone.
+- Secondary connection, endpoint, standalone scripting & OOM bounds:
+  Verified `redis = "=1.8.4"` `ConnectionAddr::Unix` uses blocking
+  `UnixStream::connect` without connect timeout; reused one persistent
+  `Mutex<Connection>` on `RedisLedger`, capped `connect_unix` to `4` in-flight
+  connector threads with `250ms` timeout and `0600` non-symlink socket /
+  non-world-writable parent checks, enforced `CONFIG GET unixsocketperm == 0600`
+  and non-empty `unixsocket`, documented standalone `numkeys = 0` `EVAL` scope,
+  and qualified `maxmemory <= 70%` headroom as OOM-risk reduction rather than
+  kernel OOM immunity.

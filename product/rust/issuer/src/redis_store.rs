@@ -9,6 +9,10 @@ use std::{
     collections::HashMap,
     fs::{self, File},
     path::{Path, PathBuf},
+    sync::{
+        Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::Duration,
 };
 use tokenforge_protocol::{
@@ -17,6 +21,22 @@ use tokenforge_protocol::{
 
 const ANCHOR_FILE: &str = "issuer-redis-anchor.json";
 const IO_TIMEOUT: Duration = Duration::from_millis(250);
+const MAX_IN_FLIGHT_CONNECTS: usize = 4;
+static IN_FLIGHT_CONNECTS: AtomicUsize = AtomicUsize::new(0);
+
+struct ConnectSlot;
+impl Drop for ConnectSlot {
+    fn drop(&mut self) {
+        IN_FLIGHT_CONNECTS.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+#[derive(Debug)]
+struct FaultState {
+    failed: bool,
+    anchor_persisted_fault: bool,
+    anchor: RedisAnchor,
+}
 
 const LUA_CREATE: &str = concat!(
     include_str!("lua/preamble.lua"),
@@ -235,21 +255,52 @@ fn connect_unix(socket: &Path) -> Result<Connection> {
     }
     #[cfg(unix)]
     {
-        use std::os::unix::fs::FileTypeExt;
-        let meta = fs::symlink_metadata(socket).map_err(|_| LedgerError::Storage)?;
-        if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
+        use std::os::unix::fs::{FileTypeExt, PermissionsExt};
+        let meta = match fs::symlink_metadata(socket) {
+            Ok(meta) => meta,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Err(LedgerError::Storage);
+            }
+            Err(_) => return Err(LedgerError::Storage),
+        };
+        if meta.file_type().is_symlink()
+            || !meta.file_type().is_socket()
+            || meta.permissions().mode() & 0o777 != 0o600
+        {
+            return Err(LedgerError::UnsafePath);
+        }
+        let parent = socket.parent().ok_or(LedgerError::UnsafePath)?;
+        let parent_meta = fs::symlink_metadata(parent).map_err(|_| LedgerError::UnsafePath)?;
+        if parent_meta.file_type().is_symlink()
+            || !parent_meta.is_dir()
+            || parent_meta.permissions().mode() & 0o002 != 0
+            || fs::canonicalize(parent).map_err(|_| LedgerError::UnsafePath)? != parent
+        {
             return Err(LedgerError::UnsafePath);
         }
     }
+    if IN_FLIGHT_CONNECTS
+        .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
+            (n < MAX_IN_FLIGHT_CONNECTS).then_some(n + 1)
+        })
+        .is_err()
+    {
+        return Err(LedgerError::Storage);
+    }
+    let slot = ConnectSlot;
     let path = socket.to_path_buf();
     let (sender, receiver) = std::sync::mpsc::sync_channel(1);
-    std::thread::Builder::new()
+    if std::thread::Builder::new()
         .name("issuer-redis-connect".into())
         .spawn(move || {
+            let _slot = slot;
             let outcome = connect_once(&path);
             let _ = sender.send(outcome);
         })
-        .map_err(|_| LedgerError::Storage)?;
+        .is_err()
+    {
+        return Err(LedgerError::Storage);
+    }
     receiver
         .recv_timeout(IO_TIMEOUT)
         .map_err(|_| LedgerError::Storage)?
@@ -279,6 +330,8 @@ fn inspect_redis(connection: &mut Connection) -> Result<ServerInfo> {
             "maxmemory-policy",
             "maxmemory",
             "port",
+            "unixsocket",
+            "unixsocketperm",
         ])
         .query(connection)
         .map_err(|_| LedgerError::Storage)?;
@@ -289,6 +342,10 @@ fn inspect_redis(connection: &mut Connection) -> Result<ServerInfo> {
             .get("maxmemory")
             .is_some_and(|v| v.parse::<u64>().is_ok_and(|n| n > 0))
         || config.get("port").map(String::as_str) != Some("0")
+        || config.get("unixsocket").is_none_or(|v| v.is_empty())
+        || !config
+            .get("unixsocketperm")
+            .is_some_and(|v| u32::from_str_radix(v.trim(), 8) == Ok(0o600))
     {
         return Err(LedgerError::PolicyMismatch);
     }
@@ -381,7 +438,14 @@ fn parse_reply(items: Vec<RedisValue>) -> Result<Vec<RedisValue>> {
 fn inject_flag() -> &'static str {
     #[cfg(feature = "fault-injection")]
     {
-        if crate::checkpoints::take_redis_phase3_fault() {
+        if crate::checkpoints::take_redis_phase3_fault()
+            || crate::checkpoints::reach(
+                crate::checkpoints::Point::BeforeRedisPhase3Commit,
+                0,
+                None,
+            )
+            .is_err()
+        {
             return "1";
         }
     }
@@ -398,14 +462,15 @@ fn last_epoch_end(policy: &Policy) -> Result<u64> {
 }
 
 pub(crate) struct RedisLedger {
-    conn: Connection,
+    conn: Mutex<Connection>,
     _owner: File,
     directory: PathBuf,
     parent: File,
-    socket: PathBuf,
     pub(crate) policy: Policy,
-    anchor: RedisAnchor,
-    pub(crate) failed: bool,
+    store_lineage: String,
+    redis_run_id: String,
+    deployment_id: String,
+    latch: Mutex<FaultState>,
     pub(crate) separated: bool,
 }
 
@@ -415,28 +480,34 @@ impl RedisLedger {
     }
 
     pub(crate) fn store_lineage(&self) -> &str {
-        &self.anchor.store_lineage
+        &self.store_lineage
     }
 
     pub(crate) fn write_seq(&mut self) -> Result<u64> {
-        if self.failed {
-            return Err(LedgerError::Faulted);
-        }
+        self.check_faulted()?;
         let pfx = prefix(&self.policy.service_id);
-        let items = parse_reply(eval_array(
-            &mut self.conn,
-            LUA_ALLOCATION,
-            &[
-                &pfx,
-                "last_now",
-                &self.anchor.redis_run_id,
-                &self.anchor.deployment_id,
-                &self.anchor.store_lineage,
-                &self.policy.generation_id,
-            ],
-        )?)?;
-        let seq_s = value_string(items.get(2).ok_or(LedgerError::Storage)?)?;
-        seq_s.parse::<u64>().map_err(|_| LedgerError::Storage)
+        let outcome = {
+            let mut conn = self.lock_conn()?;
+            eval_array(
+                &mut conn,
+                LUA_ALLOCATION,
+                &[
+                    &pfx,
+                    "last_now",
+                    &self.redis_run_id,
+                    &self.deployment_id,
+                    &self.store_lineage,
+                    &self.policy.generation_id,
+                ],
+            )
+            .and_then(parse_reply)
+            .and_then(|items| {
+                value_string(items.get(2).ok_or(LedgerError::Storage)?)?
+                    .parse::<u64>()
+                    .map_err(|_| LedgerError::Storage)
+            })
+        };
+        self.map_fatal(outcome)
     }
 
     pub(crate) fn create(
@@ -509,14 +580,19 @@ impl RedisLedger {
         write_anchor(directory, &parent, &anchor)?;
 
         Ok(Self {
-            conn,
+            conn: Mutex::new(conn),
             _owner: owner,
             directory: directory.to_path_buf(),
             parent,
-            socket: socket.to_path_buf(),
             policy: policy.clone(),
-            anchor,
-            failed: false,
+            store_lineage: anchor.store_lineage.clone(),
+            redis_run_id: anchor.redis_run_id.clone(),
+            deployment_id: anchor.deployment_id.clone(),
+            latch: Mutex::new(FaultState {
+                failed: false,
+                anchor_persisted_fault: false,
+                anchor,
+            }),
             separated: false,
         })
     }
@@ -623,14 +699,19 @@ impl RedisLedger {
         )?)?;
 
         Ok(Self {
-            conn,
+            conn: Mutex::new(conn),
             _owner: owner,
             directory: directory.to_path_buf(),
             parent,
-            socket: socket.to_path_buf(),
             policy: policy.clone(),
-            anchor,
-            failed: false,
+            store_lineage: anchor.store_lineage.clone(),
+            redis_run_id: anchor.redis_run_id.clone(),
+            deployment_id: anchor.deployment_id.clone(),
+            latch: Mutex::new(FaultState {
+                failed: false,
+                anchor_persisted_fault: false,
+                anchor,
+            }),
             separated,
         })
     }
@@ -689,24 +770,60 @@ impl RedisLedger {
         self.fault_with_reason("storage-fault");
     }
 
-    fn fault_with_reason(&mut self, reason: &str) {
-        self.failed = true;
-        self.anchor.terminal_faulted = true;
-        self.anchor.terminal_reason = Some(reason.into());
-        let _ = write_anchor(&self.directory, &self.parent, &self.anchor);
-        let pfx = prefix(&self.policy.service_id);
-        let _ = redis::cmd("HSET")
-            .arg(format!("{pfx}:meta"))
-            .arg("faulted")
-            .arg("1")
-            .query::<RedisValue>(&mut self.conn);
+    fn lock_conn(&self) -> Result<std::sync::MutexGuard<'_, Connection>> {
+        self.conn.lock().map_err(|_| LedgerError::Storage)
     }
 
-    fn check_ready(&mut self, now: u64) -> Result<()> {
-        if self.failed || self.anchor.terminal_faulted {
-            self.failed = true;
+    fn latch_local_failed_only(&self) {
+        if let Ok(mut s) = self.latch.lock() {
+            s.failed = true;
+        }
+    }
+
+    fn fault_with_reason(&self, reason: &str) {
+        self.fault_with_reason_impl(reason, true);
+    }
+
+    fn fault_with_reason_impl(&self, reason: &str, mark_remote: bool) {
+        let anchor_copy = {
+            let Ok(mut s) = self.latch.lock() else {
+                return;
+            };
+            s.failed = true;
+            s.anchor.terminal_faulted = true;
+            if s.anchor.terminal_reason.is_none() {
+                s.anchor.terminal_reason = Some(reason.into());
+            }
+            s.anchor.clone()
+        };
+        if write_anchor(&self.directory, &self.parent, &anchor_copy).is_ok()
+            && let Ok(mut s) = self.latch.lock()
+        {
+            s.anchor_persisted_fault = true;
+        }
+        if mark_remote && let Ok(mut conn) = self.conn.lock() {
+            let pfx = prefix(&self.policy.service_id);
+            let _ = redis::cmd("HSET")
+                .arg(format!("{pfx}:meta"))
+                .arg("faulted")
+                .arg("1")
+                .query::<RedisValue>(&mut conn);
+        }
+    }
+
+    fn check_faulted(&self) -> Result<()> {
+        let Ok(mut s) = self.latch.lock() else {
+            return Err(LedgerError::Faulted);
+        };
+        if s.failed || s.anchor.terminal_faulted {
+            s.failed = true;
             return Err(LedgerError::Faulted);
         }
+        Ok(())
+    }
+
+    fn check_ready(&self, now: u64) -> Result<()> {
+        self.check_faulted()?;
         if safe_now(now).is_err() {
             self.fault_with_reason("unsafe-clock");
             return Err(LedgerError::UnsafeClock);
@@ -714,7 +831,7 @@ impl RedisLedger {
         Ok(())
     }
 
-    fn map_fatal<T>(&mut self, outcome: Result<T>) -> Result<T> {
+    fn map_fatal<T>(&self, outcome: Result<T>) -> Result<T> {
         match outcome {
             Ok(v) => Ok(v),
             Err(LedgerError::UnsafeClock) => {
@@ -733,9 +850,14 @@ impl RedisLedger {
         }
     }
 
-    fn run_eval(&mut self, script: &str, args: &[&str]) -> Result<Vec<RedisValue>> {
-        let items = eval_array(&mut self.conn, script, args);
-        let parsed = items.and_then(parse_reply);
+    fn run_eval(&self, script: &str, args: &[&str]) -> Result<Vec<RedisValue>> {
+        let parsed = {
+            let mut conn = match self.lock_conn() {
+                Ok(c) => c,
+                Err(e) => return self.map_fatal(Err(e)),
+            };
+            eval_array(&mut conn, script, args).and_then(parse_reply)
+        };
         self.map_fatal(parsed)
     }
 
@@ -743,9 +865,6 @@ impl RedisLedger {
         protocol::validate_registration(request, &self.policy)?;
         self.check_ready(now)?;
         let d = &request.descriptor;
-        if d.quota_epoch_id != protocol::quota_epoch(&self.policy, now)? {
-            return Err(LedgerError::Denied);
-        }
         let descriptor_bytes = protocol::encode(d)?;
         let desc_json =
             String::from_utf8(descriptor_bytes).map_err(|_| LedgerError::InvalidInput)?;
@@ -768,9 +887,21 @@ impl RedisLedger {
             authorized_count: d.batch_count,
             expires_ms,
         };
-        let ack_json =
-            String::from_utf8(protocol::encode(&new_ack)?).map_err(|_| LedgerError::Storage)?;
-        let (ep_start, ep_end) = protocol::quota_bounds(&self.policy, now)?;
+        let ack_json = self.map_fatal(
+            protocol::encode(&new_ack)
+                .map_err(LedgerError::from)
+                .and_then(|b| String::from_utf8(b).map_err(|_| LedgerError::Storage)),
+        )?;
+        let (cur_epoch_id, ep_start, ep_end) =
+            if let Ok(bounds) = protocol::quota_bounds(&self.policy, now) {
+                (
+                    protocol::quota_epoch(&self.policy, now)?,
+                    bounds.0,
+                    bounds.1,
+                )
+            } else {
+                (String::new(), 0, 0)
+            };
         let ep_start_s = ep_start.to_string();
         let ep_end_s = ep_end.to_string();
         let quota_s = self.policy.quota.to_string();
@@ -778,9 +909,9 @@ impl RedisLedger {
         let expires_s = expires_ms.to_string();
         let now_s = now.to_string();
         let pfx = prefix(&self.policy.service_id);
-        let run_id = self.anchor.redis_run_id.clone();
-        let dep_id = self.anchor.deployment_id.clone();
-        let lineage = self.anchor.store_lineage.clone();
+        let run_id = self.redis_run_id.clone();
+        let dep_id = self.deployment_id.clone();
+        let lineage = self.store_lineage.clone();
         let svc = self.policy.service_id.clone();
         let gen_id = self.policy.generation_id.clone();
         let inj = inject_flag();
@@ -810,20 +941,16 @@ impl RedisLedger {
                 &expires_s,
                 &now_s,
                 inj,
+                &cur_epoch_id,
             ],
         )?;
-        let ack_raw = value_string(items.get(1).ok_or(LedgerError::Storage)?)?;
-        let ack = match protocol::decode::<GrantAck>(ack_raw.as_bytes()) {
-            Ok(a) => a,
-            Err(_) => {
-                self.fault_with_reason("storage-fault");
-                return Err(LedgerError::Storage);
-            }
-        };
-        if protocol::validate_ack(&ack, d, &self.policy).is_err() {
-            self.fault_with_reason("storage-fault");
-            return Err(LedgerError::Storage);
-        }
+        let ack = self.map_fatal((|| -> Result<GrantAck> {
+            let ack_raw = value_string(items.get(1).ok_or(LedgerError::Storage)?)?;
+            let ack = protocol::decode::<GrantAck>(ack_raw.as_bytes())
+                .map_err(|_| LedgerError::Storage)?;
+            protocol::validate_ack(&ack, d, &self.policy).map_err(|_| LedgerError::Storage)?;
+            Ok(ack)
+        })())?;
         Ok(ack)
     }
 
@@ -838,23 +965,23 @@ impl RedisLedger {
         now: u64,
     ) -> Result<Option<IssueResponse>> {
         let (outcome, cached) = self.reserve_or_lookup(request, now)?;
-        if outcome == ReserveOutcome::Reserved {
-            crate::checkpoints::reach(crate::checkpoints::Point::ReservationCommitted, 0, None)?;
+        if outcome == ReserveOutcome::Reserved
+            && let Err(err) =
+                crate::checkpoints::reach(crate::checkpoints::Point::ReservationCommitted, 0, None)
+        {
+            return self.map_fatal(Err(err));
         }
         match cached {
             None => Ok(None),
             Some(wire) => {
-                let parsed = (|| -> Result<IssueResponse> {
+                let parsed = self.map_fatal((|| -> Result<IssueResponse> {
                     let resp = protocol::decode::<IssueResponse>(wire.as_bytes())
                         .map_err(|_| LedgerError::Storage)?;
                     protocol::validate_issue_response(&resp, request, &self.policy)
                         .map_err(|_| LedgerError::Storage)?;
                     Ok(resp)
-                })();
-                if parsed.is_err() {
-                    self.fault_with_reason("storage-fault");
-                }
-                Ok(Some(parsed?))
+                })())?;
+                Ok(Some(parsed))
             }
         }
     }
@@ -875,13 +1002,18 @@ impl RedisLedger {
         .map_err(|_| LedgerError::InvalidInput)?;
         let now_s = now.to_string();
         let pfx = prefix(&self.policy.service_id);
-        let run_id = self.anchor.redis_run_id.clone();
-        let dep_id = self.anchor.deployment_id.clone();
-        let lineage = self.anchor.store_lineage.clone();
+        let run_id = self.redis_run_id.clone();
+        let dep_id = self.deployment_id.clone();
+        let lineage = self.store_lineage.clone();
         let svc = self.policy.service_id.clone();
         let gen_id = self.policy.generation_id.clone();
         let inj = inject_flag();
 
+        crate::checkpoints::reach(
+            crate::checkpoints::Point::BeforeRedisReservationDispatch,
+            0,
+            None,
+        )?;
         let items = self.run_eval(
             LUA_RESERVE,
             &[
@@ -901,26 +1033,28 @@ impl RedisLedger {
                 inj,
             ],
         )?;
-        let code = value_string(&items[0])?;
-        match code.as_str() {
-            "OK_RESERVED" => {
-                crate::checkpoints::reach(
-                    crate::checkpoints::Point::BeforeReservationCommit,
-                    0,
-                    None,
-                )?;
-                Ok((ReserveOutcome::Reserved, None))
+        let decoded = self.map_fatal((|| -> Result<(bool, ReserveOutcome, Option<String>)> {
+            let code = value_string(&items[0])?;
+            match code.as_str() {
+                "OK_RESERVED" => Ok((true, ReserveOutcome::Reserved, None)),
+                "OK_PENDING" => Ok((false, ReserveOutcome::Pending, None)),
+                "OK_COMPLETED" => {
+                    let wire = value_string(items.get(1).ok_or(LedgerError::Storage)?)?;
+                    Ok((false, ReserveOutcome::Pending, Some(wire)))
+                }
+                _ => Err(LedgerError::Storage),
             }
-            "OK_PENDING" => Ok((ReserveOutcome::Pending, None)),
-            "OK_COMPLETED" => {
-                let wire = value_string(items.get(1).ok_or(LedgerError::Storage)?)?;
-                Ok((ReserveOutcome::Pending, Some(wire)))
-            }
-            _ => {
-                self.fault_with_reason("storage-fault");
-                Err(LedgerError::Storage)
-            }
+        })())?;
+        if decoded.0
+            && let Err(error) = crate::checkpoints::reach(
+                crate::checkpoints::Point::AfterRedisReservationReplyUnobserved,
+                0,
+                None,
+            )
+        {
+            return self.map_fatal(Err(error));
         }
+        Ok((decoded.1, decoded.2))
     }
 
     pub(crate) fn complete(
@@ -941,13 +1075,17 @@ impl RedisLedger {
         .map_err(|_| LedgerError::InvalidInput)?;
         let now_s = now.to_string();
         let pfx = prefix(&self.policy.service_id);
-        let run_id = self.anchor.redis_run_id.clone();
-        let dep_id = self.anchor.deployment_id.clone();
-        let lineage = self.anchor.store_lineage.clone();
+        let run_id = self.redis_run_id.clone();
+        let dep_id = self.deployment_id.clone();
+        let lineage = self.store_lineage.clone();
         let gen_id = self.policy.generation_id.clone();
         let inj = inject_flag();
 
-        crate::checkpoints::reach(crate::checkpoints::Point::BeforeResponseCommit, 0, None)?;
+        crate::checkpoints::reach(
+            crate::checkpoints::Point::BeforeRedisResponseDispatch,
+            0,
+            None,
+        )?;
         self.run_eval(
             LUA_COMPLETE,
             &[
@@ -969,20 +1107,33 @@ impl RedisLedger {
         if let Err(error) =
             crate::checkpoints::reach(crate::checkpoints::Point::ResponseCommitted, 0, None)
         {
-            self.fault_with_reason("storage-fault");
-            return Err(error);
+            return self.map_fatal(Err(error));
         }
         Ok(())
     }
 
     pub(crate) fn enable_separated(&mut self) -> Result<()> {
-        let now_val = server_wall_or_last(&mut self.conn, &self.policy, &self.anchor)?;
+        self.check_faulted()?;
+        let wall_res = {
+            let mut conn = match self.lock_conn() {
+                Ok(c) => c,
+                Err(e) => return self.map_fatal(Err(e)),
+            };
+            server_wall_or_last(
+                &mut conn,
+                &self.policy,
+                &self.redis_run_id,
+                &self.deployment_id,
+                &self.store_lineage,
+            )
+        };
+        let now_val = self.map_fatal(wall_res)?;
         self.check_ready(now_val)?;
         let now_s = now_val.to_string();
         let pfx = prefix(&self.policy.service_id);
-        let run_id = self.anchor.redis_run_id.clone();
-        let dep_id = self.anchor.deployment_id.clone();
-        let lineage = self.anchor.store_lineage.clone();
+        let run_id = self.redis_run_id.clone();
+        let dep_id = self.deployment_id.clone();
+        let lineage = self.store_lineage.clone();
         let gen_id = self.policy.generation_id.clone();
 
         self.run_eval(
@@ -997,10 +1148,20 @@ impl RedisLedger {
                 &now_s,
             ],
         )?;
-        let mut next_anchor = self.anchor.clone();
+        let mut next_anchor = self
+            .latch
+            .lock()
+            .map_err(|_| LedgerError::Storage)?
+            .anchor
+            .clone();
         next_anchor.separated = true;
-        write_anchor(&self.directory, &self.parent, &next_anchor)?;
-        self.anchor = next_anchor;
+        if let Err(err) = write_anchor(&self.directory, &self.parent, &next_anchor) {
+            self.latch_local_failed_only();
+            return Err(err);
+        }
+        if let Ok(mut s) = self.latch.lock() {
+            s.anchor = next_anchor;
+        }
         self.separated = true;
         Ok(())
     }
@@ -1013,9 +1174,9 @@ impl RedisLedger {
         let ctx_h = protocol::hash(context);
         let non_h = protocol::hash(nonce);
         let pfx = prefix(&self.policy.service_id);
-        let run_id = self.anchor.redis_run_id.clone();
-        let dep_id = self.anchor.deployment_id.clone();
-        let lineage = self.anchor.store_lineage.clone();
+        let run_id = self.redis_run_id.clone();
+        let dep_id = self.deployment_id.clone();
+        let lineage = self.store_lineage.clone();
         let gen_id = self.policy.generation_id.clone();
 
         self.run_eval(
@@ -1040,9 +1201,9 @@ impl RedisLedger {
         self.check_ready(now)?;
         let now_s = now.to_string();
         let pfx = prefix(&self.policy.service_id);
-        let run_id = self.anchor.redis_run_id.clone();
-        let dep_id = self.anchor.deployment_id.clone();
-        let lineage = self.anchor.store_lineage.clone();
+        let run_id = self.redis_run_id.clone();
+        let dep_id = self.deployment_id.clone();
+        let lineage = self.store_lineage.clone();
         let gen_id = self.policy.generation_id.clone();
         self.run_eval(
             LUA_LIFECYCLE,
@@ -1066,9 +1227,9 @@ impl RedisLedger {
         self.check_ready(now)?;
         let now_s = now.to_string();
         let pfx = prefix(&self.policy.service_id);
-        let run_id = self.anchor.redis_run_id.clone();
-        let dep_id = self.anchor.deployment_id.clone();
-        let lineage = self.anchor.store_lineage.clone();
+        let run_id = self.redis_run_id.clone();
+        let dep_id = self.deployment_id.clone();
+        let lineage = self.store_lineage.clone();
         let gen_id = self.policy.generation_id.clone();
         self.run_eval(
             LUA_LIFECYCLE,
@@ -1091,9 +1252,9 @@ impl RedisLedger {
         self.check_ready(now)?;
         let now_s = now.to_string();
         let pfx = prefix(&self.policy.service_id);
-        let run_id = self.anchor.redis_run_id.clone();
-        let dep_id = self.anchor.deployment_id.clone();
-        let lineage = self.anchor.store_lineage.clone();
+        let run_id = self.redis_run_id.clone();
+        let dep_id = self.deployment_id.clone();
+        let lineage = self.store_lineage.clone();
         let gen_id = self.policy.generation_id.clone();
         self.run_eval(
             LUA_LIFECYCLE,
@@ -1114,9 +1275,9 @@ impl RedisLedger {
         self.check_ready(now)?;
         let now_s = now.to_string();
         let pfx = prefix(&self.policy.service_id);
-        let run_id = self.anchor.redis_run_id.clone();
-        let dep_id = self.anchor.deployment_id.clone();
-        let lineage = self.anchor.store_lineage.clone();
+        let run_id = self.redis_run_id.clone();
+        let dep_id = self.deployment_id.clone();
+        let lineage = self.store_lineage.clone();
         let gen_id = self.policy.generation_id.clone();
         self.run_eval(
             LUA_LIFECYCLE,
@@ -1137,9 +1298,9 @@ impl RedisLedger {
         self.check_ready(now)?;
         let now_s = now.to_string();
         let pfx = prefix(&self.policy.service_id);
-        let run_id = self.anchor.redis_run_id.clone();
-        let dep_id = self.anchor.deployment_id.clone();
-        let lineage = self.anchor.store_lineage.clone();
+        let run_id = self.redis_run_id.clone();
+        let dep_id = self.deployment_id.clone();
+        let lineage = self.store_lineage.clone();
         let gen_id = self.policy.generation_id.clone();
         self.run_eval(
             LUA_LIFECYCLE,
@@ -1193,8 +1354,11 @@ impl RedisLedger {
             return Err(LedgerError::PolicyMismatch);
         }
         let next_digest = protocol::policy_digest(next)?;
-        let next_json =
-            String::from_utf8(protocol::encode(next)?).map_err(|_| LedgerError::Storage)?;
+        let next_json = self.map_fatal(
+            protocol::encode(next)
+                .map_err(LedgerError::from)
+                .and_then(|b| String::from_utf8(b).map_err(|_| LedgerError::Storage)),
+        )?;
         let (ep_start, ep_end) = protocol::anchor_bounds(next)?;
         let ep_start_s = ep_start.to_string();
         let ep_end_s = ep_end.to_string();
@@ -1206,9 +1370,9 @@ impl RedisLedger {
         let same_s = if same { "1" } else { "0" };
         let now_s = now.to_string();
         let pfx = prefix(&old.service_id);
-        let run_id = self.anchor.redis_run_id.clone();
-        let dep_id = self.anchor.deployment_id.clone();
-        let lineage = self.anchor.store_lineage.clone();
+        let run_id = self.redis_run_id.clone();
+        let dep_id = self.deployment_id.clone();
+        let lineage = self.store_lineage.clone();
         let old_gen = old.generation_id.clone();
 
         self.run_eval(
@@ -1237,87 +1401,109 @@ impl RedisLedger {
             ],
         )?;
 
-        let mut next_anchor = self.anchor.clone();
+        let mut next_anchor = self
+            .latch
+            .lock()
+            .map_err(|_| LedgerError::Storage)?
+            .anchor
+            .clone();
         next_anchor.current_generation = next.generation_id.clone();
         next_anchor.policy_digest = next_digest;
         next_anchor.window_end_ms = next.window_end_ms;
         next_anchor.last_known_epoch_end_ms = last_epoch_end(next)?;
-        write_anchor(&self.directory, &self.parent, &next_anchor)?;
-        self.anchor = next_anchor;
+        if let Err(err) = write_anchor(&self.directory, &self.parent, &next_anchor) {
+            self.latch_local_failed_only();
+            return Err(err);
+        }
+        if let Ok(mut s) = self.latch.lock() {
+            s.anchor = next_anchor;
+        }
         self.policy = next.clone();
         Ok(())
     }
 
     fn query(&self, mode: &str, extra: &[&str]) -> Result<Vec<RedisValue>> {
-        if self.failed || self.anchor.terminal_faulted {
-            return Err(LedgerError::Faulted);
-        }
-        // Obtain a short-lived interior-mutable clone via reconnect or mutex-free self?
-        // Ledger read methods take `&self`; open a bounded read-only connection on self.socket.
-        let mut conn = connect_unix(&self.socket)?;
+        self.check_faulted()?;
         let pfx = prefix(&self.policy.service_id);
         let mut args = vec![
             pfx.as_str(),
             mode,
-            self.anchor.redis_run_id.as_str(),
-            self.anchor.deployment_id.as_str(),
-            self.anchor.store_lineage.as_str(),
+            self.redis_run_id.as_str(),
+            self.deployment_id.as_str(),
+            self.store_lineage.as_str(),
             self.policy.generation_id.as_str(),
         ];
         args.extend_from_slice(extra);
-        let items = eval_array(&mut conn, LUA_ALLOCATION, &args)?;
-        parse_reply(items)
+        let parsed = {
+            let mut conn = match self.lock_conn() {
+                Ok(c) => c,
+                Err(e) => return self.map_fatal(Err(e)),
+            };
+            eval_array(&mut conn, LUA_ALLOCATION, &args).and_then(parse_reply)
+        };
+        self.map_fatal(parsed)
     }
 
     pub(crate) fn is_managed(&self) -> Result<bool> {
         let items = self.query("authority", &[])?;
-        Ok(value_string(items.get(1).ok_or(LedgerError::Storage)?)? == "1")
+        self.map_fatal(Ok(
+            value_string(items.get(1).ok_or(LedgerError::Storage)?)? == "1"
+        ))
     }
 
     pub(crate) fn fence_complete(&self) -> Result<bool> {
         let state = self.generation_state()?;
         let items = self.query("authority", &[])?;
-        let exists = value_string(items.get(1).ok_or(LedgerError::Storage)?)? == "1";
-        let fenced = value_string(items.get(2).ok_or(LedgerError::Storage)?)? == "1";
-        Ok(exists && state == "RETIRED" && fenced)
+        self.map_fatal((|| -> Result<bool> {
+            let exists = value_string(items.get(1).ok_or(LedgerError::Storage)?)? == "1";
+            let fenced = value_string(items.get(2).ok_or(LedgerError::Storage)?)? == "1";
+            Ok(exists && state == "RETIRED" && fenced)
+        })())
     }
 
     pub(crate) fn generation_state(&self) -> Result<String> {
         let items = self.query("state", &[])?;
-        value_string(items.get(1).ok_or(LedgerError::Storage)?)
+        self.map_fatal(value_string(items.get(1).ok_or(LedgerError::Storage)?))
     }
 
     pub(crate) fn coordinator_binding(&self) -> Result<Option<(String, String)>> {
+        self.check_faulted()?;
         if !self.separated {
             return Err(LedgerError::PolicyMismatch);
         }
         let items = self.query("authority", &[])?;
-        if value_string(items.get(1).ok_or(LedgerError::Storage)?)? != "1" {
-            return Ok(None);
-        }
-        let boot = value_string(items.get(3).ok_or(LedgerError::Storage)?)?;
-        let members = value_string(items.get(4).ok_or(LedgerError::Storage)?)?;
-        if boot.is_empty() && members.is_empty() {
-            Ok(None)
-        } else if hex_id(&boot) && is_hex64(&members) {
-            Ok(Some((boot, members)))
-        } else {
-            Err(LedgerError::Storage)
-        }
+        self.map_fatal((|| -> Result<Option<(String, String)>> {
+            if value_string(items.get(1).ok_or(LedgerError::Storage)?)? != "1" {
+                return Ok(None);
+            }
+            let boot = value_string(items.get(3).ok_or(LedgerError::Storage)?)?;
+            let members = value_string(items.get(4).ok_or(LedgerError::Storage)?)?;
+            if boot.is_empty() && members.is_empty() {
+                Ok(None)
+            } else if hex_id(&boot) && is_hex64(&members) {
+                Ok(Some((boot, members)))
+            } else {
+                Err(LedgerError::Storage)
+            }
+        })())
     }
 
     pub(crate) fn check_generation_keys(&self, context: &[u8], nonce: &[u8]) -> Result<()> {
         valid_holder_keys(context, nonce)?;
         let items = self.query("authority", &[])?;
-        if value_string(items.get(1).ok_or(LedgerError::Storage)?)? != "1" {
+        let parsed = self.map_fatal((|| -> Result<(bool, String, String, String)> {
+            let active = value_string(items.get(1).ok_or(LedgerError::Storage)?)? == "1";
+            let ctx = value_string(items.get(5).ok_or(LedgerError::Storage)?)?;
+            let non = value_string(items.get(6).ok_or(LedgerError::Storage)?)?;
+            let key_id = value_string(items.get(7).ok_or(LedgerError::Storage)?)?;
+            Ok((active, ctx, non, key_id))
+        })())?;
+        if !parsed.0 {
             return Err(LedgerError::PolicyMismatch);
         }
-        let ctx = value_string(items.get(5).ok_or(LedgerError::Storage)?)?;
-        let non = value_string(items.get(6).ok_or(LedgerError::Storage)?)?;
-        let key_id = value_string(items.get(7).ok_or(LedgerError::Storage)?)?;
-        if ctx == protocol::hash(context)
-            && non == protocol::hash(nonce)
-            && key_id == self.policy.issuer_key_id
+        if parsed.1 == protocol::hash(context)
+            && parsed.2 == protocol::hash(nonce)
+            && parsed.3 == self.policy.issuer_key_id
         {
             Ok(())
         } else {
@@ -1327,77 +1513,109 @@ impl RedisLedger {
 
     pub(crate) fn allocation(&self, principal: &str) -> Result<Allocation> {
         let items = self.query("last_now", &[])?;
-        let last: u64 = value_string(items.get(1).ok_or(LedgerError::Storage)?)?
-            .parse()
-            .map_err(|_| LedgerError::Storage)?;
+        let last = self.map_fatal(
+            value_string(items.get(1).ok_or(LedgerError::Storage)?)?
+                .parse::<u64>()
+                .map_err(|_| LedgerError::Storage),
+        )?;
         self.allocation_at(principal, last)
     }
 
     pub(crate) fn allocation_at(&self, principal: &str, now: u64) -> Result<Allocation> {
-        if self.failed || self.anchor.terminal_faulted {
-            return Err(LedgerError::Faulted);
-        }
+        self.check_faulted()?;
         if !hex_id(principal) {
             return Err(LedgerError::InvalidInput);
         }
-        safe_now(now)?;
+        if safe_now(now).is_err() {
+            self.fault_with_reason("unsafe-clock");
+            return Err(LedgerError::UnsafeClock);
+        }
         let epoch = protocol::quota_epoch(&self.policy, now)?;
         let now_s = now.to_string();
         let items = self.query("allocation_at", &[&epoch, principal, &now_s])?;
-        let allocated: u64 = value_string(items.get(1).ok_or(LedgerError::Storage)?)?
-            .parse()
-            .map_err(|_| LedgerError::Storage)?;
-        let reserved: u64 = value_string(items.get(2).ok_or(LedgerError::Storage)?)?
-            .parse()
-            .map_err(|_| LedgerError::Storage)?;
-        Ok(Allocation {
-            quota: self.policy.quota,
-            allocated,
-            reserved,
-        })
+        self.map_fatal((|| -> Result<Allocation> {
+            let allocated: u64 = value_string(items.get(1).ok_or(LedgerError::Storage)?)?
+                .parse()
+                .map_err(|_| LedgerError::Storage)?;
+            let reserved: u64 = value_string(items.get(2).ok_or(LedgerError::Storage)?)?
+                .parse()
+                .map_err(|_| LedgerError::Storage)?;
+            Ok(Allocation {
+                quota: self.policy.quota,
+                allocated,
+                reserved,
+            })
+        })())
     }
 
     pub(crate) fn status(&self) -> Result<StorageStatus> {
-        if self.failed || self.anchor.terminal_faulted {
-            return Err(LedgerError::Faulted);
+        self.check_faulted()?;
+        let pfx = prefix(&self.policy.service_id);
+        let outcome = {
+            let mut conn = match self.lock_conn() {
+                Ok(c) => c,
+                Err(e) => return self.map_fatal(Err(e)),
+            };
+            inspect_redis(&mut conn).and_then(|info| {
+                if info.run_id != self.redis_run_id {
+                    return Ok(Err(LedgerError::Storage));
+                }
+                let items = parse_reply(eval_array(
+                    &mut conn,
+                    LUA_ALLOCATION,
+                    &[
+                        pfx.as_str(),
+                        "status",
+                        self.redis_run_id.as_str(),
+                        self.deployment_id.as_str(),
+                        self.store_lineage.as_str(),
+                        self.policy.generation_id.as_str(),
+                    ],
+                )?)?;
+                let grants: u64 = value_string(items.get(1).ok_or(LedgerError::Storage)?)?
+                    .parse()
+                    .map_err(|_| LedgerError::Storage)?;
+                let reservations: u64 = value_string(items.get(2).ok_or(LedgerError::Storage)?)?
+                    .parse()
+                    .map_err(|_| LedgerError::Storage)?;
+                let state = value_string(items.get(3).ok_or(LedgerError::Storage)?)?;
+                let write_seq: u64 = value_string(items.get(4).ok_or(LedgerError::Storage)?)?
+                    .parse()
+                    .map_err(|_| LedgerError::Storage)?;
+                Ok(Ok(StorageStatus {
+                    backend: StorageBackendKind::Redis,
+                    details: BackendDetails::Redis {
+                        redis_version: info.version,
+                        redis_run_id: info.run_id,
+                        store_lineage: self.store_lineage.clone(),
+                        write_seq,
+                        noeviction: true,
+                        memory_only: true,
+                    },
+                    grants,
+                    reservations,
+                    retired: state == "RETIRED",
+                }))
+            })
+        };
+        match outcome {
+            Ok(Ok(status)) => Ok(status),
+            Ok(Err(_run_id_err)) => {
+                // Wrong Redis server identity: do not mutate the foreign server's meta.
+                self.fault_with_reason_impl("storage-fault", false);
+                Err(LedgerError::Storage)
+            }
+            Err(err) => self.map_fatal(Err(err)),
         }
-        let mut conn = connect_unix(&self.socket)?;
-        let info = inspect_redis(&mut conn)?;
-        if info.run_id != self.anchor.redis_run_id {
-            return Err(LedgerError::Storage);
-        }
-        let items = self.query("status", &[])?;
-        let grants: u64 = value_string(items.get(1).ok_or(LedgerError::Storage)?)?
-            .parse()
-            .map_err(|_| LedgerError::Storage)?;
-        let reservations: u64 = value_string(items.get(2).ok_or(LedgerError::Storage)?)?
-            .parse()
-            .map_err(|_| LedgerError::Storage)?;
-        let state = value_string(items.get(3).ok_or(LedgerError::Storage)?)?;
-        let write_seq: u64 = value_string(items.get(4).ok_or(LedgerError::Storage)?)?
-            .parse()
-            .map_err(|_| LedgerError::Storage)?;
-        Ok(StorageStatus {
-            backend: StorageBackendKind::Redis,
-            details: BackendDetails::Redis {
-                redis_version: info.version,
-                redis_run_id: info.run_id,
-                store_lineage: self.anchor.store_lineage.clone(),
-                write_seq,
-                noeviction: true,
-                memory_only: true,
-            },
-            grants,
-            reservations,
-            retired: state == "RETIRED",
-        })
     }
 }
 
 fn server_wall_or_last(
     conn: &mut Connection,
     policy: &Policy,
-    anchor: &RedisAnchor,
+    redis_run_id: &str,
+    deployment_id: &str,
+    store_lineage: &str,
 ) -> Result<u64> {
     let pfx = prefix(&policy.service_id);
     let items = parse_reply(eval_array(
@@ -1406,9 +1624,9 @@ fn server_wall_or_last(
         &[
             &pfx,
             "last_now",
-            &anchor.redis_run_id,
-            &anchor.deployment_id,
-            &anchor.store_lineage,
+            redis_run_id,
+            deployment_id,
+            store_lineage,
             &policy.generation_id,
         ],
     )?)?;
@@ -1483,4 +1701,47 @@ pub fn coordinator_issuer_store_check(
         grants,
         operations,
     })
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::net::UnixListener;
+
+    #[test]
+    fn connect_unix_enforces_0600_and_slot_cap() {
+        let mut r = [0u8; 8];
+        getrandom::fill(&mut r).unwrap();
+        let dir = std::env::temp_dir().join(format!(
+            "tf-conn-test-{}-{}",
+            std::process::id(),
+            protocol::hex(&r)
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+
+        let bad_sock = dir.join("bad.sock");
+        let _listener = UnixListener::bind(&bad_sock).unwrap();
+        fs::set_permissions(&bad_sock, fs::Permissions::from_mode(0o660)).unwrap();
+        assert!(matches!(
+            connect_unix(&bad_sock),
+            Err(LedgerError::UnsafePath)
+        ));
+        assert_eq!(IN_FLIGHT_CONNECTS.load(Ordering::SeqCst), 0);
+
+        let good_sock = dir.join("good.sock");
+        let listener2 = UnixListener::bind(&good_sock).unwrap();
+        fs::set_permissions(&good_sock, fs::Permissions::from_mode(0o600)).unwrap();
+
+        // Hold all MAX_IN_FLIGHT_CONNECTS slots and verify connect_unix refuses immediately without spawning.
+        let prev = IN_FLIGHT_CONNECTS.swap(MAX_IN_FLIGHT_CONNECTS, Ordering::SeqCst);
+        let started = std::time::Instant::now();
+        let res = connect_unix(&good_sock);
+        assert!(matches!(res, Err(LedgerError::Storage)));
+        assert!(started.elapsed() < Duration::from_millis(50));
+        IN_FLIGHT_CONNECTS.store(prev, Ordering::SeqCst);
+        drop(listener2);
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

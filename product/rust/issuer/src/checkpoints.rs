@@ -14,6 +14,9 @@ pub enum Point {
     SqliteFull,
     BeforeAnchorWrite,
     BeforeRedisPhase3Commit,
+    BeforeRedisReservationDispatch,
+    AfterRedisReservationReplyUnobserved,
+    BeforeRedisResponseDispatch,
 }
 impl Point {
     pub fn name(self) -> &'static str {
@@ -30,6 +33,11 @@ impl Point {
             Self::SqliteFull => "sqlite-full",
             Self::BeforeAnchorWrite => "before-anchor-write",
             Self::BeforeRedisPhase3Commit => "before-redis-phase3-commit",
+            Self::BeforeRedisReservationDispatch => "before-redis-reservation-dispatch",
+            Self::AfterRedisReservationReplyUnobserved => {
+                "after-redis-reservation-reply-unobserved"
+            }
+            Self::BeforeRedisResponseDispatch => "before-redis-response-dispatch",
         }
     }
 }

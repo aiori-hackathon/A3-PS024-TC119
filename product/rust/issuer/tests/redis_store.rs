@@ -179,7 +179,7 @@ fn redis_config_rejects_relative_missing_and_symlink_sockets() {
     ));
     assert!(!s1.join("issuer-redis-anchor.json").exists());
 
-    // Symlink & regular file refused
+    // Symlink, regular file & non-0600 socket refused
     let regular = dir.0.join("not-a-socket");
     fs::write(&regular, b"x").unwrap();
     let link = dir.0.join("sym.sock");
@@ -192,6 +192,16 @@ fn redis_config_rejects_relative_missing_and_symlink_sockets() {
         Ledger::create_with_backend(&dir.0.join("s3"), &policy, &redis_cfg(&link), now),
         Err(LedgerError::UnsafePath)
     ));
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let bad_perm = dir.0.join("perm660.sock");
+        let _l = std::os::unix::net::UnixListener::bind(&bad_perm).unwrap();
+        fs::set_permissions(&bad_perm, fs::Permissions::from_mode(0o660)).unwrap();
+        assert!(matches!(
+            Ledger::create_with_backend(&dir.0.join("s4"), &policy, &redis_cfg(&bad_perm), now),
+            Err(LedgerError::UnsafePath)
+        ));
+    }
 }
 
 #[test]
@@ -573,10 +583,34 @@ fn redis_clocks_expiry_no_refund_and_inconsistent_accounting_refusal() {
         l2.allocation_at(&r2.admission_principal, t2 + 1),
         Err(LedgerError::Storage)
     ));
+    // Subsequent call on the latched live ledger MUST refuse Faulted rather than retrying Redis.
     let (r2_next, _, _) = make_registration(&p2, t2 + 2, 4, 1);
     assert!(matches!(
         l2.register(&r2_next, t2 + 2),
+        Err(LedgerError::Faulted)
+    ));
+
+    // Also verify register itself catches missing alloc on an unlatched ledger:
+    let dir3 = TempDir::new("clocks3");
+    let state3 = dir3.0.join("state");
+    let p3 = unique_policy(true, &dir3.0.join("keys"));
+    let t3 = p3.window_start_ms + 5000;
+    let mut l3 = Ledger::create_with_backend(&state3, &p3, &cfg, t3).unwrap();
+    let (r3, _, _) = make_registration(&p3, t3, 5, 2);
+    l3.register(&r3, t3).unwrap();
+    let ak3 = format!(
+        "tf:issuer:v1:{}:alloc:{}:{}",
+        p3.service_id, r3.descriptor.quota_epoch_id, r3.admission_principal
+    );
+    let _: i64 = redis::cmd("DEL").arg(&ak3).query(&mut raw).unwrap();
+    let (r3_next, _, _) = make_registration(&p3, t3 + 1, 6, 1);
+    assert!(matches!(
+        l3.register(&r3_next, t3 + 1),
         Err(LedgerError::Storage)
+    ));
+    assert!(matches!(
+        l3.register(&r3_next, t3 + 2),
+        Err(LedgerError::Faulted)
     ));
 }
 
@@ -631,19 +665,32 @@ fn redis_terminal_latch_and_faulted_retirement() {
 }
 
 #[cfg(feature = "fault-injection")]
+static FAULT_MODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+#[cfg(feature = "fault-injection")]
+fn set_fault_mode(mode: u8) {
+    use tokenforge_issuer::checkpoints;
+    let _ = checkpoints::install(Box::new(|point, _, _| {
+        let m = FAULT_MODE.load(std::sync::atomic::Ordering::SeqCst);
+        match (m, point) {
+            (1, checkpoints::Point::BeforeAnchorWrite) => Err(LedgerError::Storage),
+            (2, checkpoints::Point::BeforeRedisReservationDispatch) => Err(LedgerError::Storage),
+            (3, checkpoints::Point::AfterRedisReservationReplyUnobserved) => {
+                Err(LedgerError::Storage)
+            }
+            (4, checkpoints::Point::BeforeRedisResponseDispatch) => Err(LedgerError::Storage),
+            _ => Ok(()),
+        }
+    }));
+    FAULT_MODE.store(mode, std::sync::atomic::Ordering::SeqCst);
+}
+
+#[cfg(feature = "fault-injection")]
 #[test]
 #[ignore]
 fn redis_pending_mutation_survives_drop_and_split_anchor_fails_closed() {
     use tokenforge_issuer::checkpoints;
-    static MODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
-    let _ = checkpoints::install(Box::new(|point, _, _| {
-        if MODE.load(std::sync::atomic::Ordering::SeqCst) == 1
-            && matches!(point, checkpoints::Point::BeforeAnchorWrite)
-        {
-            return Err(LedgerError::Storage);
-        }
-        Ok(())
-    }));
+    set_fault_mode(0);
 
     let sock = redis_socket_from_env();
     let dir = TempDir::new("phase3");
@@ -654,8 +701,8 @@ fn redis_pending_mutation_survives_drop_and_split_anchor_fails_closed() {
     let cfg = redis_cfg(&sock);
 
     let mut ledger = Ledger::create_with_backend(&state, &policy, &cfg, now).unwrap();
-    // Simulate mid-script Phase 3 failure + issuer crash before anchor fault write can flush!
-    MODE.store(1, std::sync::atomic::Ordering::SeqCst);
+    // Simulate mid-script Phase 3 failure + issuer object drop before anchor fault write can flush!
+    set_fault_mode(1);
     checkpoints::arm_redis_phase3_fault();
     let (reg, _, _) = make_registration(&policy, now + 1, 5, 2);
     assert!(matches!(
@@ -663,7 +710,7 @@ fn redis_pending_mutation_survives_drop_and_split_anchor_fails_closed() {
         Err(LedgerError::Storage)
     ));
     drop(ledger);
-    MODE.store(0, std::sync::atomic::Ordering::SeqCst);
+    set_fault_mode(0);
 
     // Anchor on disk STILL has terminal_faulted=false, yet pending_mutation in Redis blocks resume!
     let anchor: serde_json::Value =
@@ -682,9 +729,11 @@ fn redis_pending_mutation_survives_drop_and_split_anchor_fails_closed() {
     let p2 = unique_policy(false, &dir2.0.join("keys"));
     let mut l2 = Ledger::create_with_backend(&state2, &p2, &cfg, now + 4).unwrap();
     l2.stage_initial(&[3u8; 32], &[4u8; 32], now + 5).unwrap();
-    MODE.store(1, std::sync::atomic::Ordering::SeqCst);
+    set_fault_mode(1);
     assert!(matches!(l2.enable_separated(), Err(LedgerError::Storage)));
-    MODE.store(0, std::sync::atomic::Ordering::SeqCst);
+    set_fault_mode(0);
+    // Live ledger MUST also refuse subsequent work after split anchor failure.
+    assert!(matches!(l2.status(), Err(LedgerError::Faulted)));
     drop(l2);
     // Strict open refuses BOTH separated=false (Redis has 1) and separated=true (anchor has false)!
     assert!(matches!(
@@ -695,6 +744,527 @@ fn redis_pending_mutation_survives_drop_and_split_anchor_fails_closed() {
         Ledger::open_with_backend(&state2, &p2, &cfg, true, now + 6),
         Err(LedgerError::Uninitialized)
     ));
+}
+
+#[test]
+#[ignore]
+fn redis_and_sqlite_exact_registration_retry_across_quota_rollover() {
+    let sock = redis_socket_from_env();
+    let dir = TempDir::new("rollover-retry");
+    let keys = dir.0.join("keys");
+    let policy = unique_policy(true, &keys);
+    let key_file = keys.join("issuer-key.der");
+    let sql_state = dir.0.join("sql-state");
+    let red_state = dir.0.join("red-state");
+    let cfg_sql = StorageConfig::Sqlite;
+    let cfg_red = redis_cfg(&sock);
+
+    // 58s into first 60s epoch: expires_ms = t1 + 30_000 (crosses 60s epoch boundary!).
+    let t1 = policy.window_start_ms + 58_000;
+    let t2 = policy.window_start_ms + 61_000;
+
+    let mut l_sql = Ledger::create_with_backend(&sql_state, &policy, &cfg_sql, t1).unwrap();
+    let mut l_red = Ledger::create_with_backend(&red_state, &policy, &cfg_red, t1).unwrap();
+
+    let (reg1, batch1, voucher1) = make_registration(&policy, t1, 11, 3);
+    let ack_sql_1 = l_sql.register(&reg1, t1).unwrap();
+    let ack_red_1 = l_red.register(&reg1, t1).unwrap();
+    assert_eq!(ack_sql_1.expires_ms, t1 + 30_000);
+    assert_eq!(ack_red_1.expires_ms, t1 + 30_000);
+
+    // Verify Epoch 1 charge on both backends before crossing boundary
+    assert_eq!(
+        l_sql
+            .allocation_at(&reg1.admission_principal, t1 + 1)
+            .unwrap(),
+        Allocation {
+            quota: 5,
+            allocated: 3,
+            reserved: 0
+        }
+    );
+    assert_eq!(
+        l_red
+            .allocation_at(&reg1.admission_principal, t1 + 1)
+            .unwrap(),
+        Allocation {
+            quota: 5,
+            allocated: 3,
+            reserved: 0
+        }
+    );
+
+    // Exact retry AFTER quota boundary (t2) but BEFORE original voucher expires (t1 + 30_000)
+    let ack_sql_2 = l_sql.register(&reg1, t2).unwrap();
+    let ack_red_2 = l_red.register(&reg1, t2).unwrap();
+    assert_eq!(
+        p::encode(&ack_sql_2).unwrap(),
+        p::encode(&ack_sql_1).unwrap()
+    );
+    assert_eq!(
+        p::encode(&ack_red_2).unwrap(),
+        p::encode(&ack_red_1).unwrap()
+    );
+    assert_eq!(l_sql.status().unwrap().grants, 1);
+    assert_eq!(l_red.status().unwrap().grants, 1);
+    assert_eq!(
+        l_sql.allocation_at(&reg1.admission_principal, t2).unwrap(),
+        Allocation {
+            quota: 5,
+            allocated: 0,
+            reserved: 0
+        }
+    );
+    assert_eq!(
+        l_red.allocation_at(&reg1.admission_principal, t2).unwrap(),
+        Allocation {
+            quota: 5,
+            allocated: 0,
+            reserved: 0
+        }
+    );
+
+    // Original Epoch 1 allocation in Redis stays exactly 3
+    let client = redis::Client::open(redis::ConnectionAddr::Unix(sock.clone())).unwrap();
+    let mut raw = client.get_connection().unwrap();
+    let ep1_alloc: String = redis::cmd("HGET")
+        .arg(format!(
+            "tf:issuer:v1:{}:alloc:{}:{}",
+            policy.service_id, reg1.descriptor.quota_epoch_id, reg1.admission_principal
+        ))
+        .arg("allocated")
+        .query(&mut raw)
+        .unwrap();
+    assert_eq!(ep1_alloc, "3");
+
+    // Changed retry on same registration_id after rollover -> Conflict on both
+    let mut changed = reg1.clone();
+    changed.descriptor.operation_id = "cc".repeat(16);
+    assert!(matches!(
+        l_sql.register(&changed, t2 + 1),
+        Err(LedgerError::Conflict)
+    ));
+    assert!(matches!(
+        l_red.register(&changed, t2 + 1),
+        Err(LedgerError::Conflict)
+    ));
+
+    // Brand-new registration targeting the OLD epoch after rollover -> Denied on both
+    let (mut old_new, _, _) = make_registration(&policy, t1, 12, 1);
+    old_new.descriptor.quota_epoch_id = reg1.descriptor.quota_epoch_id.clone();
+    assert!(matches!(
+        l_sql.register(&old_new, t2 + 2),
+        Err(LedgerError::Denied)
+    ));
+    assert!(matches!(
+        l_red.register(&old_new, t2 + 2),
+        Err(LedgerError::Denied)
+    ));
+
+    drop(l_sql);
+    drop(l_red);
+
+    // Reopen before voucher expiry and issue crossed-boundary grant cleanly on both backends
+    let mut i_sql =
+        Issuer::open_with_backend(&sql_state, &policy, &key_file, &cfg_sql, t2 + 3).unwrap();
+    let mut i_red =
+        Issuer::open_with_backend(&red_state, &policy, &key_file, &cfg_red, t2 + 3).unwrap();
+    let req_sql = IssueRequest {
+        profile: p::profile().into(),
+        grant_id: ack_sql_1.grant_id,
+        descriptor: reg1.descriptor.clone(),
+        voucher_b64url: p::b64(&voucher1),
+        blinded_requests_b64url: batch1.clone(),
+    };
+    let req_red = IssueRequest {
+        profile: p::profile().into(),
+        grant_id: ack_red_1.grant_id,
+        descriptor: reg1.descriptor.clone(),
+        voucher_b64url: p::b64(&voucher1),
+        blinded_requests_b64url: batch1,
+    };
+    let resp_sql = i_sql.issue(&req_sql, || Ok(t2 + 4)).unwrap();
+    let resp_red = i_red.issue(&req_red, || Ok(t2 + 4)).unwrap();
+    p::validate_issue_response(&resp_sql, &req_sql, &policy).unwrap();
+    p::validate_issue_response(&resp_red, &req_red, &policy).unwrap();
+
+    // Retry past original voucher expiry -> WindowClosed on both
+    assert!(matches!(
+        i_sql.register(&reg1, ack_sql_1.expires_ms),
+        Err(LedgerError::WindowClosed)
+    ));
+    assert!(matches!(
+        i_red.register(&reg1, ack_red_1.expires_ms),
+        Err(LedgerError::WindowClosed)
+    ));
+}
+
+#[test]
+#[ignore]
+fn redis_readonly_paths_latch_terminally_on_structural_and_transport_faults() {
+    use std::io::{Read, Write};
+    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::net::{UnixListener, UnixStream};
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let sock = redis_socket_from_env();
+    let client = redis::Client::open(redis::ConnectionAddr::Unix(sock.clone())).unwrap();
+    let mut raw = client.get_connection().unwrap();
+    let now = server::now().unwrap();
+
+    // Case A1: structural corruption on status() -> restore -> live latch -> reopen refusal
+    let dir1 = TempDir::new("ro-status");
+    let state1 = dir1.0.join("state");
+    let p1 = unique_policy(false, &dir1.0.join("keys"));
+    let cfg = redis_cfg(&sock);
+    let mut l1 = Ledger::create_with_backend(&state1, &p1, &cfg, now).unwrap();
+    let (r1, _, _) = make_registration(&p1, now + 1, 21, 1);
+    l1.register(&r1, now + 1).unwrap();
+    let meta1 = format!("tf:issuer:v1:{}:meta", p1.service_id);
+    let _: i64 = redis::cmd("HSET")
+        .arg(&meta1)
+        .arg("grants_count")
+        .arg("bad-int")
+        .query(&mut raw)
+        .unwrap();
+    assert!(matches!(l1.status(), Err(LedgerError::Storage)));
+    let _: i64 = redis::cmd("HSET")
+        .arg(&meta1)
+        .arg("grants_count")
+        .arg("1")
+        .query(&mut raw)
+        .unwrap();
+    assert!(matches!(l1.status(), Err(LedgerError::Faulted)));
+    assert!(matches!(
+        l1.allocation_at(&r1.admission_principal, now + 2),
+        Err(LedgerError::Faulted)
+    ));
+    drop(l1);
+    assert!(matches!(
+        Ledger::open_with_backend(&state1, &p1, &cfg, false, now + 3),
+        Err(LedgerError::Faulted)
+    ));
+
+    // Case A2: structural corruption on authority / is_managed() -> restore -> live latch -> reopen refusal
+    let dir2 = TempDir::new("ro-auth");
+    let state2 = dir2.0.join("state");
+    let p2 = unique_policy(false, &dir2.0.join("keys"));
+    let mut l2 = Ledger::create_with_backend(&state2, &p2, &cfg, now).unwrap();
+    l2.stage_initial(&[5u8; 32], &[6u8; 32], now + 1).unwrap();
+    let auth2 = format!(
+        "tf:issuer:v1:{}:authority:{}",
+        p2.service_id, p2.generation_id
+    );
+    let _: i64 = redis::cmd("DEL").arg(&auth2).query(&mut raw).unwrap();
+    let _: () = redis::cmd("SET")
+        .arg(&auth2)
+        .arg("wrong-type")
+        .query(&mut raw)
+        .unwrap();
+    assert!(matches!(l2.is_managed(), Err(LedgerError::Storage)));
+    assert!(matches!(
+        l2.allocation_at(&r1.admission_principal, now + 2),
+        Err(LedgerError::Faulted)
+    ));
+    drop(l2);
+    assert!(matches!(
+        Ledger::open_with_backend(&state2, &p2, &cfg, false, now + 3),
+        Err(LedgerError::Faulted)
+    ));
+
+    // Case B: real Unix socket transport EOF during read -> restore -> live latch -> reopen refusal
+    let dir3 = TempDir::new("ro-transport");
+    let sock_dir = dir3.0.join("sock");
+    fs::create_dir_all(&sock_dir).unwrap();
+    fs::set_permissions(&sock_dir, fs::Permissions::from_mode(0o700)).unwrap();
+    let proxy_sock = sock_dir.join("proxy.sock");
+    let listener = UnixListener::bind(&proxy_sock).unwrap();
+    fs::set_permissions(&proxy_sock, fs::Permissions::from_mode(0o600)).unwrap();
+
+    let stop_proxy = Arc::new(AtomicBool::new(false));
+    let drop_next = Arc::new(AtomicBool::new(false));
+    let stop_c = stop_proxy.clone();
+    let drop_c = drop_next.clone();
+    let upstream_path = sock.clone();
+    listener.set_nonblocking(true).unwrap();
+
+    let proxy_thread = std::thread::spawn(move || {
+        while !stop_c.load(Ordering::SeqCst) {
+            match listener.accept() {
+                Ok((mut client_stream, _)) => {
+                    let Ok(mut upstream) = UnixStream::connect(&upstream_path) else {
+                        continue;
+                    };
+                    let _ =
+                        client_stream.set_read_timeout(Some(std::time::Duration::from_millis(50)));
+                    let _ = upstream.set_read_timeout(Some(std::time::Duration::from_millis(50)));
+                    let mut buf = [0u8; 8192];
+                    while !stop_c.load(Ordering::SeqCst) {
+                        match client_stream.read(&mut buf) {
+                            Ok(0) => break,
+                            Ok(n) => {
+                                if drop_c.swap(false, Ordering::SeqCst) {
+                                    let _ = client_stream.shutdown(std::net::Shutdown::Both);
+                                    break;
+                                }
+                                if upstream.write_all(&buf[..n]).is_err() {
+                                    break;
+                                }
+                                let _ = upstream.flush();
+                            }
+                            Err(e)
+                                if e.kind() == std::io::ErrorKind::WouldBlock
+                                    || e.kind() == std::io::ErrorKind::TimedOut => {}
+                            Err(_) => break,
+                        }
+                        match upstream.read(&mut buf) {
+                            Ok(0) => break,
+                            Ok(n) => {
+                                if client_stream.write_all(&buf[..n]).is_err() {
+                                    break;
+                                }
+                                let _ = client_stream.flush();
+                            }
+                            Err(e)
+                                if e.kind() == std::io::ErrorKind::WouldBlock
+                                    || e.kind() == std::io::ErrorKind::TimedOut => {}
+                            Err(_) => break,
+                        }
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                Err(_) => break,
+            }
+        }
+    });
+
+    let state3 = dir3.0.join("state");
+    let p3 = unique_policy(false, &dir3.0.join("keys"));
+    let mut l3 = Ledger::create_with_backend(&state3, &p3, &redis_cfg(&proxy_sock), now).unwrap();
+    let (r3, _, _) = make_registration(&p3, now + 1, 22, 1);
+    l3.register(&r3, now + 1).unwrap();
+    assert_eq!(l3.status().unwrap().grants, 1);
+
+    // Trigger real EOF transport break on a read path
+    drop_next.store(true, Ordering::SeqCst);
+    assert!(matches!(l3.status(), Err(LedgerError::Storage)));
+    // Live ledger remains permanently latched even though main Redis is healthy
+    assert!(matches!(
+        l3.allocation_at(&r3.admission_principal, now + 2),
+        Err(LedgerError::Faulted)
+    ));
+    let (r3b, _, _) = make_registration(&p3, now + 2, 23, 1);
+    assert!(matches!(
+        l3.register(&r3b, now + 2),
+        Err(LedgerError::Faulted)
+    ));
+    drop(l3);
+
+    stop_proxy.store(true, Ordering::SeqCst);
+    let _ = proxy_thread.join();
+
+    // Direct healthy socket reopen still refuses Faulted via persisted anchor
+    assert!(matches!(
+        Ledger::open_with_backend(&state3, &p3, &cfg, false, now + 3),
+        Err(LedgerError::Faulted)
+    ));
+}
+
+#[cfg(feature = "fault-injection")]
+#[test]
+#[ignore]
+fn redis_readonly_anchor_write_failure_still_latches_in_memory() {
+    let sock = redis_socket_from_env();
+    let dir = TempDir::new("ro-anchor-fail");
+    let state = dir.0.join("state");
+    let p = unique_policy(false, &dir.0.join("keys"));
+    let now = server::now().unwrap();
+    let mut ledger = Ledger::create_with_backend(&state, &p, &redis_cfg(&sock), now).unwrap();
+
+    // Block BeforeAnchorWrite when read-only allocation_at sees clock regression
+    set_fault_mode(1);
+    assert!(matches!(
+        ledger.allocation_at(&"aa".repeat(16), now - 1),
+        Err(LedgerError::UnsafeClock)
+    ));
+    set_fault_mode(0);
+
+    // Anchor file could NOT persist terminal_faulted, so we do NOT report persisted durability,
+    // yet live ledger MUST remain latched in memory and refuse subsequent operations!
+    let anchor: serde_json::Value =
+        serde_json::from_slice(&fs::read(state.join("issuer-redis-anchor.json")).unwrap()).unwrap();
+    assert_eq!(anchor["terminal_faulted"], false);
+    assert!(matches!(ledger.status(), Err(LedgerError::Faulted)));
+    let (r, _, _) = make_registration(&p, now + 1, 24, 1);
+    assert!(matches!(
+        ledger.register(&r, now + 1),
+        Err(LedgerError::Faulted)
+    ));
+}
+
+#[cfg(feature = "fault-injection")]
+#[test]
+#[ignore]
+fn redis_checkpoints_distinguish_dispatch_phase3_and_unobserved_commit() {
+    let sock = redis_socket_from_env();
+    let client = redis::Client::open(redis::ConnectionAddr::Unix(sock.clone())).unwrap();
+    let mut raw = client.get_connection().unwrap();
+    let now = server::now().unwrap();
+    let dir = TempDir::new("ckpt");
+    let state = dir.0.join("state");
+    let keys = dir.0.join("keys");
+    let key_file = keys.join("issuer-key.der");
+    let policy = unique_policy(false, &keys);
+    let mut ledger = Ledger::create_with_backend(&state, &policy, &redis_cfg(&sock), now).unwrap();
+    let pfx = format!("tf:issuer:v1:{}", policy.service_id);
+
+    // 1. Pre-EVAL dispatch fault -> zero Redis writes, zero pending_mutation, grant stays REGISTERED
+    let (reg1, batch1, v1) = make_registration(&policy, now + 1, 31, 2);
+    let ack1 = ledger.register(&reg1, now + 1).unwrap();
+    let req1 = IssueRequest {
+        profile: p::profile().into(),
+        grant_id: ack1.grant_id.clone(),
+        descriptor: reg1.descriptor.clone(),
+        voucher_b64url: p::b64(&v1),
+        blinded_requests_b64url: batch1,
+    };
+    set_fault_mode(2);
+    assert!(matches!(
+        ledger.reserve(&req1, now + 2),
+        Err(LedgerError::Storage)
+    ));
+    set_fault_mode(0);
+    let pending: Option<String> = redis::cmd("HGET")
+        .arg(format!("{pfx}:pending_mutation"))
+        .arg("op")
+        .query(&mut raw)
+        .unwrap();
+    let grant_state: String = redis::cmd("HGET")
+        .arg(format!("{pfx}:grant:{}", ack1.grant_id))
+        .arg("state")
+        .query(&mut raw)
+        .unwrap();
+    let op_exists: i64 = redis::cmd("EXISTS")
+        .arg(format!("{pfx}:op:{}", ack1.grant_id))
+        .query(&mut raw)
+        .unwrap();
+    let alloc_res: String = redis::cmd("HGET")
+        .arg(format!(
+            "{pfx}:alloc:{}:{}",
+            policy.quota_epoch_id, reg1.admission_principal
+        ))
+        .arg("reserved")
+        .query(&mut raw)
+        .unwrap();
+    assert_eq!(pending, None);
+    assert_eq!(grant_state, "REGISTERED");
+    assert_eq!(op_exists, 0);
+    assert_eq!(alloc_res, "0");
+
+    // 2. Post-EVAL reply unobserved -> Redis ALREADY committed RESERVED atomically & cleared pending_mutation
+    set_fault_mode(3);
+    assert!(matches!(
+        ledger.reserve(&req1, now + 3),
+        Err(LedgerError::Storage)
+    ));
+    set_fault_mode(0);
+    assert!(matches!(
+        ledger.reserve(&req1, now + 4),
+        Err(LedgerError::Faulted)
+    ));
+    let pending2: Option<String> = redis::cmd("HGET")
+        .arg(format!("{pfx}:pending_mutation"))
+        .arg("op")
+        .query(&mut raw)
+        .unwrap();
+    let grant_state2: String = redis::cmd("HGET")
+        .arg(format!("{pfx}:grant:{}", ack1.grant_id))
+        .arg("state")
+        .query(&mut raw)
+        .unwrap();
+    let op_state2: String = redis::cmd("HGET")
+        .arg(format!("{pfx}:op:{}", ack1.grant_id))
+        .arg("state")
+        .query(&mut raw)
+        .unwrap();
+    let alloc_res2: String = redis::cmd("HGET")
+        .arg(format!(
+            "{pfx}:alloc:{}:{}",
+            policy.quota_epoch_id, reg1.admission_principal
+        ))
+        .arg("reserved")
+        .query(&mut raw)
+        .unwrap();
+    let alloc_pend2: String = redis::cmd("HGET")
+        .arg(format!(
+            "{pfx}:alloc:{}:{}",
+            policy.quota_epoch_id, reg1.admission_principal
+        ))
+        .arg("pending_op_tokens")
+        .query(&mut raw)
+        .unwrap();
+    assert_eq!(pending2, None);
+    assert_eq!(grant_state2, "RESERVED");
+    assert_eq!(op_state2, "RESERVED");
+    assert_eq!(alloc_res2, "2");
+    assert_eq!(alloc_pend2, "2");
+    drop(ledger);
+
+    // 3. BeforeRedisResponseDispatch prevents LUA_COMPLETE while leaving op RESERVED and response empty
+    let dir2 = TempDir::new("ckpt2");
+    let state2 = dir2.0.join("state");
+    let keys2 = dir2.0.join("keys");
+    let key2_file = keys2.join("issuer-key.der");
+    let p2 = unique_policy(false, &keys2);
+    let _ = key_file;
+    let mut issuer2 = Issuer::open_with_backend(
+        &state2,
+        &p2,
+        &key2_file,
+        &redis_cfg(&sock),
+        server::now().unwrap(),
+    );
+    if matches!(issuer2, Err(LedgerError::Uninitialized)) {
+        let l = Ledger::create_with_backend(&state2, &p2, &redis_cfg(&sock), now).unwrap();
+        drop(l);
+        issuer2 = Issuer::open_with_backend(&state2, &p2, &key2_file, &redis_cfg(&sock), now + 1);
+    }
+    let mut issuer2 = issuer2.unwrap();
+    let (reg2, batch2, v2) = make_registration(&p2, now + 2, 32, 2);
+    let ack2 = issuer2.register(&reg2, now + 2).unwrap();
+    let req2 = IssueRequest {
+        profile: p::profile().into(),
+        grant_id: ack2.grant_id.clone(),
+        descriptor: reg2.descriptor,
+        voucher_b64url: p::b64(&v2),
+        blinded_requests_b64url: batch2,
+    };
+    set_fault_mode(4);
+    assert!(matches!(
+        issuer2.issue(&req2, || Ok(now + 3)),
+        Err(LedgerError::Storage)
+    ));
+    set_fault_mode(0);
+    let op_state_b4: String = redis::cmd("HGET")
+        .arg(format!(
+            "tf:issuer:v1:{}:op:{}",
+            p2.service_id, ack2.grant_id
+        ))
+        .arg("state")
+        .query(&mut raw)
+        .unwrap();
+    let op_resp_b4: String = redis::cmd("HGET")
+        .arg(format!(
+            "tf:issuer:v1:{}:op:{}",
+            p2.service_id, ack2.grant_id
+        ))
+        .arg("response_json")
+        .query(&mut raw)
+        .unwrap();
+    assert_eq!(op_state_b4, "RESERVED");
+    assert_eq!(op_resp_b4, "");
 }
 
 #[test]

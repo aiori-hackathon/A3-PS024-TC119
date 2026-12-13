@@ -1,6 +1,6 @@
 # Issuer shared Redis backend — Step 2 implementation guide
 
-**Status:** Step 2 Rust backend and isolated Redis component checks complete
+**Status:** Step 2 Rust backend, follow-up hardening, and isolated Redis checks complete
 (`13 December 2026`, `TF-ISSUER-REDIS-STORE-1.1.0`). **SQLite WAL/FULL remains
 the default deployment**, the 14-container demo topology is unchanged, and
 integrated 15-container coordinator/Compose work remains Step 3+.
@@ -22,12 +22,12 @@ wire messages (`TF-HOLDER-2.0.0`) completely common.
 | --- | --- |
 | `product/rust/issuer/Cargo.toml` | Moves existing locked `redis = "=1.8.4"` (`default-features = false`) from dev-dependencies to normal dependencies |
 | `product/rust/issuer/src/ledger.rs` | Closed `LedgerBackend` dispatch, `StorageConfig::{Sqlite, Redis { socket }}`, `StorageBackendKind`, `BackendDetails`, `StorageStatus`, `IssuerStoreExpectation`, `IssuerStoreObservation`, `Ledger::offline_retire_faulted` |
-| `product/rust/issuer/src/redis_store.rs` | `RedisLedger`, `RedisAnchor`, bounded Unix-socket client (`250ms` connect/read/write), Redis config verification (`appendonly=no`, `save=""`, `maxmemory-policy=noeviction`, `maxmemory>0`, `port=0`, `role:master`), all 23 contract operations, `coordinator_issuer_store_check` |
-| `product/rust/issuer/src/lua/*.lua` | Fixed `EVAL` Lua scripts concatenated with `preamble.lua`: `create`, `open_check`, `reconcile_grants`, `lifecycle`, `register`, `reserve`, `complete`, `allocation`, `continuity_check` |
+| `product/rust/issuer/src/redis_store.rs` | `RedisLedger` (single persistent `Mutex<Connection>` + interior `Mutex<FaultState>` read/write terminal latch), `RedisAnchor`, bounded Unix-socket `connect_unix` (`250ms` timeout, max `4` in-flight connector threads, `0600` socket / non-symlink non-world-writable parent), `inspect_redis` (`appendonly=no`, `save=""`, `maxmemory-policy=noeviction`, `maxmemory>0`, `port=0`, non-empty `unixsocket`, `unixsocketperm=0600`, `role:master`), all 23 contract operations, `coordinator_issuer_store_check` |
+| `product/rust/issuer/src/lua/*.lua` | Fixed standalone `EVAL` (`numkeys=0`, keys derived from `ARGV` under single-instance `tf:issuer:v1:{service_id}:*`) Lua scripts concatenated with `preamble.lua`: `create`, `open_check`, `reconcile_grants`, `lifecycle`, `register`, `reserve`, `complete`, `allocation`, `continuity_check` |
 | `product/rust/issuer/src/lifecycle.rs` & `separated.rs` | Shared `Ledger` delegation for SQLite and Redis lifecycle/format-3 bindings |
 | `product/rust/issuer/src/storage.rs` | Shared `0700`/`0600` regular-file checks and atomic `sync_write_atomic` (`0600` + `.tmp` + `fsync` + `rename` + dir `fsync`) |
 | `product/rust/issuer/src/signer.rs` & `main.rs` | `Issuer::open_with_backend`, `Issuer::open_separated_with_backend`, and explicit CLI flags `[--storage-backend sqlite|redis --redis-socket ABS_PATH]` (default `sqlite`) |
-| `product/rust/issuer/src/checkpoints.rs` | Test-only (`fault-injection` feature) `BeforeAnchorWrite` and `BeforeRedisPhase3Commit` hooks |
+| `product/rust/issuer/src/checkpoints.rs` | Test-only (`fault-injection` feature) `BeforeAnchorWrite`, `BeforeRedisPhase3Commit`, `BeforeRedisReservationDispatch`, `AfterRedisReservationReplyUnobserved`, `BeforeRedisResponseDispatch`, `ReservationCommitted`, and `ResponseCommitted` hooks |
 | `product/rust/issuer/tests/redis_store.rs` & `product/scripts/check-issuer-redis.mjs` | Path/isolation unit tests and isolated Docker `redis@sha256:7f7d30b...` component acceptance harness |
 
 ### Private API and CLI selection
@@ -50,13 +50,22 @@ wire messages (`TF-HOLDER-2.0.0`) completely common.
 
 ---
 
-## 2. State, four-phase Lua scripts, and anchor behavior
+## 2. State, four-phase Lua scripts, checkpoints, and bounds
 
-- **Prefix & Lua compatibility:** All keys reside under `tf:issuer:v1:{service_id}:*`.
-  Fixed `EVAL` scripts use `preamble.lua` helpers with Lua 5.1-safe decimal
-  formatting (`string.format('%.0f', n)` up to `9007199254740991`) and exact Lua
-  string pattern checks (`s == '0' or ^[1-9][0-9]*$`) after validating key `TYPE`s.
-- **4-phase script discipline:**
+- **Standalone scripting scope (`numkeys = 0`):** All keys reside under
+  `tf:issuer:v1:{service_id}:*` in a single standalone dedicated Redis server
+  (`--port 0 --databases 1`, no Redis Cluster support). Scripts pass `numkeys = 0`
+  and derive dynamic keys from `ARGV` because multi-key open/reconciliation paths
+  scan sets/indexes up to `MAX_GRANTS = 10,000` that cannot be enumerated upfront.
+  Lua helpers (`preamble.lua`) preserve Lua 5.1-safe decimal formatting up to
+  `9007199254740991` after validating key `TYPE`s.
+- **Crossed-boundary registration idempotency (`register.lua`):** `register`
+  checks exact `idx:reg` idempotency, binding conflict, and original voucher expiry
+  *before* rejecting `d.quota_epoch_id != cur_epoch_id` inside `LUA_REGISTER`. An
+  exact retry after quota rollover (before `expires_ms`) returns the original
+  `GrantAck`, `grant_id`, `expires_ms`, and Epoch 1 charge without allocating in
+  the new epoch; brand-new old-epoch requests are refused (`Denied`).
+- **Four-phase script discipline & checkpoints:**
   1. Phase 1 validates `pending_mutation` absent, key types, `INFO server run_id`,
      `deployment_id`, `store_lineage`, `faulted == '0'`, monotonic clock/`write_seq`,
      generation state/window, conflicts, and bounded cross-record invariants. Clean
@@ -66,16 +75,37 @@ wire messages (`TF-HOLDER-2.0.0`) completely common.
   2. Phase 2 writes `tf:issuer:v1:{service_id}:pending_mutation`.
   3. Phase 3 performs domain writes (`epoch`, `alloc`, `grant`, `op`, indexes).
   4. Phase 4 updates `meta.last_now_ms` / `meta.write_seq` and runs `DEL pending_mutation` last.
-- **`Allocation.reserved` parity:** `alloc.reserved` sums `grant.count` across
-  grants in `grant.state == 'RESERVED'` (unchanged by `commit_whole_response`),
-  matching SQLite `Ledger::allocation_at` identically. Pending in-flight
-  operations track separately in `alloc.pending_op_tokens`.
-- **Local anchor (`issuer-redis-anchor.json`):** Protected under `0700` state
-  directory and `/state/issuer.lock` (`0600` OS `flock`). Cross-backend guards
-  forbid opening or creating SQLite when `issuer-redis-anchor.json` exists or
-  Redis when `ledger.sqlite3*` exists (`PolicyMismatch`). Split failures where
-  Redis mutates before anchor replacement fails leave mismatched state that
-  `strict_open` refuses (`Uninitialized`/`PolicyMismatch`) without auto-repair.
+  - Because single-shot Redis `EVAL` cannot roll back like an open SQLite
+    transaction, Redis skips SQLite's `BeforeReservationCommit` and
+    `BeforeResponseCommit` rollback checkpoints and instead separates four
+    observable states: `BeforeRedisReservationDispatch` (pre-EVAL, zero Redis writes),
+    `BeforeRedisPhase3Commit` (script error leaving `pending_mutation`),
+    `AfterRedisReservationReplyUnobserved` (Redis committed `RESERVED` + cleared
+    `pending_mutation`, faulted before issuer observes reply), and
+    `BeforeRedisResponseDispatch` / `ReservationCommitted` / `ResponseCommitted`.
+- **Interior read/write fault latch & local anchor:** Any active-ledger Redis
+  I/O, transport EOF, `run_id` mismatch, structural/decode failure, or
+  `UnsafeClock` on either mutating or `&self` read-only paths (`status`,
+  `allocation`, `allocation_at`, `is_managed`, `fence_complete`,
+  `generation_state`, `coordinator_binding`, `check_generation_keys`,
+  `write_seq`) sets `failed = true` in `Mutex<FaultState>` and best-effort
+  persists `terminal_faulted = true` on `issuer-redis-anchor.json` and
+  `meta.faulted = '1'` (skipping remote `HSET` on foreign `run_id` mismatch and
+  preserving in-memory latch without claiming persisted anchor durability if local
+  `write_anchor` fails). HTTP `server.rs` closes `Authority` on
+  `Storage | Faulted | UnsafeClock`.
+- **Connection & configuration bounds:** `redis = "=1.8.4"` calls blocking
+  `UnixStream::connect` on `ConnectionAddr::Unix`. Live `RedisLedger` reuses one
+  persistent `Mutex<Connection>` across read and write calls, and `connect_unix`
+  caps concurrent connector threads (`MAX_IN_FLIGHT_CONNECTS = 4`, `250ms` timeout)
+  while enforcing canonical non-symlink non-world-writable parent + `0600` socket.
+  Server `inspect_redis` enforces `unixsocketperm == 0600` and non-empty
+  `unixsocket`; keeping `maxmemory <= ~70%` of container `--memory` reduces (does
+  not eliminate) kernel OOM risk, with process loss handled by terminal closure.
+- **`Allocation.reserved` parity & cross-backend guards:** `alloc.reserved` sums
+  `grant.count` across `grant.state == 'RESERVED'` (unchanged on `complete`),
+  matching SQLite `Allocation.reserved` identically. Pre-lock directory checks
+  forbid mixing `issuer-redis-anchor.json` and `ledger.sqlite3*` (`PolicyMismatch`).
 
 ---
 
@@ -121,6 +151,14 @@ Verified behaviors in this step:
   - Clock-regression terminal fault persistence blocking reconnect/restart,
     split anchor failure refusal during `enable_separated`, `allkeys-lru` Redis
     config refusal, and actual Redis container replacement/empty restart refusal.
+  - Step 2 follow-up regressions (`10` live-Redis tests + unit socket/slot-cap tests):
+    exact rolling registration retry across quota rollover vs SQLite parity,
+    read-path structural & Unix-socket transport EOF terminal latching across live
+    and reopened ledgers, read-path local anchor write failure in-memory latching,
+    `BeforeRedisReservationDispatch` / `BeforeRedisPhase3Commit` /
+    `AfterRedisReservationReplyUnobserved` / `BeforeRedisResponseDispatch`
+    checkpoint state verification, `0660` socket rejection, and connector slot-cap
+    refusal.
 
 ---
 
@@ -138,7 +176,10 @@ Verified behaviors in this step:
   2. Wire `spawn_issuer_worker` in `admin/src/separated.rs` to initialize
      `observed_write_seq` and run `coordinator_issuer_store_check` periodically
      on a dedicated `/issuer-redis/redis.sock` client separate from gateway
-     `Cluster::tick()` and Replay Redis.
+     `Cluster::tick()` and Replay Redis, **propagating any read-only continuity
+     or store fault immediately into coordinator authority closure** (do not rely
+     solely on issuer-side in-memory latches if the issuer wedged or exited).
   3. Add the opt-in dedicated `issuer-redis` container (`--port 0`,
-     `--save ""`, `--appendonly no`, `--maxmemory-policy noeviction`,
-     headroom below container `--memory`) for the isolated Step 3–5 runtime fixtures.
+     `--unixsocketperm 600`, `--save ""`, `--appendonly no`,
+     `--maxmemory-policy noeviction`, `--maxmemory` below container `--memory`)
+     for the isolated Step 3–5 runtime fixtures.

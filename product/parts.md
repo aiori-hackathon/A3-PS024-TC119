@@ -2260,3 +2260,23 @@ Implemented Profile R inside `tokenforge-issuer` behind `--storage-backend sqlit
   pilot/attribution receipts, and SHA-256 verification of untouched `product/rust/target/debug/`
   binaries. Full 15-container runtime wiring (Step 3), `RED-01..RED-16` (Step 4),
   and release benchmarks (Step 5) have not started.
+### T07 Step 2 follow-up — review fixes verified against SQLite parity & isolated Redis
+
+Resolved all three code review findings plus secondary bounds on `0687dd1` before
+Step 3 coordinator/Compose integration (`runtime_migration_implemented: false`,
+14-container normal demo and normal debug binaries untouched).
+
+- Files updated: `product/rust/issuer/src/{checkpoints.rs,redis_store.rs}`,
+  `product/rust/issuer/src/lua/register.lua`, `product/rust/issuer/tests/redis_store.rs`,
+  `product/docs/{ISSUER_REDIS_DESIGN.md,ISSUER_REDIS_IMPLEMENTATION.md}`, and
+  `product/contracts/issuer-redis-store-1.json`.
+- Regression & verification coverage (`target/step2-redis`):
+  - Unit tests (`connect_unix_enforces_0600_and_slot_cap`, `badperm` `0660` socket
+    rejection), `ledger` (14 SQLite tests), `separated` (3 tests), `service` (8 tests),
+    `cargo fmt --check`, and `cargo clippy --workspace --all-targets -- -D warnings`.
+  - Isolated real-Redis suite (`node product/scripts/check-issuer-redis.mjs`): `10/10`
+    live-Redis fault-injection tests (adding SQLite/Redis crossed-rollover retry parity,
+    structural & Unix-socket transport EOF read-path terminal latching, read-path anchor
+    write failure memory latching, and 4-state checkpoint key verification) plus
+    default-features empty container replacement restart (`1/1`), JSON/Markdown link/SQLite
+    receipt checks (`--require-pass`), and normal debug binary SHA-256 verification.

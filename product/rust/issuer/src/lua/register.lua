@@ -1,4 +1,4 @@
--- register_and_allocate(pfx, run_id, dep_id, lineage, service_id, gen_id, epoch_id, start_ms, end_ms, quota, reg_id, op_id, vcomm, principal, count, desc_digest, desc_json, new_grant_id, ack_json, new_expires_ms, now_s, inject_phase3)
+-- register_and_allocate(pfx, run_id, dep_id, lineage, service_id, gen_id, epoch_id, start_ms, end_ms, quota, reg_id, op_id, vcomm, principal, count, desc_digest, desc_json, new_grant_id, ack_json, new_expires_ms, now_s, inject_phase3, cur_epoch_id)
 local pfx = ARGV[1]
 local exp_run_id = ARGV[2]
 local exp_dep = ARGV[3]
@@ -21,6 +21,7 @@ local ack_json = ARGV[19]
 local new_expires_s = ARGV[20]
 local now_s = ARGV[21]
 local inject_phase3 = ARGV[22]
+local cur_epoch_id = ARGV[23]
 
 local m, merr = load_verified_meta(pfx, exp_run_id, exp_dep, exp_lineage, now_s)
 if not m then
@@ -101,6 +102,10 @@ end
 if m.grants_n >= MAX_GRANTS then
   clock_advance_if_needed(pfx, m)
   return err('ERR_CAPACITY', 'max-grants-reached')
+end
+if #cur_epoch_id == 0 or epoch_id ~= cur_epoch_id then
+  clock_advance_if_needed(pfx, m)
+  return err('ERR_DENIED', 'quota-epoch-mismatch')
 end
 
 local quota = parse_u64(quota_s)

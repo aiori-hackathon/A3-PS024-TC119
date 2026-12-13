@@ -1,6 +1,6 @@
 # Issuer shared Redis backend — Step 1 design and state contract
 
-**Status:** Step 1 design and contract freeze (`13 December 2026`, revision `1.1.0`); **Step 2 Redis backend & isolated verification implemented** in [ISSUER_REDIS_IMPLEMENTATION.md](./ISSUER_REDIS_IMPLEMENTATION.md).
+**Status:** Step 1 design and contract freeze (`13 December 2026`, revision `1.1.0`); **Step 2 Redis backend, follow-up hardening, & isolated verification implemented** in [ISSUER_REDIS_IMPLEMENTATION.md](./ISSUER_REDIS_IMPLEMENTATION.md).
 SQLite WAL/FULL (`product/rust/issuer/src/ledger.rs`, `storage.rs`) remains the
 working default backend; deployment migration (`runtime_migration_implemented: false`),
 release benchmarks, and multi-issuer/worker parallelism (Steps 3–6) remain unimplemented.
@@ -264,8 +264,16 @@ MUST follow a strict four-phase discipline using **`tf:issuer:v1:{service_id}:pe
 - **Container vs. `maxmemory` headroom rule:** The container `--memory` limit MUST
   strictly exceed Redis `maxmemory` (e.g., `maxmemory <= 70%` of container
   `--memory`) to leave allocator, client buffer, and Lua execution headroom so Redis
-  returns clean `OOM` errors under `noeviction` rather than triggering a silent
-  Linux kernel cgroup OOM `SIGKILL`.
+  is much more likely to return clean `OOM` errors under `noeviction` rather than
+  triggering Linux kernel cgroup OOM `SIGKILL` (headroom reduces risk without
+  guaranteeing kernel OOM immunity; any actual Redis process loss falls under the
+  accepted terminal closure policy).
+- **Standalone scripting contract (`EVAL`, `numkeys = 0`):** Because standalone
+  Profile R runs against one dedicated single-instance Unix-socket Redis server
+  (`--port 0 --databases 1`) and `open_check` / `reconcile_grants` scan dynamic
+  per-epoch and per-grant sets/indexes up to `MAX_GRANTS = 10,000`, Lua scripts
+  pass `numkeys = 0` and construct keys from `ARGV` under `tf:issuer:v1:{service_id}:*`.
+  Redis Cluster is explicitly out of scope and incompatible.
 - **Illustrative unmeasured memory estimates (not benchmarked capacity):**
   Based solely on field byte sizes of `GrantDescriptor` (~450 B), `GrantAck` (~260 B),
   5 `blinded_requests_b64url` (~1.8 KB), and 5 `responses_b64url` (~1.9 KB), plus
