@@ -141,7 +141,7 @@ Krish reopened the candidate evaluation to design a **separate shared issuer Red
 backend** (`Profile R`) for future multi-issuer and concurrent-load readiness while
 preserving SQLite (`Profile S`) as the current working default.
 
-- Step 1 (design & state contract freeze, **unimplemented**):
+- Step 1 (design & state contract freeze, **unimplemented**, revision `TF-ISSUER-REDIS-STORE-1.1.0`):
   [ISSUER_REDIS_DESIGN.md](ISSUER_REDIS_DESIGN.md) and
   [issuer-redis-store-1.json](../contracts/issuer-redis-store-1.json).
 - Historical `cb06af9` / `f9cb344` SQLite pilot and attribution receipts remain

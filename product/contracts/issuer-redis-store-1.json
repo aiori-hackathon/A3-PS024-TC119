@@ -1,5 +1,7 @@
 {
-  "version": "TF-ISSUER-REDIS-STORE-1.0.0",
+  "version": "TF-ISSUER-REDIS-STORE-1.1.0",
+  "revision_note": "Unimplemented Step 1 follow-up corrections before Step 2: restored Allocation.reserved SQLite parity, added pending_mutation crash-consistency marker, resolved timeout latching vs issuer-restart policy and faulted offline retirement, added bounded cross-record invariants, unified write_seq/observed_write_seq continuity rules, and corrected 400/403/409 conflict mapping, HA/WAIT/run_id wording, and memory estimation notes.",
+  "prior_unimplemented_version": "TF-ISSUER-REDIS-STORE-1.0.0",
   "status": "unimplemented design and state contract; not a runtime Redis backend, wire validator, or multi-active issuer claim",
   "supersedes_historical_evaluation_contract": false,
   "companion_evaluation_contract": "TF-ISSUER-STORE-EVALUATION-1.0.0",
@@ -34,20 +36,21 @@
         "save": "",
         "maxmemory_policy": "noeviction",
         "maxmemory_positive_bytes": true,
+        "container_memory_headroom_required": "maxmemory must be strictly below container cgroup memory limit (e.g. <= 70%) so Redis enforces OOM cleanly before kernel OOM kill",
         "role": "master",
         "unixsocketperm": "600",
         "tcp_port": 0
       },
-      "process_crash_recovery": "issuer-only process recovery while Redis, coordinator, both gateways, and replay Redis remain continuous",
-      "store_loss_behavior": "terminal issuance closure on disconnect, restart, empty/replaced store, rollback, or OOM; no empty reopen or same-epoch quota refill"
+      "process_crash_recovery": "issuer-only crash recovery while Redis, coordinator, both gateways, and replay Redis remain continuous, provided pending_mutation is absent and no fault was latched",
+      "store_loss_behavior": "terminal issuance closure on detected Redis timeout/I/O/OOM fault, uncleared pending_mutation, restart, empty/replaced store, rollback below observed_write_seq, or dual restart; no empty reopen, no anchor reset, and no same-epoch quota refill"
     },
     "D": {
       "name": "persistent-or-replicated-issuer-redis-future",
       "status": "unimplemented future production option",
       "requires": [
-        "validated synchronous persistence or quorum acknowledgment policy",
-        "reconciliation for acknowledged-write loss across async failover",
-        "coordinator-side authority and epoch continuity proof across host restart"
+        "validated synchronous persistence or quorum policy (WAIT acknowledgments alone do not guarantee strongly consistent failover or zero acknowledged-write loss)",
+        "explicit separation of replication role, process run_id (an already-running promoted replica can keep its run_id), and coordinator authority term",
+        "reconciliation for acknowledged-write loss across failover and coordinator-side epoch continuity proof across host restart"
       ]
     }
   },
@@ -57,6 +60,7 @@
     "default_mode": "sqlite",
     "cross_backend_open_forbidden": true,
     "auto_create_on_open_forbidden": true,
+    "anchor_redis_split_failure_policy": "Redis write and local anchor update are separate non-distributed steps; any anchor write failure leaves mismatched or missing state that strict_open must refuse rather than auto-repairing from Redis",
     "local_anchor_file": {
       "path_relative_to_state_dir": "issuer-redis-anchor.json",
       "lock_file_relative_to_state_dir": "issuer.lock",
@@ -74,9 +78,14 @@
         "window_end_ms": "u64 <= 9007199254740991",
         "last_known_epoch_end_ms": "u64 <= 9007199254740991",
         "terminal_faulted": "boolean",
-        "terminal_reason": "null | 'storage-fault' | 'unsafe-clock' | 'history-lost' | 'retired'"
+        "terminal_reason": "null | 'storage-fault' | 'unsafe-clock' | 'history-lost' | 'retired' | 'retired-faulted' | 'retired-history-lost'"
       }
     }
+  },
+  "allocation_parity": {
+    "allocation_reserved_definition": "Sum of grant.count over grants in (service_id, epoch_id, principal) with grant.state == 'RESERVED'. Remains incremented across operation completion, cached retries, and restart, matching SQLite Allocation.reserved exactly.",
+    "pending_operation_tokens_definition": "Separate non-API metric summing grant.count where op.state == 'RESERVED'; incremented on reserve and decremented on commit_whole_response. Never substituted for Allocation.reserved or subtracted from allocated.",
+    "inflight_cleanup_guard": "grant.state == 'RESERVED' does not prove an active signing worker; cleanup/compaction protection requires op.state != 'RESERVED' and zero active runtime Permit / Authority::active_work == 0."
   },
   "clocks_and_bounds": {
     "default_quota_period_ms": 60000,
@@ -90,7 +99,30 @@
     "max_generations": 256,
     "max_json_bytes": 65536,
     "max_safe_integer": 9007199254740991,
+    "write_seq_range": "1..=9007199254740991 (overflow refuses cleanly without wraparound)",
     "conservative_initial_compaction": "disabled_retains_history_and_refuses_at_max_grants"
+  },
+  "continuity_vocabulary": {
+    "store_counter": "meta.write_seq",
+    "coordinator_high_water": "observed_write_seq",
+    "advances_on": [
+      "explicit_create (initialized to 1)",
+      "enable_separated, stage_initial, activate_generation, activate_separated, begin_revoke, finish_fence, retire, stage_successor, offline_retire_faulted",
+      "strict_open when advancing last_now_ms or setting faulted='1'",
+      "register_and_allocate, reserve_and_lookup, commit_whole_response on domain mutation OR metadata last_now_ms advance",
+      "read-only queries (coordinator_issuer_store_check, allocation_at, status, generation_state, coordinator_binding) never advance write_seq"
+    ],
+    "observation_points": [
+      "coordinator initialization before activate",
+      "immediately after activate_separated succeeds",
+      "periodic read-only coordinator_issuer_store_check in spawn_issuer_worker (~250ms, isolated from Cluster::tick replay Redis path)",
+      "before coordinator authorizes restarted-issuer reattachment"
+    ],
+    "honest_limits": [
+      "IDs and write_seq prove process/lineage continuity and monotonic counter progress, not cryptographic content integrity",
+      "sampled ~250ms observation leaves an unobserved-write window between samples",
+      "simultaneous host/VM RAM+disk snapshot restore reverting Redis, coordinator, and /state together is out of band"
+    ]
   },
   "key_namespace": {
     "prefix": "tf:issuer:v1:{service_id}",
@@ -108,12 +140,26 @@
           "current_generation": "32 lowercase hex",
           "last_now_ms": "u64 string",
           "faulted": "'0' | '1'",
+          "retired_under_fault": "'0' | '1'",
           "separated": "'0' | '1'",
-          "write_seq": "monotonic u64 >= 1",
+          "write_seq": "monotonic u64 in 1..=9007199254740991",
           "epochs_count": "u64",
           "generations_count": "u64 <= 256",
           "grants_count": "u64 <= 10000",
           "operations_count": "u64"
+        }
+      },
+      "pending_mutation": {
+        "pattern": "tf:issuer:v1:{service_id}:pending_mutation",
+        "redis_type": "hash",
+        "purpose": "In-store crash-consistency fence set before first domain write in multi-key mutations and deleted only after final write succeeds; surviving marker indicates interrupted/failed Lua execution even if issuer dies immediately",
+        "ttl_forbidden": true,
+        "fields": {
+          "op_name": "ascii mutation identifier",
+          "target_seq": "u64 intended next meta.write_seq",
+          "owner_boot": "32 lowercase hex or 'offline'",
+          "generation_id": "32 lowercase hex",
+          "started_now_ms": "u64"
         }
       },
       "epochs_set": {
@@ -207,7 +253,8 @@
           "principal": "32 lowercase hex",
           "quota": "u64 (1..64)",
           "allocated": "u64 (0..quota)",
-          "reserved_tokens": "u64 (0..allocated)"
+          "reserved": "u64 (0..allocated; sum of count for grants in state='RESERVED', NEVER decremented on completion)",
+          "pending_op_tokens": "u64 (0..reserved; auxiliary non-API counter of grants with op.state='RESERVED')"
         }
       },
       "alloc_grants": {
@@ -268,7 +315,7 @@
           "operation_id": "32 lowercase hex",
           "grant_id": "32 lowercase hex",
           "operation_digest": "64 lowercase hex",
-          "requests_json": "canonical JSON array of blinded_requests_b64url (or '' only when PayloadCompacted tombstone flag set after voucher expiry)",
+          "requests_json": "canonical JSON array of blinded_requests_b64url (or '' only when PayloadCompacted tombstone flag set after voucher expiry and zero active workers)",
           "state": "'RESERVED' | 'COMPLETED'",
           "response_json": "'' or canonical IssueResponse bytes",
           "response_digest": "'' or 64 lowercase hex SHA-256 of response_json",
@@ -297,6 +344,7 @@
     "finish_fence",
     "retire",
     "stage_successor",
+    "offline_retire_faulted",
     "allocation_at",
     "status",
     "latch_fault",
@@ -304,12 +352,15 @@
   ],
   "atomic_script_rules": [
     "rsa_outside_redis_scripts",
-    "validate_all_types_lineage_run_id_clock_and_preconditions_before_first_business_mutation",
+    "validate_pending_mutation_absent_types_lineage_run_id_clock_and_preconditions_before_first_domain_write",
+    "set_pending_mutation_before_multi_key_domain_writes_and_delete_only_with_final_write_seq_commit",
+    "missing_alloc_permitted_only_when_alloc_grants_empty_and_no_retaining_indexes_exist",
     "exact_idempotent_registration_retry_within_original_voucher_deadline",
     "exact_idempotent_completed_response_recovery_within_original_voucher_deadline",
-    "changed_binding_returns_conflict_before_quota_or_state_mutation",
+    "changed_binding_returns_400_403_or_409_matching_protocol_validation_without_quota_or_signing",
     "commit_whole_response_succeeds_before_http_200_release",
-    "redis_oom_wrongtype_timeout_eof_or_invariant_mismatch_latches_faulted_and_refuses",
+    "redis_oom_wrongtype_timeout_eof_or_invariant_mismatch_latches_faulted_terminally_and_refuses_reconnect",
+    "faulted_store_retires_only_via_offline_retire_faulted_after_kernel_role_locks_never_via_open_or_stage_successor",
     "no_ttl_eviction_on_authoritative_keys_or_locks"
   ],
   "error_mapping": {
@@ -344,15 +395,19 @@
   "verification_matrix_ids": [
     "RED-01_reg_ack_loss_retry",
     "RED-02_issue_checkpoint_recovery_b1_b5",
-    "RED-03_changed_envelope_conflict",
+    "RED-03_changed_or_invalid_envelope_protocol_mapped_refusal",
     "RED-04_same_principal_alias_quota",
     "RED-05_independent_clocks_and_epoch_preservation",
-    "RED-06_issuer_restart_continuous_store_and_redemption",
-    "RED-07_redis_disconnect_latch_and_gateway_independence",
+    "RED-06_issuer_kill_continuous_store_reattach_and_redemption",
+    "RED-07_redis_timeout_eof_terminal_latch_and_faulted_retirement",
     "RED-08_redis_restart_empty_or_rollback_detection",
     "RED-09_dual_restart_terminal_closure_and_epoch_safe_boundary",
     "RED-10_capacity_max_grants_and_oom_fault_latch",
     "RED-11_retire_during_inflight_signing_and_stale_owner_refusal",
-    "RED-12_replay_coordinator_gateway_continuity_loss"
+    "RED-12_replay_coordinator_gateway_continuity_loss",
+    "RED-13_post_completion_allocation_reserved_parity",
+    "RED-14_failed_mid_script_mutation_plus_issuer_death_pending_marker",
+    "RED-15_inconsistent_retained_accounting_and_dangling_index_refusal",
+    "RED-16_split_redis_commit_local_anchor_failure_strict_open_refusal"
   ]
 }

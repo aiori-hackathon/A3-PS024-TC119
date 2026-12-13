@@ -2219,3 +2219,19 @@ verify-issuer-storage-pilot.mjs --require-pass on both existing public SQLite
 pilot/attribution receipts. Next step is Krish/coordinator review before Step 2
 Rust store-trait and Profile R adapter implementation. Offline bundle and video
 regeneration remain deferred.
+
+### T07 Step 1 follow-up design corrections (unimplemented 1.1.0)
+
+Addressed six pre-implementation review findings on ec23b3a; no runtime Rust,
+Lua, container, benchmark, or media/bundle files changed.
+
+- Updated product/contracts/issuer-redis-store-1.json (bumped unimplemented version
+  to TF-ISSUER-REDIS-STORE-1.1.0 with revision_note) and
+  product/docs/ISSUER_REDIS_DESIGN.md across Sections 2-7, plus dated revision
+  note in docs/T07_ISSUER_STORAGE_DECISION.md.
+- Added design-only future acceptance specifications RED-13 through RED-16 and
+  refined RED-03, RED-06, RED-07, RED-08 covering Allocation.reserved parity,
+  failed mid-script pending_mutation + issuer death, inconsistent retained indexes,
+  split anchor update failures, and faulted-store offline retirement.
+- Verified JSON parsing, relative Markdown links, git diff --check, and both
+  preserved SQLite pilot/attribution receipt verifiers (--require-pass).

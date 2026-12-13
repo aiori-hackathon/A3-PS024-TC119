@@ -735,3 +735,34 @@ default and preserving all historical cb06af9/f9cb344 receipts unchanged.
 Details: docs/ISSUER_REDIS_DESIGN.md and unimplemented contract
 contracts/issuer-redis-store-1.json (TF-ISSUER-REDIS-STORE-1.0.0). Offline
 bundle and recorded video regeneration stay deferred until explicit finalization.
+
+### Step 1 contract and design revision (TF-ISSUER-REDIS-STORE-1.1.0) - 13 December 2026
+
+Following coordinating-agent and Astra review of ec23b3a, updated the
+unimplemented design and contract before Step 2 implementation:
+
+- Allocation.reserved parity: align alloc.reserved with SQLite
+  Ledger::allocation_at() by summing grant.count over grants in state='RESERVED'
+  (including already-completed operations, never decremented on commit_whole_response);
+  track non-completed operations separately in auxiliary pending_op_tokens and
+  guard cleanup on op.state != 'RESERVED' and drained runtime workers.
+- Ambiguous-write terminal latch vs crash recovery: eliminate the contradiction
+  between durable terminal_faulted=true and automatic restart reconciliation; keep
+  detected Redis timeout/EOF/OOM/WRONGTYPE terminal on open/reconnect, recover
+  issuer-only SIGKILL crashes only when pending_mutation is absent and no fault
+  was latched, and add offline_retire_faulted (requiring kernel flock confirmation
+  of stopped roles, retaining meta.faulted='1') for legal decommission.
+- Partial-mutation detection surviving issuer death: adopt 4-phase Lua script
+  discipline with in-store tf:issuer:v1:{service_id}:pending_mutation written
+  before first domain mutation and cleared only with final meta.write_seq commit,
+  without claiming rollback or distributed atomicity with local anchor fsync.
+- Bounded cross-record consistency: distinguish empty alloc_grants from missing
+  alloc hashes on retained accounting, verify O(1) index/op consistency at
+  runtime and bounded set sums at strict_open without unbounded KEYS scans.
+- Continuity vocabulary and limits: standardize meta.write_seq and coordinator
+  observed_write_seq (1..=9007199254740991), state exact advance/sampling rules
+  and >250ms unobserved-write / snapshot limitations, and isolate checks from
+  gateway replay renewal.
+- Precision fixes: split RED-03 across actual 400/403/409 Rust paths, clarify that
+  Redis WAIT alone does not prove strong failover and replica promotion may keep
+  existing run_id, and state memory headroom assumptions explicitly as estimates.
