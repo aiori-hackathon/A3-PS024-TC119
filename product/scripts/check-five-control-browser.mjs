@@ -85,7 +85,7 @@ try{
     startup:service.controller.startupFailure??null,cause:error.name==='TimeoutError'?'browser-wait-deadline':error.code==='ERR_ASSERTION'?'assertion-failed':'campaign-unavailable'};}
 }
 finally{
-  if(stopRecording)try{report.recording=await stopRecording();}catch{report.state='INCONCLUSIVE';report.failure='recording';}
+  if(stopRecording)try{report.recording=await stopRecording();}catch{report.recording_diagnostic=stopRecording.diagnostics();report.state='INCONCLUSIVE';report.failure='recording';}
   if(native)try{await native.close();if(report.native)report.native.trust_removed=!native.trusted;}catch{report.state='INCONCLUSIVE';report.failure='native-profile-trust-cleanup';}
   if(browser)await browser.close();if(service)try{await service.close();report.cleanup=service.controller.snapshot().cleanup;}catch{report.state='INCONCLUSIVE';report.failure='cleanup';}
   report.timing=service?.controller.runtime?.testTiming?.()??null;
