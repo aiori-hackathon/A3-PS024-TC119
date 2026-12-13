@@ -14,6 +14,7 @@ import {auditFiveTopology} from './audit-five-topology.mjs';
 import {NativeBoundaryProbe} from './check-five-native-boundary.mjs';
 import {recordFivePanel} from './record-five-panel.mjs';
 import {instrumentFiveRuntime} from './five-test-timing.mjs';
+import {isolatedFiveControl} from './five-control-isolated.mjs';
 import {root} from './separated-runtime.mjs';
 const require=createRequire(new URL('../web/package.json',import.meta.url)),{chromium}=require('playwright-core'),exec=promisify(execFile);
 const flags=process.argv.slice(2),bundleIndex=flags.indexOf('--bundle-root'),extended=!flags.includes('--baseline')&&(flags.includes('--extended')||bundleIndex>=0);
@@ -22,7 +23,7 @@ const report={schema:'tf-five-control-2',at:new Date().toISOString(),state:'RUNN
 let service,browser,directory,native,stopRecording,step='startup';
 function check(name,value){step=name;assert.ok(value,name);report.checks.push(name);}
 async function source(){
-  const names=['scripts/check-five-control-browser.mjs','scripts/five-test-timing.mjs','scripts/serve-five-clients.mjs','scripts/five-client-controller.mjs','scripts/five-client-runtime.mjs','scripts/separated-runtime.mjs','scripts/egress-client.mjs','scripts/egress-network.mjs','scripts/actor-rpc.mjs','scripts/record-five-panel.mjs','scripts/five-security-receipt.mjs','scripts/verify-five-release.mjs','scripts/five-package-config.mjs','scripts/audit-five-topology.mjs','scripts/check-five-native-boundary.mjs','control/index.html','control/control.js','control/control.css','deploy/nginx-separated.conf'];
+  const names=['scripts/check-five-control-browser.mjs','scripts/five-control-isolated.mjs','scripts/five-control-worker.mjs','scripts/five-test-timing.mjs','scripts/serve-five-clients.mjs','scripts/five-client-controller.mjs','scripts/five-client-runtime.mjs','scripts/separated-runtime.mjs','scripts/egress-client.mjs','scripts/egress-network.mjs','scripts/actor-rpc.mjs','scripts/record-five-panel.mjs','scripts/five-security-receipt.mjs','scripts/verify-five-release.mjs','scripts/five-package-config.mjs','scripts/audit-five-topology.mjs','scripts/check-five-native-boundary.mjs','control/index.html','control/control.js','control/control.css','deploy/nginx-separated.conf'];
   const hash=createHash('sha256');for(const name of names){hash.update(name+'\0');hash.update(await readFile(root+'product/'+name));}
   const binaries={};for(const [key,name]of Object.entries({admin:'tokenforge-admin',gateway:'tokenforge-gateway',app:'tokenforge-example-app',fixture:'examples/separated-fixture'}))binaries[key]=createHash('sha256').update(await readFile(root+'product/rust/target/debug/'+name)).digest('hex');
   return {commit:(await exec('git',['rev-parse','HEAD'],{cwd:root})).stdout.trim(),hash:hash.digest('hex'),dirty:!!(await exec('git',['status','--porcelain','--','product'],{cwd:root})).stdout.trim(),binaries};
@@ -35,8 +36,8 @@ try{
   if(extended)native=new NativeBoundaryProbe(chromium,executablePath);
   const module=name=>kit?pathToFileURL(join(kit.directory,'product/scripts',name)).href:new URL(name,import.meta.url).href;
   const {createControlServer}=await import(module('serve-five-clients.mjs')),{FiveClientRuntime}=await import(module('five-client-runtime.mjs')),{FiveClientController}=await import(module('five-client-controller.mjs'));
-  const controller=new FiveClientController({runtimeFactory:()=>instrumentFiveRuntime(new FiveClientRuntime(extended?{nativeBrowserProbe:true,beforeActivate:r=>native.prepare(r)}:{}))});
-  service=await createControlServer({controller,port:0,observeMs:0});directory=root+'product/evidence/five-control-'+Date.now();await mkdir(directory,{recursive:true});
+  const controller=kit?(service=await isolatedFiveControl(kit.directory,{native:extended,onPrepare:r=>native.prepare(r)})).controller:new FiveClientController({runtimeFactory:()=>instrumentFiveRuntime(new FiveClientRuntime(extended?{nativeBrowserProbe:true,beforeActivate:r=>native.prepare(r)}:{}))});
+  if(!kit)service=await createControlServer({controller,port:0,observeMs:0});report.controller_process=kit?'isolated-worker-like-normal-CLI':'in-process-development';directory=root+'product/evidence/five-control-'+Date.now();await mkdir(directory,{recursive:true});
   browser=await chromium.launch({headless:true,...(executablePath?{executablePath}:{})});const page=await browser.newPage({viewport:{width:1360,height:1000}});
   const errors=[];page.on('pageerror',()=>errors.push('page-error'));await page.goto(service.url);await page.locator('#phase').filter({hasText:'IDLE'}).waitFor();
   check('private fragment removed',!new URL(page.url()).hash);
@@ -70,7 +71,7 @@ try{
   const routing={a:0,b:0};for(const actor of service.controller.runtime.clients){const p=await actor.call('path-stats');routing.a+=p.gateway_deliveries.a;routing.b+=p.gateway_deliveries.b;}
   check('both gateways delivered',routing.a>0&&routing.b>0&&routing.a+routing.b===10);report.routing=routing;
   report.observed={clients:s.clients,counts:s.observation,authority:s.members.authority};
-  if(extended){step='metadata inventory';report.sinks=await auditFiveTopology(service.controller.runtime,kit?{configFile:join(kit.directory,'product/deploy/nginx-separated.conf')}:{ });check('new topology live sink inventory',report.sinks.state==='PASS');}
+  if(extended){step='metadata inventory';report.sinks=kit?await service.audit():await auditFiveTopology(service.controller.runtime);check('new topology live sink inventory',report.sinks.state==='PASS');}
   if(kit){await page.locator('#security').scrollIntoViewIfNeeded();await page.locator('#security').click();await page.locator('#security-result').filter({hasText:'RECORDED COMPONENT VALIDATION'}).waitFor();check('offline kit displays complete recorded component evidence',await page.locator('#security-result').textContent().then(t=>t.includes(kit.source_commit)));if(flags.includes('--record'))await page.waitForTimeout(6000);}
   await page.screenshot({path:directory+'/panel.png',fullPage:true});
   await click(page.locator('#stop'));s=service.controller.snapshot();check('stop confirms fence and cleanup',s.phase==='STOPPED'&&s.cleanup.fence&&s.cleanup.removed);
