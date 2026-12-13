@@ -7,7 +7,7 @@ use std::{
     sync::{Arc, Barrier, Mutex},
     thread,
 };
-use tokenforge_issuer::{Allocation, Ledger, LedgerError, ReserveOutcome};
+use tokenforge_issuer::{Allocation, BackendDetails, Ledger, LedgerError, ReserveOutcome};
 use tokenforge_protocol::{self as p, GrantAck, IssueRequest, Policy, RegisterGrant};
 
 // fork/exec can briefly inherit another test's flock descriptors before CLOEXEC
@@ -68,7 +68,17 @@ fn settings_registration_restart_and_exact_reservation() {
     let r = registration(1);
     let mut db = Ledger::create(&dir.0, &policy, now()).unwrap();
     let status = db.status().unwrap();
-    assert!(status.wal && status.synchronous_full);
+    let sqlite_version = match &status.details {
+        BackendDetails::Sqlite {
+            sqlite_version,
+            wal,
+            synchronous_full,
+        } => {
+            assert!(*wal && *synchronous_full);
+            sqlite_version.clone()
+        }
+        BackendDetails::Redis { .. } => panic!("expected sqlite status"),
+    };
     assert!(rusqlite::version_number() >= 3_051_003);
     let ack = db.register(&r, now()).unwrap();
     let wire = p::encode(&ack).unwrap();
@@ -106,7 +116,7 @@ fn settings_registration_restart_and_exact_reservation() {
     assert_eq!(db.status().unwrap().reservations, 1);
     println!(
         "SQLite {}: WAL/FULL, durable ACK and reservation verified",
-        db.status().unwrap().sqlite_version
+        sqlite_version
     );
 }
 
@@ -509,9 +519,13 @@ fn process_driver() {
                     reserved: 2
                 }
             );
+            let ver = match &db.status().unwrap().details {
+                BackendDetails::Sqlite { sqlite_version, .. } => sqlite_version.clone(),
+                BackendDetails::Redis { .. } => panic!("expected sqlite status"),
+            };
             println!(
                 "separate-container SQLite {} reopen: one grant, one reservation, same ACK",
-                db.status().unwrap().sqlite_version
+                ver
             );
             drop(db);
             assert_eq!(path.parent(), Some(std::path::Path::new("/ledger-tests")));

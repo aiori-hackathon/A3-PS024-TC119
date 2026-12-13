@@ -2235,3 +2235,28 @@ Lua, container, benchmark, or media/bundle files changed.
   split anchor update failures, and faulted-store offline retirement.
 - Verified JSON parsing, relative Markdown links, git diff --check, and both
   preserved SQLite pilot/attribution receipt verifiers (--require-pass).
+
+### T07 Step 2 — Opt-in Redis backend & isolated `redis-server` component suite
+
+Implemented Profile R inside `tokenforge-issuer` behind `--storage-backend sqlite|redis`
+(SQLite default preserved) and verified it against isolated `redis@sha256:7f7d30b...`
+(`v=7.4.12`) Unix-socket containers using separate `CARGO_TARGET_DIR=product/rust/target/step2-redis`.
+
+- Code & scripts added/updated:
+  - `product/rust/issuer/Cargo.toml`: promoted locked `redis = "=1.8.4"` to runtime
+    dependencies (`Cargo.lock` unchanged).
+  - `product/rust/issuer/src/{lib.rs,ledger.rs,redis_store.rs,lifecycle.rs,separated.rs,signer.rs,main.rs,storage.rs,checkpoints.rs}`
+    plus 10 Lua scripts in `product/rust/issuer/src/lua/`.
+  - `product/rust/issuer/tests/ledger.rs` (updated `StorageStatus` assertions to
+    `BackendDetails::Sqlite`), `product/rust/issuer/tests/redis_store.rs`, and
+    `product/scripts/check-issuer-redis.mjs`.
+  - Docs & contract status: `product/docs/ISSUER_REDIS_IMPLEMENTATION.md`, linked from
+    `product/docs/ISSUER_REDIS_DESIGN.md`, and updated `status` in
+    `product/contracts/issuer-redis-store-1.json` (`runtime_migration_implemented: false`).
+- Verification scope: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`,
+  `cargo test --workspace --locked --offline`, isolated `node product/scripts/check-issuer-redis.mjs`
+  (2 unit tests + 6 fault-injection/live-Redis tests + real container replacement restart
+  phase), SQLite `verify-issuer-storage-pilot.mjs --require-pass` on both preserved
+  pilot/attribution receipts, and SHA-256 verification of untouched `product/rust/target/debug/`
+  binaries. Full 15-container runtime wiring (Step 3), `RED-01..RED-16` (Step 4),
+  and release benchmarks (Step 5) have not started.

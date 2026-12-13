@@ -1,16 +1,21 @@
+use crate::redis_store::RedisLedger;
 use crate::storage;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
-use std::{fs::File, path::Path};
+use std::{
+    fs::File,
+    path::{Path, PathBuf},
+};
 use tokenforge_protocol::{
     self as protocol, GrantAck, IssueRequest, IssueResponse, Policy, RegisterGrant,
 };
 
 const MAX_GRANTS: u64 = 10000;
 const SCHEMA: &str = include_str!("schema.sql");
-fn sql_integer(value: u64) -> Result<i64> {
+
+pub(crate) fn sql_integer(value: u64) -> Result<i64> {
     i64::try_from(value).map_err(|_| LedgerError::InvalidInput)
 }
-fn unsigned(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<u64> {
+pub(crate) fn unsigned(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<u64> {
     let value: i64 = row.get(index)?;
     u64::try_from(value).map_err(|_| rusqlite::Error::InvalidQuery)
 }
@@ -55,48 +60,92 @@ impl From<protocol::ContractError> for LedgerError {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StorageConfig {
+    Sqlite,
+    Redis { socket: PathBuf },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StorageBackendKind {
+    Sqlite,
+    Redis,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BackendDetails {
+    Sqlite {
+        sqlite_version: String,
+        wal: bool,
+        synchronous_full: bool,
+    },
+    Redis {
+        redis_version: String,
+        redis_run_id: String,
+        store_lineage: String,
+        write_seq: u64,
+        noeviction: bool,
+        memory_only: bool,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StorageStatus {
+    pub backend: StorageBackendKind,
+    pub details: BackendDetails,
+    pub grants: u64,
+    pub reservations: u64,
+    pub retired: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IssuerStoreExpectation {
+    pub service_id: String,
+    pub redis_run_id: String,
+    pub deployment_id: String,
+    pub store_lineage: String,
+    pub generation_id: String,
+    pub policy_digest: String,
+    pub coordinator_boot: String,
+    pub members_digest: String,
+    pub observed_write_seq: u64,
+    pub host_wall_ms: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IssuerStoreObservation {
+    pub redis_run_id: String,
+    pub store_lineage: String,
+    pub write_seq: u64,
+    pub grants: u64,
+    pub operations: u64,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReserveOutcome {
     Reserved,
     Pending,
 }
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Allocation {
     pub quota: u64,
     pub allocated: u64,
     pub reserved: u64,
 }
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StorageStatus {
-    pub sqlite_version: String,
-    pub wal: bool,
-    pub synchronous_full: bool,
-    pub grants: u64,
-    pub reservations: u64,
-    pub retired: bool,
-}
 
-/// Single authoritative writer. The SQLite connection drops before the OS lock.
-/// No signing keys or plaintext voucher values are persisted by this type.
-pub struct Ledger {
-    pub(crate) conn: Connection,
-    _owner: File,
-    pub(crate) policy: Policy,
-    failed: bool,
-    pub(crate) separated: bool,
-}
-fn random_id() -> Result<String> {
+pub(crate) fn random_id() -> Result<String> {
     let mut bytes = [0_u8; 16];
     getrandom::fill(&mut bytes).map_err(|_| LedgerError::Storage)?;
     Ok(protocol::hex(&bytes))
 }
-fn id(text: &str) -> bool {
+pub(crate) fn hex_id(text: &str) -> bool {
     text.len() == 32
         && text
             .bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
-fn safe_now(now: u64) -> Result<()> {
+pub(crate) fn safe_now(now: u64) -> Result<()> {
     if now > 9007199254740991 {
         Err(LedgerError::UnsafeClock)
     } else {
@@ -104,15 +153,23 @@ fn safe_now(now: u64) -> Result<()> {
     }
 }
 
-impl Ledger {
-    pub fn ownership_lease(&self) -> Result<File> {
+pub(crate) struct SqliteLedger {
+    pub(crate) conn: Connection,
+    _owner: File,
+    pub(crate) policy: Policy,
+    failed: bool,
+    pub(crate) separated: bool,
+}
+
+impl SqliteLedger {
+    pub(crate) fn ownership_lease(&self) -> Result<File> {
         self._owner.try_clone().map_err(|_| LedgerError::Storage)
     }
-    /// Explicit provisioning only. Never used as an open-or-create fallback.
-    pub fn create(directory: &Path, policy: &Policy, now: u64) -> Result<Self> {
+    pub(crate) fn create(directory: &Path, policy: &Policy, now: u64) -> Result<Self> {
         protocol::validate_policy(policy)?;
         safe_now(now)?;
         let parent = storage::directory(directory, true)?;
+        crate::redis_store::ensure_no_redis_anchor(directory)?;
         let owner = storage::owner(directory, &parent, true)?;
         let mut conn = storage::database(directory, &parent, true)?;
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -143,18 +200,16 @@ impl Ledger {
         ledger.check_database()?;
         Ok(ledger)
     }
-    /// Exact policy/ledger continuity is required. This does not prove gateway or
-    /// Redis continuity, which the runtime must establish before admission.
-    pub fn open(directory: &Path, policy: &Policy, now: u64) -> Result<Self> {
-        Self::open_version(directory, policy, now, false)
-    }
-    pub fn open_separated(directory: &Path, policy: &Policy, now: u64) -> Result<Self> {
-        Self::open_version(directory, policy, now, true)
-    }
-    fn open_version(directory: &Path, policy: &Policy, now: u64, separated: bool) -> Result<Self> {
+    pub(crate) fn open_version(
+        directory: &Path,
+        policy: &Policy,
+        now: u64,
+        separated: bool,
+    ) -> Result<Self> {
         protocol::validate_policy(policy)?;
         safe_now(now)?;
         let parent = storage::directory(directory, false)?;
+        crate::redis_store::ensure_no_redis_anchor(directory)?;
         let owner = storage::owner(directory, &parent, false)?;
         let conn = storage::database_version(
             directory,
@@ -194,7 +249,12 @@ impl Ledger {
         if quick != "ok" || foreign != 0 {
             return Err(LedgerError::Storage);
         }
-        let (schema_version,generation,fingerprint,faulted):(i64,String,String,i64)=self.conn.query_row("SELECT schema_version,current_generation,schema_fingerprint,faulted FROM metadata WHERE singleton=1",[],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?;
+        let (schema_version, generation, fingerprint, faulted): (i64, String, String, i64) =
+            self.conn.query_row(
+                "SELECT schema_version,current_generation,schema_fingerprint,faulted FROM metadata WHERE singleton=1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )?;
         if schema_version != storage::VERSION || fingerprint != storage::fingerprint(&self.conn)? {
             return Err(LedgerError::Storage);
         }
@@ -250,8 +310,16 @@ impl Ledger {
                 }
             }
         }
-        let bad:u64=self.conn.query_row("SELECT COUNT(*) FROM allocations a WHERE a.allocated != COALESCE((SELECT SUM(g.count) FROM grants g WHERE g.service_id=a.service_id AND g.epoch_id=a.epoch_id AND g.principal=a.principal),0)",[],|r|unsigned(r,0))?;
-        let inconsistent:u64=self.conn.query_row("SELECT COUNT(*) FROM grants g WHERE (g.state='RESERVED') != EXISTS(SELECT 1 FROM issuance_operations o WHERE o.grant_id=g.grant_id)",[],|r|unsigned(r,0))?;
+        let bad: u64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM allocations a WHERE a.allocated != COALESCE((SELECT SUM(g.count) FROM grants g WHERE g.service_id=a.service_id AND g.epoch_id=a.epoch_id AND g.principal=a.principal),0)",
+            [],
+            |r| unsigned(r, 0),
+        )?;
+        let inconsistent: u64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM grants g WHERE (g.state='RESERVED') != EXISTS(SELECT 1 FROM issuance_operations o WHERE o.grant_id=g.grant_id)",
+            [],
+            |r| unsigned(r, 0),
+        )?;
         if bad != 0 || inconsistent != 0 {
             return Err(LedgerError::Storage);
         }
@@ -306,46 +374,124 @@ impl Ledger {
         }
         outcome
     }
-    /// Private authenticated application boundary only. Shape validation cannot
-    /// establish the caller's identity; the future server adapter must do that.
-    pub fn register(&mut self, request: &RegisterGrant, now: u64) -> Result<GrantAck> {
+    pub(crate) fn register(&mut self, request: &RegisterGrant, now: u64) -> Result<GrantAck> {
         protocol::validate_registration(request, &self.policy)?;
         let descriptor = protocol::encode(&request.descriptor)?;
         #[cfg(feature = "storage-measurement")]
         let _tag = crate::storage_measurement::TransactionTag::set(
             crate::storage_measurement::Stage::Registration,
         );
-        self.transact(now,true,false,|conn,p| {
-            let d=&request.descriptor;
-            let prior:Option<(String,Vec<u8>,Vec<u8>,String)>=conn.query_row("SELECT principal,descriptor_json,ack_json,grant_id FROM grants WHERE registration_id=?1",[&d.registration_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).optional()?;
-            if let Some((principal,binding,ack,grant_id))=prior {
-                if principal!=request.admission_principal || binding!=descriptor {return Err(LedgerError::Conflict);}
-                let ack=protocol::decode::<GrantAck>(&ack).map_err(|_|LedgerError::Storage)?;
-                protocol::validate_ack(&ack,d,p).map_err(|_|LedgerError::Storage)?;
-                if ack.grant_id!=grant_id {return Err(LedgerError::Storage);}
-                if now>=ack.expires_ms{return Err(LedgerError::WindowClosed);}
+        self.transact(now, true, false, |conn, p| {
+            let d = &request.descriptor;
+            let prior: Option<(String, Vec<u8>, Vec<u8>, String)> = conn
+                .query_row(
+                    "SELECT principal,descriptor_json,ack_json,grant_id FROM grants WHERE registration_id=?1",
+                    [&d.registration_id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                )
+                .optional()?;
+            if let Some((principal, binding, ack, grant_id)) = prior {
+                if principal != request.admission_principal || binding != descriptor {
+                    return Err(LedgerError::Conflict);
+                }
+                let ack = protocol::decode::<GrantAck>(&ack).map_err(|_| LedgerError::Storage)?;
+                protocol::validate_ack(&ack, d, p).map_err(|_| LedgerError::Storage)?;
+                if ack.grant_id != grant_id {
+                    return Err(LedgerError::Storage);
+                }
+                if now >= ack.expires_ms {
+                    return Err(LedgerError::WindowClosed);
+                }
                 return Ok(ack);
             }
-            let duplicate:bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM grants WHERE operation_id=?1 OR voucher_commitment=?2)",params![d.operation_id,d.voucher_commitment],|r|r.get(0))?;
-            if duplicate {return Err(LedgerError::Conflict);}
-            let total:u64=conn.query_row("SELECT COUNT(*) FROM grants",[],|r|unsigned(r,0))?;
-            if total>=MAX_GRANTS {return Err(LedgerError::Capacity);}
-            if d.quota_epoch_id!=protocol::quota_epoch(p,now)?{return Err(LedgerError::Denied);}
-            let (start,end)=protocol::quota_bounds(p,now)?;
-            conn.execute("INSERT INTO epochs(service_id,epoch_id,start_ms,end_ms,quota) VALUES(?1,?2,?3,?4,?5) ON CONFLICT DO NOTHING",params![p.service_id,d.quota_epoch_id,sql_integer(start)?,sql_integer(end)?,sql_integer(p.quota)?])?;
-            let bounds:(u64,u64,u64)=conn.query_row("SELECT start_ms,end_ms,quota FROM epochs WHERE service_id=?1 AND epoch_id=?2",params![p.service_id,d.quota_epoch_id],|r|Ok((unsigned(r,0)?,unsigned(r,1)?,unsigned(r,2)?)))?;
-            if bounds!=(start,end,p.quota){return Err(LedgerError::Storage);}
-            conn.execute("INSERT INTO allocations(service_id,epoch_id,principal,quota,allocated) VALUES(?1,?2,?3,?4,0) ON CONFLICT DO NOTHING",params![p.service_id,d.quota_epoch_id,request.admission_principal,sql_integer(p.quota)?])?;
-            let updated=conn.execute("UPDATE allocations SET allocated=allocated+?1 WHERE service_id=?2 AND epoch_id=?3 AND principal=?4 AND quota=?5 AND allocated<=quota-?1",params![sql_integer(d.batch_count)?,p.service_id,d.quota_epoch_id,request.admission_principal,sql_integer(p.quota)?])?;
-            if updated!=1 {return Err(LedgerError::Denied);}
-            let ack=GrantAck { profile:protocol::profile().into(),registration_id:d.registration_id.clone(),grant_id:random_id()?,policy_digest:d.policy_digest.clone(),descriptor_digest:protocol::descriptor_digest(d)?,authorized_count:d.batch_count,expires_ms:p.rolling.as_ref().map_or(p.window_end_ms,|r|now.saturating_add(r.voucher_ttl_ms).min(p.window_end_ms)) };
-            conn.execute("INSERT INTO grants(registration_id,operation_id,grant_id,voucher_commitment,service_id,epoch_id,principal,generation_id,descriptor_digest,descriptor_json,ack_json,count,state) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,'REGISTERED')",params![d.registration_id,d.operation_id,ack.grant_id,d.voucher_commitment,p.service_id,d.quota_epoch_id,request.admission_principal,p.generation_id,ack.descriptor_digest,descriptor,protocol::encode(&ack)?,sql_integer(d.batch_count)?])?;
+            let duplicate: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM grants WHERE operation_id=?1 OR voucher_commitment=?2)",
+                params![d.operation_id, d.voucher_commitment],
+                |r| r.get(0),
+            )?;
+            if duplicate {
+                return Err(LedgerError::Conflict);
+            }
+            let total: u64 = conn.query_row("SELECT COUNT(*) FROM grants", [], |r| unsigned(r, 0))?;
+            if total >= MAX_GRANTS {
+                return Err(LedgerError::Capacity);
+            }
+            if d.quota_epoch_id != protocol::quota_epoch(p, now)? {
+                return Err(LedgerError::Denied);
+            }
+            let (start, end) = protocol::quota_bounds(p, now)?;
+            conn.execute(
+                "INSERT INTO epochs(service_id,epoch_id,start_ms,end_ms,quota) VALUES(?1,?2,?3,?4,?5) ON CONFLICT DO NOTHING",
+                params![
+                    p.service_id,
+                    d.quota_epoch_id,
+                    sql_integer(start)?,
+                    sql_integer(end)?,
+                    sql_integer(p.quota)?
+                ],
+            )?;
+            let bounds: (u64, u64, u64) = conn.query_row(
+                "SELECT start_ms,end_ms,quota FROM epochs WHERE service_id=?1 AND epoch_id=?2",
+                params![p.service_id, d.quota_epoch_id],
+                |r| Ok((unsigned(r, 0)?, unsigned(r, 1)?, unsigned(r, 2)?)),
+            )?;
+            if bounds != (start, end, p.quota) {
+                return Err(LedgerError::Storage);
+            }
+            conn.execute(
+                "INSERT INTO allocations(service_id,epoch_id,principal,quota,allocated) VALUES(?1,?2,?3,?4,0) ON CONFLICT DO NOTHING",
+                params![
+                    p.service_id,
+                    d.quota_epoch_id,
+                    request.admission_principal,
+                    sql_integer(p.quota)?
+                ],
+            )?;
+            let updated = conn.execute(
+                "UPDATE allocations SET allocated=allocated+?1 WHERE service_id=?2 AND epoch_id=?3 AND principal=?4 AND quota=?5 AND allocated<=quota-?1",
+                params![
+                    sql_integer(d.batch_count)?,
+                    p.service_id,
+                    d.quota_epoch_id,
+                    request.admission_principal,
+                    sql_integer(p.quota)?
+                ],
+            )?;
+            if updated != 1 {
+                return Err(LedgerError::Denied);
+            }
+            let ack = GrantAck {
+                profile: protocol::profile().into(),
+                registration_id: d.registration_id.clone(),
+                grant_id: random_id()?,
+                policy_digest: d.policy_digest.clone(),
+                descriptor_digest: protocol::descriptor_digest(d)?,
+                authorized_count: d.batch_count,
+                expires_ms: p.rolling.as_ref().map_or(p.window_end_ms, |r| {
+                    now.saturating_add(r.voucher_ttl_ms).min(p.window_end_ms)
+                }),
+            };
+            conn.execute(
+                "INSERT INTO grants(registration_id,operation_id,grant_id,voucher_commitment,service_id,epoch_id,principal,generation_id,descriptor_digest,descriptor_json,ack_json,count,state) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,'REGISTERED')",
+                params![
+                    d.registration_id,
+                    d.operation_id,
+                    ack.grant_id,
+                    d.voucher_commitment,
+                    p.service_id,
+                    d.quota_epoch_id,
+                    request.admission_principal,
+                    p.generation_id,
+                    ack.descriptor_digest,
+                    descriptor,
+                    protocol::encode(&ack)?,
+                    sql_integer(d.batch_count)?
+                ],
+            )?;
             Ok(ack)
         })
     }
-    /// Reserve a registered exact batch once. Pending is the same logical
-    /// operation, including a completed operation, never new allowance.
-    pub fn reserve(&mut self, request: &IssueRequest, now: u64) -> Result<ReserveOutcome> {
+    pub(crate) fn reserve(&mut self, request: &IssueRequest, now: u64) -> Result<ReserveOutcome> {
         protocol::validate_issue(request, &self.policy)?;
         let descriptor = protocol::encode(&request.descriptor)?;
         let digest = protocol::operation_digest(request, &self.policy)?;
@@ -354,29 +500,66 @@ impl Ledger {
         let _tag = crate::storage_measurement::TransactionTag::set(
             crate::storage_measurement::Stage::Reservation,
         );
-        self.transact(now,true,false,|conn,p| {
-            let row:Option<(String,String,Vec<u8>,String)>=conn.query_row("SELECT generation_id,voucher_commitment,descriptor_json,state FROM grants WHERE grant_id=?1",[&request.grant_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).optional()?;
-            let (generation,commitment,binding,state)=row.ok_or(LedgerError::Denied)?;
-            if commitment!=request.descriptor.voucher_commitment {return Err(LedgerError::Denied);}
-            if generation!=p.generation_id || binding!=descriptor {return Err(LedgerError::Conflict);}
-            let ack_bytes:Vec<u8>=conn.query_row("SELECT ack_json FROM grants WHERE grant_id=?1",[&request.grant_id],|r|r.get(0))?;
-            let ack=protocol::decode::<GrantAck>(&ack_bytes).map_err(|_|LedgerError::Storage)?;
-            protocol::validate_ack(&ack,&request.descriptor,p).map_err(|_|LedgerError::Storage)?;
-            if now>=ack.expires_ms{return Err(LedgerError::WindowClosed);}
-            let prior:Option<(String,Vec<u8>)>=conn.query_row("SELECT operation_digest,requests_json FROM issuance_operations WHERE grant_id=?1",[&request.grant_id],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
-            if let Some((previous,requests))=prior {
-                if state!="RESERVED" {return Err(LedgerError::Storage);}
-                if previous!=digest || requests!=batch {return Err(LedgerError::Conflict);}
+        self.transact(now, true, false, |conn, p| {
+            let row: Option<(String, String, Vec<u8>, String)> = conn
+                .query_row(
+                    "SELECT generation_id,voucher_commitment,descriptor_json,state FROM grants WHERE grant_id=?1",
+                    [&request.grant_id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                )
+                .optional()?;
+            let (generation, commitment, binding, state) = row.ok_or(LedgerError::Denied)?;
+            if commitment != request.descriptor.voucher_commitment {
+                return Err(LedgerError::Denied);
+            }
+            if generation != p.generation_id || binding != descriptor {
+                return Err(LedgerError::Conflict);
+            }
+            let ack_bytes: Vec<u8> = conn.query_row(
+                "SELECT ack_json FROM grants WHERE grant_id=?1",
+                [&request.grant_id],
+                |r| r.get(0),
+            )?;
+            let ack = protocol::decode::<GrantAck>(&ack_bytes).map_err(|_| LedgerError::Storage)?;
+            protocol::validate_ack(&ack, &request.descriptor, p)
+                .map_err(|_| LedgerError::Storage)?;
+            if now >= ack.expires_ms {
+                return Err(LedgerError::WindowClosed);
+            }
+            let prior: Option<(String, Vec<u8>)> = conn
+                .query_row(
+                    "SELECT operation_digest,requests_json FROM issuance_operations WHERE grant_id=?1",
+                    [&request.grant_id],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            if let Some((previous, requests)) = prior {
+                if state != "RESERVED" {
+                    return Err(LedgerError::Storage);
+                }
+                if previous != digest || requests != batch {
+                    return Err(LedgerError::Conflict);
+                }
                 return Ok(ReserveOutcome::Pending);
             }
-            if state!="REGISTERED" {return Err(LedgerError::Storage);}
-            conn.execute("INSERT INTO issuance_operations(operation_id,grant_id,operation_digest,requests_json,state,response_json) VALUES(?1,?2,?3,?4,'RESERVED',NULL)",params![request.descriptor.operation_id,request.grant_id,digest,batch])?;
-            if conn.execute("UPDATE grants SET state='RESERVED' WHERE grant_id=?1 AND state='REGISTERED'",[&request.grant_id])?!=1 {return Err(LedgerError::Storage);}
-            crate::checkpoints::reach(crate::checkpoints::Point::BeforeReservationCommit,0,None)?;
+            if state != "REGISTERED" {
+                return Err(LedgerError::Storage);
+            }
+            conn.execute(
+                "INSERT INTO issuance_operations(operation_id,grant_id,operation_digest,requests_json,state,response_json) VALUES(?1,?2,?3,?4,'RESERVED',NULL)",
+                params![request.descriptor.operation_id, request.grant_id, digest, batch],
+            )?;
+            if conn.execute(
+                "UPDATE grants SET state='RESERVED' WHERE grant_id=?1 AND state='REGISTERED'",
+                [&request.grant_id],
+            )? != 1
+            {
+                return Err(LedgerError::Storage);
+            }
+            crate::checkpoints::reach(crate::checkpoints::Point::BeforeReservationCommit, 0, None)?;
             Ok(ReserveOutcome::Reserved)
         })
     }
-    /// Only an exact, still-authorized envelope can retrieve a completed result.
     pub(crate) fn completed(
         &mut self,
         request: &IssueRequest,
@@ -388,8 +571,6 @@ impl Ledger {
             #[cfg(feature = "fault-injection")]
             crate::checkpoints::limit_pages(&self.conn)?;
         }
-        // Exclusive issuer ownership keeps this read adjacent to reservation;
-        // no second write transaction/fsync is needed for a result lookup.
         #[cfg(feature = "storage-measurement")]
         let mut measurement =
             crate::storage_measurement::Span::begin(crate::storage_measurement::Stage::Lookup);
@@ -417,7 +598,6 @@ impl Ledger {
         }
         result
     }
-    /// Whole-batch commit must precede any successful HTTP response bytes.
     pub(crate) fn complete(
         &mut self,
         request: &IssueRequest,
@@ -433,20 +613,35 @@ impl Ledger {
             crate::storage_measurement::Stage::Completion,
         );
         self.transact(now, true, false, |conn, _| {
-            let ack_bytes:Vec<u8>=conn.query_row("SELECT ack_json FROM grants WHERE grant_id=?1",[&request.grant_id],|r|r.get(0))?;
-            let ack=protocol::decode::<GrantAck>(&ack_bytes).map_err(|_|LedgerError::Storage)?;
-            if now>=ack.expires_ms{return Err(LedgerError::WindowClosed);}
+            let ack_bytes: Vec<u8> = conn.query_row(
+                "SELECT ack_json FROM grants WHERE grant_id=?1",
+                [&request.grant_id],
+                |r| r.get(0),
+            )?;
+            let ack = protocol::decode::<GrantAck>(&ack_bytes).map_err(|_| LedgerError::Storage)?;
+            if now >= ack.expires_ms {
+                return Err(LedgerError::WindowClosed);
+            }
             let prior: Option<Vec<u8>> = conn.query_row(
                 "SELECT response_json FROM issuance_operations WHERE grant_id=?1 AND operation_id=?2 AND operation_digest=?3 AND requests_json=?4",
-                params![request.grant_id, request.descriptor.operation_id, digest, batch], |r| r.get(0),
+                params![request.grant_id, request.descriptor.operation_id, digest, batch],
+                |r| r.get(0),
             )?;
             if let Some(previous) = prior {
-                return if previous == wire { Ok(()) } else { Err(LedgerError::Storage) };
+                return if previous == wire {
+                    Ok(())
+                } else {
+                    Err(LedgerError::Storage)
+                };
             }
-            if conn.execute("UPDATE issuance_operations SET response_json=?1,state='COMPLETED' WHERE grant_id=?2 AND state='RESERVED'", params![wire, request.grant_id])? != 1 {
+            if conn.execute(
+                "UPDATE issuance_operations SET response_json=?1,state='COMPLETED' WHERE grant_id=?2 AND state='RESERVED'",
+                params![wire, request.grant_id],
+            )? != 1
+            {
                 return Err(LedgerError::Storage);
             }
-            crate::checkpoints::reach(crate::checkpoints::Point::BeforeResponseCommit,0,None)?;
+            crate::checkpoints::reach(crate::checkpoints::Point::BeforeResponseCommit, 0, None)?;
             Ok(())
         })?;
         if let Err(error) =
@@ -463,20 +658,19 @@ impl Ledger {
             .conn
             .execute("UPDATE metadata SET faulted=1 WHERE singleton=1", []);
     }
-    /// Durable issuer-side retirement only. This is not a completed gateway fence.
-    pub fn retire(&mut self, now: u64) -> Result<()> {
+    pub(crate) fn retire(&mut self, now: u64) -> Result<()> {
         self.transact(now, false, true, |conn, p| {
             let changed = conn.execute(
                 "UPDATE generations SET state='RETIRED' WHERE generation_id=?1 AND state IN ('CURRENT','RETIRED')",
                 [&p.generation_id],
             )?;
-            if changed != 1 { return Err(LedgerError::Conflict) }
+            if changed != 1 {
+                return Err(LedgerError::Conflict);
+            }
             Ok(())
         })
     }
-    pub fn allocation(&self, principal: &str) -> Result<Allocation> {
-        // Compatibility snapshot at the latest durable transaction. A caller
-        // presenting a current-period balance must use allocation_at instead.
+    pub(crate) fn allocation(&self, principal: &str) -> Result<Allocation> {
         let last: u64 = self.conn.query_row(
             "SELECT last_now_ms FROM metadata WHERE singleton=1",
             [],
@@ -484,11 +678,11 @@ impl Ledger {
         )?;
         self.allocation_at(principal, last)
     }
-    pub fn allocation_at(&self, principal: &str, now: u64) -> Result<Allocation> {
+    pub(crate) fn allocation_at(&self, principal: &str, now: u64) -> Result<Allocation> {
         if self.failed {
             return Err(LedgerError::Faulted);
         }
-        if !id(principal) {
+        if !hex_id(principal) {
             return Err(LedgerError::InvalidInput);
         }
         let last: u64 = self.conn.query_row(
@@ -501,28 +695,43 @@ impl Ledger {
             return Err(LedgerError::UnsafeClock);
         }
         let epoch = protocol::quota_epoch(&self.policy, now)?;
-        let allocated:u64=self.conn.query_row("SELECT allocated FROM allocations WHERE service_id=?1 AND epoch_id=?2 AND principal=?3",params![self.policy.service_id,epoch,principal],|r|unsigned(r,0)).optional()?.unwrap_or(0);
-        let reserved:u64=self.conn.query_row("SELECT COALESCE(SUM(count),0) FROM grants WHERE service_id=?1 AND epoch_id=?2 AND principal=?3 AND state='RESERVED'",params![self.policy.service_id,epoch,principal],|r|unsigned(r,0))?;
+        let allocated: u64 = self
+            .conn
+            .query_row(
+                "SELECT allocated FROM allocations WHERE service_id=?1 AND epoch_id=?2 AND principal=?3",
+                params![self.policy.service_id, epoch, principal],
+                |r| unsigned(r, 0),
+            )
+            .optional()?
+            .unwrap_or(0);
+        let reserved: u64 = self.conn.query_row(
+            "SELECT COALESCE(SUM(count),0) FROM grants WHERE service_id=?1 AND epoch_id=?2 AND principal=?3 AND state='RESERVED'",
+            params![self.policy.service_id, epoch, principal],
+            |r| unsigned(r, 0),
+        )?;
         Ok(Allocation {
             quota: self.policy.quota,
             allocated,
             reserved,
         })
     }
-    pub fn status(&self) -> Result<StorageStatus> {
+    pub(crate) fn status(&self) -> Result<StorageStatus> {
         if self.failed {
             return Err(LedgerError::Faulted);
         }
         Ok(StorageStatus {
-            sqlite_version: rusqlite::version().into(),
-            wal: self
-                .conn
-                .pragma_query_value(None, "journal_mode", |r| r.get::<_, String>(0))?
-                == "wal",
-            synchronous_full: self
-                .conn
-                .pragma_query_value(None, "synchronous", |r| r.get::<_, i64>(0))?
-                == 2,
+            backend: StorageBackendKind::Sqlite,
+            details: BackendDetails::Sqlite {
+                sqlite_version: rusqlite::version().into(),
+                wal: self
+                    .conn
+                    .pragma_query_value(None, "journal_mode", |r| r.get::<_, String>(0))?
+                    == "wal",
+                synchronous_full: self
+                    .conn
+                    .pragma_query_value(None, "synchronous", |r| r.get::<_, i64>(0))?
+                    == 2,
+            },
             grants: self
                 .conn
                 .query_row("SELECT COUNT(*) FROM grants", [], |r| unsigned(r, 0))?,
@@ -537,6 +746,185 @@ impl Ledger {
                 |r| r.get(0),
             )?,
         })
+    }
+}
+
+pub(crate) enum LedgerBackend {
+    Sqlite(Box<SqliteLedger>),
+    Redis(Box<RedisLedger>),
+}
+
+/// Single authoritative writer. Preserves SQLite default and explicit Redis backend.
+/// No signing keys or plaintext voucher values are persisted by this type.
+pub struct Ledger {
+    pub(crate) backend: LedgerBackend,
+}
+
+impl Ledger {
+    pub fn backend_kind(&self) -> StorageBackendKind {
+        match &self.backend {
+            LedgerBackend::Sqlite(_) => StorageBackendKind::Sqlite,
+            LedgerBackend::Redis(_) => StorageBackendKind::Redis,
+        }
+    }
+
+    pub fn store_lineage(&self) -> Option<&str> {
+        match &self.backend {
+            LedgerBackend::Sqlite(_) => None,
+            LedgerBackend::Redis(r) => Some(r.store_lineage()),
+        }
+    }
+
+    pub fn write_seq(&mut self) -> Result<Option<u64>> {
+        match &mut self.backend {
+            LedgerBackend::Sqlite(_) => Ok(None),
+            LedgerBackend::Redis(r) => r.write_seq().map(Some),
+        }
+    }
+
+    pub fn ownership_lease(&self) -> Result<File> {
+        match &self.backend {
+            LedgerBackend::Sqlite(s) => s.ownership_lease(),
+            LedgerBackend::Redis(r) => r.ownership_lease(),
+        }
+    }
+
+    /// Explicit provisioning only (default SQLite). Never used as an open-or-create fallback.
+    pub fn create(directory: &Path, policy: &Policy, now: u64) -> Result<Self> {
+        Self::create_with_backend(directory, policy, &StorageConfig::Sqlite, now)
+    }
+
+    pub fn create_with_backend(
+        directory: &Path,
+        policy: &Policy,
+        config: &StorageConfig,
+        now: u64,
+    ) -> Result<Self> {
+        Ok(Self {
+            backend: match config {
+                StorageConfig::Sqlite => {
+                    LedgerBackend::Sqlite(Box::new(SqliteLedger::create(directory, policy, now)?))
+                }
+                StorageConfig::Redis { socket } => LedgerBackend::Redis(Box::new(
+                    RedisLedger::create(directory, policy, socket, now)?,
+                )),
+            },
+        })
+    }
+
+    /// Exact policy/ledger continuity is required.
+    pub fn open(directory: &Path, policy: &Policy, now: u64) -> Result<Self> {
+        Self::open_with_backend(directory, policy, &StorageConfig::Sqlite, false, now)
+    }
+
+    pub fn open_separated(directory: &Path, policy: &Policy, now: u64) -> Result<Self> {
+        Self::open_with_backend(directory, policy, &StorageConfig::Sqlite, true, now)
+    }
+
+    pub fn open_with_backend(
+        directory: &Path,
+        policy: &Policy,
+        config: &StorageConfig,
+        separated: bool,
+        now: u64,
+    ) -> Result<Self> {
+        Ok(Self {
+            backend: match config {
+                StorageConfig::Sqlite => LedgerBackend::Sqlite(Box::new(
+                    SqliteLedger::open_version(directory, policy, now, separated)?,
+                )),
+                StorageConfig::Redis { socket } => LedgerBackend::Redis(Box::new(
+                    RedisLedger::open_version(directory, policy, socket, now, separated)?,
+                )),
+            },
+        })
+    }
+
+    /// Explicit offline decommission for a faulted Redis store after confirmed role stop.
+    pub fn offline_retire_faulted(
+        directory: &Path,
+        policy: &Policy,
+        config: &StorageConfig,
+        now: u64,
+    ) -> Result<()> {
+        match config {
+            StorageConfig::Sqlite => Err(LedgerError::PolicyMismatch),
+            StorageConfig::Redis { socket } => {
+                RedisLedger::offline_retire_faulted(directory, policy, socket, now)
+            }
+        }
+    }
+
+    pub fn register(&mut self, request: &RegisterGrant, now: u64) -> Result<GrantAck> {
+        match &mut self.backend {
+            LedgerBackend::Sqlite(s) => s.register(request, now),
+            LedgerBackend::Redis(r) => r.register(request, now),
+        }
+    }
+
+    pub fn reserve(&mut self, request: &IssueRequest, now: u64) -> Result<ReserveOutcome> {
+        match &mut self.backend {
+            LedgerBackend::Sqlite(s) => s.reserve(request, now),
+            LedgerBackend::Redis(r) => r.reserve(request, now),
+        }
+    }
+
+    pub(crate) fn completed(
+        &mut self,
+        request: &IssueRequest,
+        now: u64,
+    ) -> Result<Option<IssueResponse>> {
+        match &mut self.backend {
+            LedgerBackend::Sqlite(s) => s.completed(request, now),
+            LedgerBackend::Redis(r) => r.completed(request, now),
+        }
+    }
+
+    pub(crate) fn complete(
+        &mut self,
+        request: &IssueRequest,
+        response: &IssueResponse,
+        now: u64,
+    ) -> Result<()> {
+        match &mut self.backend {
+            LedgerBackend::Sqlite(s) => s.complete(request, response, now),
+            LedgerBackend::Redis(r) => r.complete(request, response, now),
+        }
+    }
+
+    pub(crate) fn fault(&mut self) {
+        match &mut self.backend {
+            LedgerBackend::Sqlite(s) => s.fault(),
+            LedgerBackend::Redis(r) => r.fault(),
+        }
+    }
+
+    pub fn retire(&mut self, now: u64) -> Result<()> {
+        match &mut self.backend {
+            LedgerBackend::Sqlite(s) => s.retire(now),
+            LedgerBackend::Redis(r) => r.retire(now),
+        }
+    }
+
+    pub fn allocation(&self, principal: &str) -> Result<Allocation> {
+        match &self.backend {
+            LedgerBackend::Sqlite(s) => s.allocation(principal),
+            LedgerBackend::Redis(r) => r.allocation(principal),
+        }
+    }
+
+    pub fn allocation_at(&self, principal: &str, now: u64) -> Result<Allocation> {
+        match &self.backend {
+            LedgerBackend::Sqlite(s) => s.allocation_at(principal, now),
+            LedgerBackend::Redis(r) => r.allocation_at(principal, now),
+        }
+    }
+
+    pub fn status(&self) -> Result<StorageStatus> {
+        match &self.backend {
+            LedgerBackend::Sqlite(s) => s.status(),
+            LedgerBackend::Redis(r) => r.status(),
+        }
     }
 }
 
@@ -588,8 +976,6 @@ fn transaction<T>(
     if matches!(result, Err(LedgerError::Storage | LedgerError::Busy)) {
         return result;
     }
-    // Commit observed time even when a business request is refused. Its savepoint
-    // rolled back all quota/grant effects, so denial cannot leave a partial debit.
     tx.commit()?;
     result
 }

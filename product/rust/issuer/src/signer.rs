@@ -1,5 +1,5 @@
 //! The RFC 9578 adapter reuses the dependency proven by the feasibility gate.
-use crate::{Ledger, LedgerError, Result};
+use crate::{Ledger, LedgerError, Result, StorageConfig};
 use blind_rsa_signatures::{
     DefaultRng, KeyPairSha384PSSDeterministic, SecretKeySha384PSSDeterministic,
 };
@@ -103,10 +103,19 @@ pub struct Issuer {
 }
 impl Issuer {
     pub fn open(directory: &Path, policy: &Policy, key: &Path, now: u64) -> Result<Self> {
-        Self::open_mode(directory, policy, key, now, false)
+        Self::open_mode(directory, policy, key, &StorageConfig::Sqlite, now, false)
     }
     pub fn open_managed(directory: &Path, policy: &Policy, key: &Path, now: u64) -> Result<Self> {
-        Self::open_mode(directory, policy, key, now, true)
+        Self::open_mode(directory, policy, key, &StorageConfig::Sqlite, now, true)
+    }
+    pub fn open_with_backend(
+        directory: &Path,
+        policy: &Policy,
+        key: &Path,
+        backend: &StorageConfig,
+        now: u64,
+    ) -> Result<Self> {
+        Self::open_mode(directory, policy, key, backend, now, false)
     }
     /// Format-3 issuer starts closed; private coordinator must authorize it.
     pub fn open_separated(
@@ -116,8 +125,25 @@ impl Issuer {
         now: u64,
         authority: std::sync::Arc<protocol::runtime::Authority>,
     ) -> Result<Self> {
+        Self::open_separated_with_backend(
+            directory,
+            policy,
+            key,
+            &StorageConfig::Sqlite,
+            now,
+            authority,
+        )
+    }
+    pub fn open_separated_with_backend(
+        directory: &Path,
+        policy: &Policy,
+        key: &Path,
+        backend: &StorageConfig,
+        now: u64,
+        authority: std::sync::Arc<protocol::runtime::Authority>,
+    ) -> Result<Self> {
         let signer = Signer::load(key, policy)?;
-        let ledger = Ledger::open_separated(directory, policy, now)?;
+        let ledger = Ledger::open_with_backend(directory, policy, backend, true, now)?;
         if !["STAGED", "ACTIVE"].contains(&ledger.generation_state()?.as_str()) {
             return Err(LedgerError::Retired);
         }
@@ -133,11 +159,12 @@ impl Issuer {
         directory: &Path,
         policy: &Policy,
         key: &Path,
+        backend: &StorageConfig,
         now: u64,
         managed: bool,
     ) -> Result<Self> {
         let signer = Signer::load(key, policy)?;
-        let ledger = Ledger::open(directory, policy, now)?;
+        let ledger = Ledger::open_with_backend(directory, policy, backend, false, now)?;
         if ledger.is_managed()? != managed {
             return Err(LedgerError::PolicyMismatch);
         }

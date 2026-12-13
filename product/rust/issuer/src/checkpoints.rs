@@ -12,6 +12,8 @@ pub enum Point {
     BeforeSuccessHeaders,
     OperationRefused,
     SqliteFull,
+    BeforeAnchorWrite,
+    BeforeRedisPhase3Commit,
 }
 impl Point {
     pub fn name(self) -> &'static str {
@@ -26,6 +28,8 @@ impl Point {
             Self::BeforeSuccessHeaders => "before-success-headers",
             Self::OperationRefused => "operation-refused",
             Self::SqliteFull => "sqlite-full",
+            Self::BeforeAnchorWrite => "before-anchor-write",
+            Self::BeforeRedisPhase3Commit => "before-redis-phase3-commit",
         }
     }
 }
@@ -48,12 +52,19 @@ mod injection {
     pub type Hook = dyn Fn(Point, usize, Option<&str>) -> Result<()> + Send + Sync;
     pub static HOOK: OnceLock<Box<Hook>> = OnceLock::new();
     static FULL: AtomicBool = AtomicBool::new(false);
+    static REDIS_PHASE3: AtomicBool = AtomicBool::new(false);
     static CLOCK: AtomicU64 = AtomicU64::new(0);
     pub fn install(hook: Box<Hook>) -> Result<()> {
         HOOK.set(hook).map_err(|_| LedgerError::Conflict)
     }
     pub fn limit_next_reservation() {
         FULL.store(true, Ordering::SeqCst);
+    }
+    pub fn arm_redis_phase3_fault() {
+        REDIS_PHASE3.store(true, Ordering::SeqCst);
+    }
+    pub fn take_redis_phase3_fault() -> bool {
+        REDIS_PHASE3.swap(false, Ordering::SeqCst)
     }
     pub fn set_clock(now: u64) {
         CLOCK.store(now, Ordering::SeqCst);
@@ -71,6 +82,6 @@ mod injection {
     }
 }
 #[cfg(feature = "fault-injection")]
-pub(crate) use injection::{clock, limit_pages};
+pub use injection::{arm_redis_phase3_fault, install, limit_next_reservation, set_clock};
 #[cfg(feature = "fault-injection")]
-pub use injection::{install, limit_next_reservation, set_clock};
+pub(crate) use injection::{clock, limit_pages, take_redis_phase3_fault};

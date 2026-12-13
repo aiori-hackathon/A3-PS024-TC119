@@ -38,7 +38,7 @@ pub fn directory(_path: &Path, _create: bool) -> Result<File> {
 }
 
 #[cfg(unix)]
-fn regular(path: &Path, parent: &File) -> Result<()> {
+pub(crate) fn regular(path: &Path, parent: &File) -> Result<()> {
     let m = fs::symlink_metadata(path).map_err(|_| LedgerError::Uninitialized)?;
     let owner = parent.metadata().map_err(|_| LedgerError::Storage)?.uid();
     if !m.is_file()
@@ -52,7 +52,53 @@ fn regular(path: &Path, parent: &File) -> Result<()> {
     Ok(())
 }
 #[cfg(not(unix))]
-fn regular(_path: &Path, _parent: &File) -> Result<()> {
+pub(crate) fn regular(_path: &Path, _parent: &File) -> Result<()> {
+    Err(LedgerError::UnsafePath)
+}
+
+#[cfg(unix)]
+pub(crate) fn sync_write_atomic(
+    directory: &Path,
+    parent: &File,
+    filename: &str,
+    bytes: &[u8],
+) -> Result<()> {
+    use std::io::Write;
+    let target = directory.join(filename);
+    let tmp = directory.join(format!("{filename}.tmp"));
+    match fs::symlink_metadata(&tmp) {
+        Ok(_) => {
+            regular(&tmp, parent)?;
+            fs::remove_file(&tmp).map_err(|_| LedgerError::Storage)?;
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return Err(LedgerError::Storage),
+    }
+    match fs::symlink_metadata(&target) {
+        Ok(_) => regular(&target, parent)?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return Err(LedgerError::Storage),
+    }
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&tmp)
+        .map_err(|_| LedgerError::Storage)?;
+    file.write_all(bytes).map_err(|_| LedgerError::Storage)?;
+    file.sync_all().map_err(|_| LedgerError::Storage)?;
+    drop(file);
+    fs::rename(&tmp, &target).map_err(|_| LedgerError::Storage)?;
+    parent.sync_all().map_err(|_| LedgerError::Storage)?;
+    Ok(())
+}
+#[cfg(not(unix))]
+pub(crate) fn sync_write_atomic(
+    _directory: &Path,
+    _parent: &File,
+    _filename: &str,
+    _bytes: &[u8],
+) -> Result<()> {
     Err(LedgerError::UnsafePath)
 }
 

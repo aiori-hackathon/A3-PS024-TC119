@@ -766,3 +766,29 @@ unimplemented design and contract before Step 2 implementation:
 - Precision fixes: split RED-03 across actual 400/403/409 Rust paths, clarify that
   Redis WAIT alone does not prove strong failover and replica promotion may keep
   existing run_id, and state memory headroom assumptions explicitly as estimates.
+
+### T07 Step 2 — Profile R Redis backend inside `tokenforge-issuer` (isolated checks only)
+
+- Closed backend boundary: Kept all Redis state transitions inside `tokenforge-issuer`
+  behind boxed `LedgerBackend::{Sqlite, Redis}` in `product/rust/issuer/src/ledger.rs`,
+  leaving SQLite WAL/FULL (`StorageConfig::Sqlite`) as the default working backend and
+  keeping `tokenforge-protocol`, deterministic blind RSA (`Signer`), `server.rs`
+  1-worker serialization, `TF-HOLDER-2.0.0`, and the 14-container demo unchanged.
+- Storage contract and parity fixes (`TF-ISSUER-REDIS-STORE-1.1.0`): Implemented all
+  23 named contract operations across `redis_store.rs` and 10 concatenated Lua 5.1
+  scripts (`product/rust/issuer/src/lua/*.lua`), avoiding unsupported Lua 5.1 regex
+  alternation and `tostring` float precision loss above `1e14`.
+- `Allocation.reserved` and `stage_successor` epoch bounds parity: Maintained
+  `alloc.reserved` as Reserved-only grant sums (unchanged on `commit_whole_response`,
+  separate from `alloc.pending_op_tokens`) and derived `stage_successor` rolling
+  `quota_epoch_id` from `protocol::anchor_bounds(next)` rather than `window_start..end`.
+- Cross-backend and crash safety: Enforced pre-lock directory guards rejecting SQLite
+  files when `issuer-redis-anchor.json` exists or vice versa (`PolicyMismatch`),
+  retained `0700`/`0600` anchor/lock `flock` guarantees, applied 4-phase
+  `pending_mutation` guards, implemented `offline_retire_faulted` keeping
+  `meta.faulted='1'`, and moved SQLite-only fields out of shared `StorageStatus` into
+  `BackendDetails::{Sqlite, Redis}`.
+- Coordinator continuity boundary: Implemented read-only `coordinator_issuer_store_check`
+  over dedicated Unix socket (`/issuer-redis/redis.sock`, 250ms bounded I/O); left
+  live 15th-container Compose/admin wiring, `RED-01..RED-16`, and matched release
+  benchmarks for Steps 3-5 (`runtime_migration_implemented` stays `false`).

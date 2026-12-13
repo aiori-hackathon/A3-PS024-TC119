@@ -2,7 +2,7 @@
   "version": "TF-ISSUER-REDIS-STORE-1.1.0",
   "revision_note": "Unimplemented Step 1 follow-up corrections before Step 2: restored Allocation.reserved SQLite parity, added pending_mutation crash-consistency marker, resolved timeout latching vs issuer-restart policy and faulted offline retirement, added bounded cross-record invariants, unified write_seq/observed_write_seq continuity rules, and corrected 400/403/409 conflict mapping, HA/WAIT/run_id wording, and memory estimation notes.",
   "prior_unimplemented_version": "TF-ISSUER-REDIS-STORE-1.0.0",
-  "status": "unimplemented design and state contract; not a runtime Redis backend, wire validator, or multi-active issuer claim",
+  "status": "Step 2 Rust adapter implemented in tokenforge-issuer with isolated Redis checks passing; integrated 15-container runtime wiring (Step 3), full RED-01..RED-16 campaign (Step 4), and release benchmarks (Step 5) remain unimplemented",
   "supersedes_historical_evaluation_contract": false,
   "companion_evaluation_contract": "TF-ISSUER-STORE-EVALUATION-1.0.0",
   "public_wire_contract_unchanged": "TF-HOLDER-2.0.0",

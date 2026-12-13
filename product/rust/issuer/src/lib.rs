@@ -4,6 +4,7 @@
 pub mod checkpoints;
 mod ledger;
 mod lifecycle;
+mod redis_store;
 mod separated;
 #[cfg(unix)]
 pub mod server;
@@ -11,5 +12,9 @@ mod signer;
 mod storage;
 #[cfg(feature = "storage-measurement")]
 pub mod storage_measurement;
-pub use ledger::{Allocation, Ledger, LedgerError, ReserveOutcome, Result, StorageStatus};
+pub use ledger::{
+    Allocation, BackendDetails, IssuerStoreExpectation, IssuerStoreObservation, Ledger,
+    LedgerError, ReserveOutcome, Result, StorageBackendKind, StorageConfig, StorageStatus,
+};
+pub use redis_store::coordinator_issuer_store_check;
 pub use signer::{Issuer, Signer, generate_key};
