@@ -70,8 +70,8 @@ const sourceCommit = (await exec('git', ['rev-parse', 'HEAD'], { cwd: root })).s
 const dirty = !!(await exec('git', ['status', '--porcelain', '--', 'product'], { cwd: root })).stdout.trim();
 const sourceHashes = await computeStep3SourceHashes(root);
 const buildReceipt = JSON.parse(await readFile(root + BUILD_RECEIPT_REL, 'utf8'));
-validateStep3BuildReceipt(buildReceipt, { requireClean: !allowDirty });
-if (!allowDirty) {
+validateStep3BuildReceipt(buildReceipt, { requireClean: !allowDirtyFlag });
+if (!allowDirtyFlag) {
   assert.equal(dirty, false, 'commit clean product changes before accepted Step 3 integration run');
 }
 assert.equal(buildReceipt.source.commit, sourceCommit, 'build receipt commit mismatch with HEAD');
