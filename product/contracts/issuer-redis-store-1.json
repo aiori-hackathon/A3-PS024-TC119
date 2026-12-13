@@ -1,0 +1,358 @@
+{
+  "version": "TF-ISSUER-REDIS-STORE-1.0.0",
+  "status": "unimplemented design and state contract; not a runtime Redis backend, wire validator, or multi-active issuer claim",
+  "supersedes_historical_evaluation_contract": false,
+  "companion_evaluation_contract": "TF-ISSUER-STORE-EVALUATION-1.0.0",
+  "public_wire_contract_unchanged": "TF-HOLDER-2.0.0",
+  "private_lifecycle_contract": "TF-LIFECYCLE-2G-1",
+  "candidate_scope": {
+    "initial_profile": "R",
+    "default_working_backend": "sqlite",
+    "active_issuers_initial": 1,
+    "worker_permits_initial": 1,
+    "issuer_mutex_spans_signing_initial": true,
+    "containers_baseline_sqlite": 14,
+    "containers_candidate_redis": 15,
+    "separate_issuer_redis_required": true,
+    "shared_replay_redis_forbidden": true,
+    "silent_fallback_forbidden": true,
+    "online_dual_write_forbidden": true,
+    "runtime_migration_implemented": false
+  },
+  "profiles": {
+    "S": {
+      "name": "sqlite-wal-full",
+      "description": "Single active Rust issuer with SQLite WAL and writer synchronous=FULL (2) on retained local volume",
+      "process_crash_recovery": "authoritative intact ledger with authorized coordinator/gateway/replay continuity",
+      "store_loss_behavior": "missing or corrupt ledger refuses open and never re-initializes"
+    },
+    "R": {
+      "name": "separate-memory-only-issuer-redis",
+      "description": "Single active Rust issuer backed by dedicated volatile no-eviction Redis container over Unix socket plus local static anchor/lock",
+      "redis_required_config": {
+        "appendonly": "no",
+        "save": "",
+        "maxmemory_policy": "noeviction",
+        "maxmemory_positive_bytes": true,
+        "role": "master",
+        "unixsocketperm": "600",
+        "tcp_port": 0
+      },
+      "process_crash_recovery": "issuer-only process recovery while Redis, coordinator, both gateways, and replay Redis remain continuous",
+      "store_loss_behavior": "terminal issuance closure on disconnect, restart, empty/replaced store, rollback, or OOM; no empty reopen or same-epoch quota refill"
+    },
+    "D": {
+      "name": "persistent-or-replicated-issuer-redis-future",
+      "status": "unimplemented future production option",
+      "requires": [
+        "validated synchronous persistence or quorum acknowledgment policy",
+        "reconciliation for acknowledged-write loss across async failover",
+        "coordinator-side authority and epoch continuity proof across host restart"
+      ]
+    }
+  },
+  "backend_selection": {
+    "explicit_only": true,
+    "modes": ["sqlite", "redis"],
+    "default_mode": "sqlite",
+    "cross_backend_open_forbidden": true,
+    "auto_create_on_open_forbidden": true,
+    "local_anchor_file": {
+      "path_relative_to_state_dir": "issuer-redis-anchor.json",
+      "lock_file_relative_to_state_dir": "issuer.lock",
+      "required_permissions_octal": "0600",
+      "fields": {
+        "schema_version": "integer == 1",
+        "backend": "literal 'redis'",
+        "separated": "boolean",
+        "service_id": "ascii_id (1..64)",
+        "deployment_id": "32 lowercase hex",
+        "store_lineage": "32 lowercase hex",
+        "redis_run_id": "40 lowercase hex pinned at creation and preserved across normal successor staging",
+        "current_generation": "32 lowercase hex",
+        "policy_digest": "64 lowercase hex",
+        "window_end_ms": "u64 <= 9007199254740991",
+        "last_known_epoch_end_ms": "u64 <= 9007199254740991",
+        "terminal_faulted": "boolean",
+        "terminal_reason": "null | 'storage-fault' | 'unsafe-clock' | 'history-lost' | 'retired'"
+      }
+    }
+  },
+  "clocks_and_bounds": {
+    "default_quota_period_ms": 60000,
+    "default_voucher_ttl_ms": 30000,
+    "default_token_ttl_ms": 120000,
+    "default_generation_horizon_ms": 3600000,
+    "default_nonce_ms": 30000,
+    "default_guard_ms": 30000,
+    "max_quota": 64,
+    "max_grants": 10000,
+    "max_generations": 256,
+    "max_json_bytes": 65536,
+    "max_safe_integer": 9007199254740991,
+    "conservative_initial_compaction": "disabled_retains_history_and_refuses_at_max_grants"
+  },
+  "key_namespace": {
+    "prefix": "tf:issuer:v1:{service_id}",
+    "keys": {
+      "meta": {
+        "pattern": "tf:issuer:v1:{service_id}:meta",
+        "redis_type": "hash",
+        "fields": {
+          "schema_version": "u64 ('1')",
+          "format_version": "u64 ('2' component/managed | '3' separated)",
+          "service_id": "ascii_id",
+          "deployment_id": "32 lowercase hex",
+          "store_lineage": "32 lowercase hex",
+          "redis_run_id": "40 lowercase hex",
+          "current_generation": "32 lowercase hex",
+          "last_now_ms": "u64 string",
+          "faulted": "'0' | '1'",
+          "separated": "'0' | '1'",
+          "write_seq": "monotonic u64 >= 1",
+          "epochs_count": "u64",
+          "generations_count": "u64 <= 256",
+          "grants_count": "u64 <= 10000",
+          "operations_count": "u64"
+        }
+      },
+      "epochs_set": {
+        "pattern": "tf:issuer:v1:{service_id}:epochs",
+        "redis_type": "set",
+        "member": "epoch_id (64 hex)"
+      },
+      "epoch": {
+        "pattern": "tf:issuer:v1:{service_id}:epoch:{epoch_id}",
+        "redis_type": "hash",
+        "immutable_after_insert": true,
+        "fields": {
+          "epoch_id": "64 lowercase hex",
+          "service_id": "ascii_id",
+          "start_ms": "u64",
+          "end_ms": "u64 (> start_ms)",
+          "quota": "u64 (1..64)"
+        }
+      },
+      "idx_epoch_bounds": {
+        "pattern": "tf:issuer:v1:{service_id}:idx:epoch_bounds:{start_ms}:{end_ms}",
+        "redis_type": "string",
+        "value": "epoch_id (64 hex)"
+      },
+      "generations_set": {
+        "pattern": "tf:issuer:v1:{service_id}:generations",
+        "redis_type": "set",
+        "member": "generation_id (32 hex)"
+      },
+      "singleton_current_generation": {
+        "pattern": "tf:issuer:v1:{service_id}:singleton:current_generation",
+        "redis_type": "string",
+        "value": "generation_id (present iff state == 'CURRENT')"
+      },
+      "singleton_live_generation": {
+        "pattern": "tf:issuer:v1:{service_id}:singleton:live_generation",
+        "redis_type": "string",
+        "value": "generation_id (present iff state in ['STAGED','ACTIVE','REVOKING'])"
+      },
+      "generation": {
+        "pattern": "tf:issuer:v1:{service_id}:generation:{generation_id}",
+        "redis_type": "hash",
+        "fields": {
+          "generation_id": "32 lowercase hex",
+          "service_id": "ascii_id",
+          "epoch_id": "64 lowercase hex",
+          "policy_digest": "64 lowercase hex",
+          "policy_json": "canonical TF-HOLDER-2.0.0 UTF-8 Policy bytes",
+          "state": "'CURRENT' | 'STAGED' | 'ACTIVE' | 'REVOKING' | 'RETIRED'",
+          "window_start_ms": "u64",
+          "window_end_ms": "u64"
+        }
+      },
+      "authority": {
+        "pattern": "tf:issuer:v1:{service_id}:authority:{generation_id}",
+        "redis_type": "hash",
+        "fields": {
+          "generation_id": "32 lowercase hex",
+          "issuer_key_id": "64 lowercase hex",
+          "context_hash": "64 lowercase hex",
+          "nonce_hash": "64 lowercase hex",
+          "consumed": "'0' | '1'",
+          "fenced": "'0' | '1'",
+          "coordinator_boot": "32 lowercase hex or ''",
+          "members_digest": "64 lowercase hex or ''",
+          "owner_boot": "32 lowercase hex or ''",
+          "retained_payloads_cleared": "'0' | '1'"
+        }
+      },
+      "idx_policy_digest": {
+        "pattern": "tf:issuer:v1:{service_id}:idx:policy_digest:{policy_digest}",
+        "redis_type": "string",
+        "value": "generation_id"
+      },
+      "idx_issuer_key": {
+        "pattern": "tf:issuer:v1:{service_id}:idx:issuer_key:{issuer_key_id}",
+        "redis_type": "string",
+        "value": "generation_id"
+      },
+      "idx_holder_secret": {
+        "pattern": "tf:issuer:v1:{service_id}:idx:holder_secret:{secret_sha256}",
+        "redis_type": "string",
+        "value": "generation_id"
+      },
+      "allocation": {
+        "pattern": "tf:issuer:v1:{service_id}:alloc:{epoch_id}:{principal}",
+        "redis_type": "hash",
+        "fields": {
+          "service_id": "ascii_id",
+          "epoch_id": "64 lowercase hex",
+          "principal": "32 lowercase hex",
+          "quota": "u64 (1..64)",
+          "allocated": "u64 (0..quota)",
+          "reserved_tokens": "u64 (0..allocated)"
+        }
+      },
+      "alloc_grants": {
+        "pattern": "tf:issuer:v1:{service_id}:alloc_grants:{epoch_id}:{principal}",
+        "redis_type": "set",
+        "member": "grant_id (32 hex)"
+      },
+      "grant": {
+        "pattern": "tf:issuer:v1:{service_id}:grant:{grant_id}",
+        "redis_type": "hash",
+        "fields": {
+          "registration_id": "32 lowercase hex",
+          "operation_id": "32 lowercase hex",
+          "grant_id": "32 lowercase hex",
+          "voucher_commitment": "64 lowercase hex",
+          "service_id": "ascii_id",
+          "epoch_id": "64 lowercase hex",
+          "principal": "32 lowercase hex",
+          "generation_id": "32 lowercase hex",
+          "descriptor_digest": "64 lowercase hex",
+          "descriptor_json": "canonical GrantDescriptor bytes",
+          "ack_json": "canonical GrantAck bytes",
+          "expires_ms": "u64 matching ack.expires_ms",
+          "count": "u64 (1..64)",
+          "state": "'REGISTERED' | 'RESERVED'"
+        }
+      },
+      "idx_reg": {
+        "pattern": "tf:issuer:v1:{service_id}:idx:reg:{registration_id}",
+        "redis_type": "string",
+        "value": "grant_id"
+      },
+      "idx_op": {
+        "pattern": "tf:issuer:v1:{service_id}:idx:op:{operation_id}",
+        "redis_type": "string",
+        "value": "grant_id"
+      },
+      "idx_vcomm": {
+        "pattern": "tf:issuer:v1:{service_id}:idx:vcomm:{voucher_commitment}",
+        "redis_type": "string",
+        "value": "grant_id"
+      },
+      "idx_grants_by_gen": {
+        "pattern": "tf:issuer:v1:{service_id}:idx:grants_by_gen:{generation_id}",
+        "redis_type": "set",
+        "member": "grant_id"
+      },
+      "idx_grants_by_expiry": {
+        "pattern": "tf:issuer:v1:{service_id}:idx:grants_by_expiry",
+        "redis_type": "zset",
+        "score": "expires_ms",
+        "member": "grant_id"
+      },
+      "operation": {
+        "pattern": "tf:issuer:v1:{service_id}:op:{grant_id}",
+        "redis_type": "hash",
+        "fields": {
+          "operation_id": "32 lowercase hex",
+          "grant_id": "32 lowercase hex",
+          "operation_digest": "64 lowercase hex",
+          "requests_json": "canonical JSON array of blinded_requests_b64url (or '' only when PayloadCompacted tombstone flag set after voucher expiry)",
+          "state": "'RESERVED' | 'COMPLETED'",
+          "response_json": "'' or canonical IssueResponse bytes",
+          "response_digest": "'' or 64 lowercase hex SHA-256 of response_json",
+          "completed_at_ms": "'' or u64",
+          "payload_compacted": "'0' | '1'"
+        }
+      }
+    }
+  },
+  "operations": [
+    "explicit_create",
+    "strict_open",
+    "enable_separated",
+    "stage_initial",
+    "activate_generation",
+    "activate_separated",
+    "coordinator_binding",
+    "check_generation_keys",
+    "generation_state",
+    "is_managed",
+    "fence_complete",
+    "register_and_allocate",
+    "reserve_and_lookup",
+    "commit_whole_response",
+    "begin_revoke",
+    "finish_fence",
+    "retire",
+    "stage_successor",
+    "allocation_at",
+    "status",
+    "latch_fault",
+    "coordinator_issuer_store_check"
+  ],
+  "atomic_script_rules": [
+    "rsa_outside_redis_scripts",
+    "validate_all_types_lineage_run_id_clock_and_preconditions_before_first_business_mutation",
+    "exact_idempotent_registration_retry_within_original_voucher_deadline",
+    "exact_idempotent_completed_response_recovery_within_original_voucher_deadline",
+    "changed_binding_returns_conflict_before_quota_or_state_mutation",
+    "commit_whole_response_succeeds_before_http_200_release",
+    "redis_oom_wrongtype_timeout_eof_or_invariant_mismatch_latches_faulted_and_refuses",
+    "no_ttl_eviction_on_authoritative_keys_or_locks"
+  ],
+  "error_mapping": {
+    "InvalidInput": {"private_http": [400, "INVALID_REQUEST"], "public_http": [400, "INVALID_REQUEST"]},
+    "Denied": {"private_http": [403, "ADMISSION_DENIED"], "public_http": [403, "ADMISSION_DENIED"]},
+    "Conflict": {"private_http": [409, "ISSUANCE_CONFLICT"], "public_http": [409, "ISSUANCE_CONFLICT"]},
+    "WindowClosed": {"private_http": [410, "EXPIRED"], "public_http": [410, "EXPIRED"]},
+    "Retired": {"private_http": [410, "GENERATION_RETIRED"], "public_http": [410, "GENERATION_RETIRED"]},
+    "Busy": {"private_http": [503, "BUSY"], "public_http": [503, "ISSUANCE_BUSY"]},
+    "Capacity": {"private_http": [503, "BUSY"], "public_http": [503, "ISSUANCE_BUSY"]},
+    "UnsafeClock": {"latches_fault": true, "private_http": [503, "DEPENDENCY_UNCERTAIN"], "public_http": [503, "DEPENDENCY_UNCERTAIN"]},
+    "Storage": {"latches_fault": true, "private_http": [503, "DEPENDENCY_UNCERTAIN"], "public_http": [503, "DEPENDENCY_UNCERTAIN"]},
+    "Faulted": {"latches_fault": true, "private_http": [503, "DEPENDENCY_UNCERTAIN"], "public_http": [503, "DEPENDENCY_UNCERTAIN"]}
+  },
+  "future_gates_out_of_initial_scope": {
+    "multi_issuer": {
+      "required_work": [
+        "coordinator fixed or explicit multi-issuer slot enrollment",
+        "per-operation owner_boot and fencing epoch checked inside reserve and commit",
+        "guarded shared or registered per-signer issuer key policy and verification",
+        "private admission/issuance request routing across active issuer sockets",
+        "coordinated drain and durable retirement across all admitted issuer slots"
+      ]
+    },
+    "signing_pool_parallelism": {
+      "required_work": [
+        "decouple server.rs worker semaphore > 1 and immutable shared Signer from in-process Mutex<Issuer>",
+        "explicitly label benchmark lanes separating storage swap at concurrency=1 worker from signing-pool parallelism"
+      ]
+    }
+  },
+  "verification_matrix_ids": [
+    "RED-01_reg_ack_loss_retry",
+    "RED-02_issue_checkpoint_recovery_b1_b5",
+    "RED-03_changed_envelope_conflict",
+    "RED-04_same_principal_alias_quota",
+    "RED-05_independent_clocks_and_epoch_preservation",
+    "RED-06_issuer_restart_continuous_store_and_redemption",
+    "RED-07_redis_disconnect_latch_and_gateway_independence",
+    "RED-08_redis_restart_empty_or_rollback_detection",
+    "RED-09_dual_restart_terminal_closure_and_epoch_safe_boundary",
+    "RED-10_capacity_max_grants_and_oom_fault_latch",
+    "RED-11_retire_during_inflight_signing_and_stale_owner_refusal",
+    "RED-12_replay_coordinator_gateway_continuity_loss"
+  ]
+}

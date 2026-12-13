@@ -703,3 +703,35 @@ container or binary rebuild is part of this decision.
 
 Rationale and reopening conditions: docs/T07_ISSUER_STORAGE_DECISION.md. Offline
 bundle/video regeneration stays deferred until Krish explicitly finalizes.
+
+## Issuer shared Redis backend - Step 1 design and contract freeze - 13 December 2026
+
+Reopen shared issuer Redis evaluation (Profile R, 1 active issuer initially) as
+shared-state groundwork while keeping SQLite WAL/FULL (Profile S) as the working
+default and preserving all historical cb06af9/f9cb344 receipts unchanged.
+
+- Enforce strict backend separation behind a closed Rust store boundary in
+  tokenforge-issuer: explicit CLI/config selection, no silent SQLite fallback,
+  no online dual-write, and no split authority.
+- Isolate issuer Redis in its own container/Unix socket (15th container when active)
+  with maxmemory-policy=noeviction, appendonly=no, save="", role:master, never shared
+  with gateway replay Redis so replay availability survives issuer-store faults.
+- Keep RSA signing outside Redis scripts, preserve initial 1 worker permit / issuer
+  mutex parity for storage comparisons, and enforce validate-before-mutate Lua
+  scripts with whole-response commit before HTTP 200 release and fail-closed fault
+  latching on OOM, wrong type, clock regression, or ambiguous I/O.
+- Keep three clocks independent (60s quota, 30s voucher, 120s token; 1h horizon),
+  prohibit TTL-based silent eviction, and preserve initial MAX_GRANTS=10000 and
+  MAX_GENERATIONS=256 bounds conservatively until future explicit compaction.
+- Bind continuity via pinned Redis run_id, deployment_id, store_lineage, monotonic
+  write_seq, coordinator memory, and a static 0600 local anchor/flock on /state:
+  support issuer-only crash recovery under continuous store/coordinator/gateways/replay,
+  and enforce terminal issuance closure + epoch-safe recovery (waiting past last
+  reachable lost epoch end without quota-anchor reset) on volatile store loss.
+- Gate multi-issuer ownership/fencing and concurrent signing pools separately after
+  single-active Step 2-5 verification/benchmarking. Freeze Step 5 release targets
+  only after the matched Profile S baseline, before scoring Profile R.
+
+Details: docs/ISSUER_REDIS_DESIGN.md and unimplemented contract
+contracts/issuer-redis-store-1.json (TF-ISSUER-REDIS-STORE-1.0.0). Offline
+bundle and recorded video regeneration stay deferred until explicit finalization.

@@ -134,3 +134,16 @@ storage migration is needed for this decision. Timed human rehearsals and a
 physical network-disconnected laptop check remain the presenter's tasks.
 Offline bundle and recorded video regeneration remain explicitly deferred until
 Krish finalizes the current demo. Historical bundles and receipts stay unchanged.
+
+## Candidate reopening update — 13 December 2026
+
+Krish reopened the candidate evaluation to design a **separate shared issuer Redis
+backend** (`Profile R`) for future multi-issuer and concurrent-load readiness while
+preserving SQLite (`Profile S`) as the current working default.
+
+- Step 1 (design & state contract freeze, **unimplemented**):
+  [ISSUER_REDIS_DESIGN.md](ISSUER_REDIS_DESIGN.md) and
+  [issuer-redis-store-1.json](../contracts/issuer-redis-store-1.json).
+- Historical `cb06af9` / `f9cb344` SQLite pilot and attribution receipts remain
+  valid and unaltered. No Redis backend, container change, or release-build
+  comparison has been implemented or scored yet.

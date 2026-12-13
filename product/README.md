@@ -41,7 +41,14 @@ disconnection remain pending. T07's [initial pilot](docs/T07_SQLITE_PILOT_RESULT
 and [detailed attribution](docs/T07_SQLITE_ATTRIBUTION_RESULTS.md) passed.
 The [storage decision](docs/T07_ISSUER_STORAGE_DECISION.md) retains SQLite for the
 single active issuer and Redis for gateway replay protection. No issuer Redis
-adapter or SQLite-versus-Redis performance comparison was implemented.
+adapter or SQLite-versus-Redis performance comparison was implemented at that
+baseline (`816b3d2`).
+
+Update (`13 December 2026`, unimplemented design/contract freeze): shared issuer
+state evaluation was reopened for future multi-issuer and concurrent-load needs
+while SQLite remains the working default. See
+[ISSUER_REDIS_DESIGN.md](docs/ISSUER_REDIS_DESIGN.md) and the unimplemented
+design contract [issuer-redis-store-1.json](contracts/issuer-redis-store-1.json).
 
 From the prepared checkout, with Docker Linux running:
 

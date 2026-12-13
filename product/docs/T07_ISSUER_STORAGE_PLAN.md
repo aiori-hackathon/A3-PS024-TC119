@@ -1,8 +1,12 @@
 # T07 — issuer storage decision and shared-Redis evaluation
 
-Status: closed with the [T07.5 retention decision](T07_ISSUER_STORAGE_DECISION.md).
-T07.1 and T07.2 are accepted; conditional T07.3/T07.4 were not undertaken.
-The plan below remains the gate for any future candidate. See
+Status: closed at `816b3d2` with the [T07.5 retention decision](T07_ISSUER_STORAGE_DECISION.md);
+reopened `13 December 2026` for shared-state design and contract freeze in
+[ISSUER_REDIS_DESIGN.md](ISSUER_REDIS_DESIGN.md) and
+[issuer-redis-store-1.json](../contracts/issuer-redis-store-1.json)
+(**unimplemented**; SQLite WAL/FULL remains the current working default).
+T07.1 and T07.2 are accepted and preserved unchanged; implementation steps remain
+gated. See
 [pilot results](T07_SQLITE_PILOT_RESULTS.md) and
 [attribution results](T07_SQLITE_ATTRIBUTION_RESULTS.md).
 Reviewed baseline: `3eb3494` on `krish/finals-holder-rust`.

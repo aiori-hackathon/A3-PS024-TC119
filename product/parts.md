@@ -2192,3 +2192,30 @@ Documentation only: normal runtime/binaries, startup, Redis replay behavior,
 legacy IP/ARC, history receipts and media are unchanged. No downloads, Docker
 runs or full regression repetition are needed. Relative links, both public
 receipt verifiers/checksums and diff checks are the closeout checks.
+
+## T07 reopened - Issuer Redis Step 1 design and contract freeze
+
+Completed documentation and contract freeze only (baseline 816b3d2 on
+krish/finals-holder-rust); no runtime Redis adapter, Lua script, container,
+benchmark, UI, or offline media/bundle artifact was modified or started.
+
+- Added docs/ISSUER_REDIS_DESIGN.md covering source-mapped state/operation
+  parity, canonical Redis key layout, validate-before-mutate atomic pseudocode,
+  OOM/ambiguous error handling, three-clock retention/bounds without TTL
+  eviction, Profile R process-vs-store recovery and dual-restart closure rules,
+  unimplemented HA/Profile D limits, separate multi-issuer and signing-pool
+  gates, RED-01..RED-12 matrix, and matched release workload/target-freeze rules.
+- Added unimplemented design/state contract contracts/issuer-redis-store-1.json
+  (TF-ISSUER-REDIS-STORE-1.0.0), keeping issuer-storage-evaluation-1.json,
+  TF-HOLDER-2.0.0, TF-LIFECYCLE-2G-1, 9c8a6f3, and cb06af9/f9cb344 receipts
+  unchanged.
+- Updated product README, T07_ISSUER_STORAGE_PLAN.md, and
+  T07_ISSUER_STORAGE_DECISION.md with dated reopening links while retaining
+  SQLite as the current default.
+
+Verified JSON syntax, relative Markdown links across changed/linked product docs,
+git diff whitespace/conflict checks, credential pattern checks, and passed
+verify-issuer-storage-pilot.mjs --require-pass on both existing public SQLite
+pilot/attribution receipts. Next step is Krish/coordinator review before Step 2
+Rust store-trait and Profile R adapter implementation. Offline bundle and video
+regeneration remain deferred.
