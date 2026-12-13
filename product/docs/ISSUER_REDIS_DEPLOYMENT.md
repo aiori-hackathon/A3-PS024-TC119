@@ -1,0 +1,113 @@
+# Issuer shared Redis deployment — Step 3 operational guide
+
+**Status:** Step 3 integrated 15-container coordinator, Compose runtime, and
+five-client controller support implemented and verified (`13 December 2026`,
+`TF-ISSUER-REDIS-STORE-1.1.0`). **SQLite WAL/FULL (`14` containers) remains the
+default deployment.** Full `RED-01..RED-16` adversarial verification (Step 4)
+and matched `--release` benchmarks (Step 5) have not yet run.
+
+Related specifications and prior steps:
+
+- Design & state contract: [ISSUER_REDIS_DESIGN.md](ISSUER_REDIS_DESIGN.md)
+- Machine-readable contract: [issuer-redis-store-1.json](../contracts/issuer-redis-store-1.json)
+- Step 2 backend implementation: [ISSUER_REDIS_IMPLEMENTATION.md](ISSUER_REDIS_IMPLEMENTATION.md)
+- Step 3 controller & five-client guide: [FIVE_CLIENT_CONTROL.md](FIVE_CLIENT_CONTROL.md)
+
+---
+
+## 1. 14-container default vs. 15-container opt-in topology
+
+The default topology runs **14 long-running containers** with SQLite WAL (`synchronous = FULL`) on the issuer's private `/issuer-state` volume (`sqlite` backend).
+
+Opting into `--issuer-storage redis` adds **one dedicated `issuer-redis` container (`15` total)** running `redis-server` (`redis@sha256:7f7d30b...`) inside the isolated deployment:
+
+```text
+Gateway A / Gateway B / Coordinator ----[/redis/redis.sock]---------> redis (Replay & guard; NEVER mounted on issuer)
+
+app (admission) ---[/admission/admission.sock]----+
+tls (ingress) -----[/issuer-public/issuer.sock]---+--> issuer (1 worker)
+                                                       |--[/issuer-state/issuer-redis-anchor.json, issuer.lock]
+                                                       '--[/issuer-redis/redis.sock]---> issuer-redis (volatile memory-only)
+                                                                                          ^
+coordinator -------[/issuer-control/control.sock]---> issuer                              |
+             '-----[/issuer-state:ro/issuer-redis-anchor.json]                            |
+             '-----[/issuer-redis/redis.sock] (read-only continuity poll) --------------+
+```
+
+### Hardening & isolation boundaries
+
+- **Dedicated volatile Redis (`issuer-redis`):** Launched with `--port 0`, `--unixsocket /issuer-redis/redis.sock`, `--unixsocketperm 600`, `--save ""`, `--appendonly no`, `--maxmemory 33554432` (32 MiB inside a `64m` container limit with `no-new-privileges:true`, `--cap-drop ALL`, `--pids-limit 128`, `--networks none`), and `--maxmemory-policy noeviction`. Keeping `maxmemory` well below container `--memory` reduces kernel OOM-kill probability without guaranteeing OOM immunity.
+- **Volume & mount isolation:**
+  - `/issuer-redis` is mounted ONLY on `issuer-redis`, `issuer`, `coordinator`, and ephemeral offline maintenance containers (`provision`, `retire`). Gateways `a`/`b`, `app`, `origin`, `tls`, `proxy`, and `client-a`..`client-e` NEVER mount `/issuer-redis` or `/issuer-state`.
+  - Replay `/redis` is NEVER mounted on `issuer` or `issuer-redis`.
+  - Coordinator mounts `/issuer-state:ro` (read-only) solely to load the pinned `RedisStoreIdentity` from `/issuer-state/issuer-redis-anchor.json` (`store_lineage`, `deployment_id`, `redis_run_id`).
+- **Pre-creation provisioning order:** `issuer-redis` MUST be started before separated provisioning runs so `explicit_create` can verify live `maxmemory-policy=noeviction` / `0600` Unix socket settings and pin `redis_run_id` into both Redis metadata and `issuer-redis-anchor.json`.
+
+---
+
+## 2. Commands: build, start, stop, inspect, and checks
+
+### Build isolated Step 3 Rust artifacts (leaves `product/rust/target/debug/` untouched)
+
+From the prepared Docker Rust toolchain container (`tokenforge-toolchain:rust-1.89.0`, cached `tokenforge-product-cargo` volume):
+
+```powershell
+docker run --rm --network none -v D:\aior3\A3-PS024-TC119\product:/workspace -v tokenforge-product-cargo:/cargo -e CARGO_HOME=/cargo -e CARGO_TARGET_DIR=/workspace/rust/target/step3-redis -w /workspace/rust tokenforge-toolchain:rust-1.89.0 cargo build --workspace --bins --example separated-fixture --locked --offline
+```
+
+### Start the five-client presentation controller
+
+- **Default (14 containers, SQLite):**
+
+  ```powershell
+  node product/scripts/serve-five-clients.mjs
+  ```
+
+- **Opt-in 15-container Issuer Redis mode:**
+
+  ```powershell
+  node product/scripts/serve-five-clients.mjs --issuer-storage redis
+  ```
+
+  Optional `--binaries-dir product/rust/target/<dir>/debug` overrides the binary directory (in `redis` mode without `--binaries-dir`, the launcher defaults to `product/rust/target/step3-redis/debug` and refuses packaged `packagedOffline` kits or missing binaries cleanly). Unknown flags, invalid `--issuer-storage` values, or traversal paths exit non-zero cleanly without launching Docker.
+
+### Stop and inspect
+
+- Clicking **Stop & Fence** in the controller (or running the runtime `fence()` / `finish()`) runs coordinator revocation (`Cluster::fence`), confirms shutdown of all runtime containers via kernel `flock`, and removes containers, volumes, and networks cleanly.
+- If the controller receives `SIGINT`/`SIGTERM` or exits early, `close()` stops active workloads and removes owned Docker resources.
+- Container logs are read directly from Docker per service (`docker compose -p <project> logs <service>`), without shipping application secrets.
+
+### Component & Step 3 integration verification commands
+
+```powershell
+# Isolated Rust workspace + unit/contract tests (target/step3-redis)
+# Controller state machine & HTTP/SSE/CLI flag checks (64 checks)
+node product/scripts/check-five-control.mjs
+
+# Compose translation & hardening contract checks (17 checks)
+node product/scripts/check-five-compose.mjs
+
+# Isolated live-Redis component suite (Step 2 + coordinator helper APIs)
+node product/scripts/check-issuer-redis.mjs
+
+# Integrated 14-vs-15 container Step 3 acceptance suite (Docker Linux required)
+node product/scripts/check-issuer-redis-integration.mjs
+```
+
+---
+
+## 3. Immutability, restart continuity, and failure/retirement semantics
+
+1. **Deployment-scoped backend selection:** Backend choice (`sqlite` or `redis`) is selected once at deployment/controller startup via `--issuer-storage`. Cross-backend opening (`issuer-redis-anchor.json` vs `ledger.sqlite3`) is refused, silent SQLite fallback is forbidden, and `runtime_migration_implemented` remains `false`.
+2. **Coordinator-pinned continuity (`CoordinatorIssuerStoreObserver`):** Before `activate_separated`, the coordinator reads pinned `store_lineage`, `deployment_id`, and `redis_run_id` from read-only `/issuer-state/issuer-redis-anchor.json` and verifies Redis `STAGED` state. After activation, `spawn_issuer_worker` polls read-only `coordinator_issuer_store_check` periodically on its dedicated `/issuer-redis/redis.sock` handle—completely isolated from `Cluster::tick()` gateway/replay Redis renewals—updating in-RAM `observed_write_seq`.
+3. **Clean issuer process restart under continuous store:** If the `issuer` container stops/restarts while `issuer-redis`, `coordinator`, gateways `a`/`b`, and replay `redis` remain up without pending/faulted state, `issuer_available` transitions to `false` during the outage while gateways `a` and `b` stay `ACTIVE` so clients with already-issued tokens still redeem them at `origin`. On `issuer` restart, coordinator re-verifies the pinned store (`pending_mutation` absent, `faulted == '0'`, matching `run_id`/`store_lineage`, `write_seq >= observed_write_seq`) and reattaches `issuer` without resetting quota epochs.
+4. **Store loss / replacement / faulted retirement:** If `issuer-redis` stops, loses state, restarts empty with a new `run_id`, or triggers a fault latch, coordinator continuity fails closed: `issuer_available` is terminally latched `false` without dropping healthy `a`/`b` redemptions for already-issued tokens, `Cluster::fence` refuses to fabricate issuer retirement against an unavailable store (`fence_complete` remains honest `false` until offline retirement), and healthy `offline_retire` refuses the broken store. After confirming all 5 role `flock` locks (`coordinator`, `issuer-control`, `a-control`, `b-control`, `origin-observer`) stopped, `tokenforge-admin retire-faulted-separated-after-stop --storage-backend redis --redis-socket /issuer-redis/redis.sock` seals `/issuer-state/issuer-redis-anchor.json` explicitly (`local-anchor-sealed-history-lost` when Redis history disappeared, or `redis-records-retired` when intact Redis accepts `offline_retire_faulted`).
+
+---
+
+## 4. Scope limits & Step 3 observed test outcomes
+
+- **Honest continuity bounds:** `coordinator_issuer_store_check` samples periodically; a sub-interval memory rollback preserving `run_id` and `write_seq >= observed_write_seq` or a simultaneous VM snapshot revert of Redis RAM, Coordinator RAM, and `/issuer-state` is out of band.
+- **Same-process client/UI note:** Controller UI presentation fields (`issuer_storage`, `issuer-redis` service badge, degraded issuer outage observation) were verified end-to-end across HTTP/SSE and simulated outage unit checks (`check-five-control.mjs`) plus headless Docker/CLI controller driving (`check-issuer-redis-integration.mjs`); live desktop human-browser click walkthrough of the updated `issuer-redis` badge remains a separate Step 6 presentation check.
+- **Step 3 acceptance outcome (`product/evidence/issuer-redis-step3-1a270bbecd0/report.json`):** `54/54` assertions `PASS` across 14-container SQLite regression, 15-container Redis isolation/config/A-E flow/alias/holder checks, clean `issuer` stop & restart recovery, and `issuer-redis` loss isolation + faulted offline retirement with zero leftover containers/volumes/networks.
+- **Next stage (`Step 4`):** Full `RED-01..RED-16` adversarial fault-injection matrix (crash checkpoints, OOM, clock faults, mid-script failures, split anchor writes) and `--release` S-vs-R benchmarks (`Step 5`) remain unexecuted.

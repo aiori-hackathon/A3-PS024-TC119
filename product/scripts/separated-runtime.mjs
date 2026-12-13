@@ -16,14 +16,16 @@ export const root=fileURLToPath(new URL('../../',import.meta.url));
 export const rust=packaged?.images.runtime.reference??'tokenforge-product-toolchain:rust-1.89.0',node=packaged?.images.node.reference??'node:24.22.1-bookworm-slim';
 export const redis=packaged?.images.redis.reference??'redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe';
 export const bind=(source,target)=>['--mount',`type=bind,source=${root+source},target=${target},readonly`];
-export const bin=()=>packaged?[]:bind('product/rust/target/debug','/binaries');
+export const bin=(binariesDir=null)=>packaged?[]:bind(binariesDir??'product/rust/target/debug','/binaries');
 export const common=(logs=false)=>['--pull=never','--network=none',...(logs?['--log-driver=local','--log-opt=max-size=1m','--log-opt=max-file=1','--log-opt=compress=false']:['--log-driver=none']),'--read-only','--user','10001:10001','--cap-drop=ALL','--security-opt=no-new-privileges:true','--pids-limit=128','--memory=512m','--tmpfs','/tmp:rw,nosuid,size=32m,uid=10001,gid=10001,mode=0700'];
 const version=privateContract.version;
 export class SeparatedRuntime {
-  constructor(label,{onCheck=(name,ok)=>assert.ok(ok,name),provision='provision-separated',appOrigin='https://app.example'}={}){assert.ok(['provision-separated','provision-network','provision-network-rolling'].includes(provision));assert.ok(['https://app.example','https://app.localhost:8443'].includes(appOrigin));this.check=onCheck;this.provision=provision;this.appOrigin=appOrigin;this.label=label;this.prefix='tokenforge-t03-'+randomBytes(5).toString('hex');this.volume=this.prefix+'-state';
+  constructor(label,{onCheck=(name,ok)=>assert.ok(ok,name),provision='provision-separated',appOrigin='https://app.example',issuerStorage='sqlite',binariesDir=null}={}){assert.ok(['provision-separated','provision-network','provision-network-rolling'].includes(provision));assert.ok(['https://app.example','https://app.localhost:8443'].includes(appOrigin));assert.ok(['sqlite','redis'].includes(issuerStorage),'unsupported issuerStorage: '+issuerStorage);if(packaged&&issuerStorage!=='sqlite')throw Error('packaged release kit does not support opt-in redis issuer backend');if(binariesDir!==null){assert.ok(typeof binariesDir==='string'&&!binariesDir.startsWith('/')&&!binariesDir.includes('..')&&binariesDir.startsWith('product/rust/target/'),'isolated binariesDir must stay inside product/rust/target/');}this.check=onCheck;this.provision=provision;this.appOrigin=appOrigin;this.issuerStorage=issuerStorage;this.binariesDir=binariesDir??process.env.TOKENFORGE_PRODUCT_BINARIES??null;this.label=label;this.prefix='tokenforge-t03-'+randomBytes(5).toString('hex');this.volume=this.prefix+'-state';
     this.names=[];this.children=[];this.supervising=false;this.cleanup=false;}
+  bin(){return bin(this.binariesDir);}
+  storageArgs(){return this.issuerStorage==='redis'?['--storage-backend','redis','--redis-socket','/issuer-redis/redis.sock']:[];}
   sub(name,target,ro=false){if(this.nextGeneration)name=({config:'next-config','issuer-key':'next-issuer-key',holder:'next-holder'})[name]??name;return ['--mount',`type=volume,source=${this.volume},target=${target},volume-subpath=${name}${ro?',readonly':''}`];}
-  async helper(action,mounts){return docker('run','--rm',...common(),...bin(),...mounts,packaged?.images.operator.reference??rust,'/binaries/examples/separated-fixture',action);}
+  async helper(action,mounts,args=[]){return docker('run','--rm',...common(),...this.bin(),...mounts,packaged?.images.operator.reference??rust,'/binaries/examples/separated-fixture',action,...args);}
   async start(role,image,mounts,command,marker,interactive=false){
     const name=this.prefix+'-'+role+(this.nextGeneration?'-next':'');this.names.push(name);
     const demo=this.demoEvents&&['a','b','issuer','origin'].includes(role)?['--env','TF_DEMO_SERVICE='+role]:[];
@@ -61,27 +63,40 @@ export class SeparatedRuntime {
       }));chain=next.catch(()=>{});return next;
     };
   }
-  issuerMounts(){return [...bin(),...this.sub('config','/config',true),...this.sub('state','/state'),...this.sub('issuer-key','/issuer-key',true),
-    ...this.sub('issuer-public','/issuer-public'),...this.sub('admission','/admission'),...this.sub('issuer-control','/role-control')];}
-  gatewayMounts(slot){return [...bin(),...this.sub('config','/config',true),...this.sub('holder','/holder',true),...this.sub(slot==='b'&&this.label==='claim-ack-loss'?'redis-relay-b':'redis','/redis'),
+  issuerMounts(){return [...this.bin(),...this.sub('config','/config',true),...this.sub('state','/state'),...this.sub('issuer-key','/issuer-key',true),
+    ...this.sub('issuer-public','/issuer-public'),...this.sub('admission','/admission'),...this.sub('issuer-control','/role-control'),
+    ...(this.issuerStorage==='redis'?this.sub('issuer-redis','/issuer-redis'):[])];}
+  gatewayMounts(slot){return [...this.bin(),...this.sub('config','/config',true),...this.sub('holder','/holder',true),...this.sub(slot==='b'&&this.label==='claim-ack-loss'?'redis-relay-b':'redis','/redis'),
     ...this.sub('origin','/origin',true),...this.sub(slot==='a'?'gateway':'gateway-b','/gateway'),
     ...this.sub(slot==='b'&&this.label==='grant-ack-loss'?'b-control-real':slot+'-control','/role-control')];}
-  coordinatorMounts(){return [...bin(),...this.sub('config','/config',true),...this.sub('redis','/redis'),...this.sub('coordinator','/coordinator'),
+  coordinatorMounts(){return [...this.bin(),...this.sub('config','/config',true),...this.sub('redis','/redis'),...this.sub('coordinator','/coordinator'),
     ...this.sub('issuer-control','/issuer-control',true),...this.sub('a-control','/a-control',true),...this.sub('b-control','/b-control',true),
-    ...this.sub('origin-observer','/origin-observer',true)];}
+    ...this.sub('origin-observer','/origin-observer',true),
+    ...(this.issuerStorage==='redis'?[...this.sub('issuer-redis','/issuer-redis'),...this.sub('state','/issuer-state',true)]:[])];}
+  async startIssuerRedis(){
+    this.issuerRedis=await this.start('issuer-redis',redis,[...this.sub('issuer-redis','/issuer-redis'),'--tmpfs','/data:rw,size=1m,uid=10001,gid=10001'],
+      ['redis-server','--port','0','--unixsocket','/issuer-redis/redis.sock','--unixsocketperm','600','--save','','--appendonly','no',
+        '--maxmemory','33554432','--maxmemory-policy','noeviction','--databases','1','--protected-mode','yes','--loglevel','notice'],'Ready to accept connections');
+    return this.issuerRedis;
+  }
   async provisionState(){
     await docker('volume','create','--label','tokenforge.owner='+this.prefix,this.volume);
     assert.equal(JSON.parse((await docker('volume','inspect',this.volume)).stdout)[0].Labels?.['tokenforge.owner'],this.prefix);this.volumeOwned=true;
     await docker('run','--rm','--pull=never','--network=none','--user','0','--mount',`type=volume,source=${this.volume},target=/fixture`,
       '--entrypoint','sh',redis,'-euc','chmod 700 /fixture; chown 10001:10001 /fixture');
-    this.seed=JSON.parse((await this.helper(this.provision,['--mount',`type=volume,source=${this.volume},target=/fixture`])).stdout);
+    if(this.issuerStorage==='redis'){
+      await docker('run','--rm',...common(),'--mount',`type=volume,source=${this.volume},target=/fixture`,
+        '--entrypoint','sh',rust,'-euc','mkdir -m 700 /fixture/issuer-redis');
+      await this.startIssuerRedis();
+    }
+    this.seed=JSON.parse((await this.helper(this.provision,['--mount',`type=volume,source=${this.volume},target=/fixture`,...(this.issuerStorage==='redis'?this.sub('issuer-redis','/issuer-redis'):[])],this.storageArgs())).stdout);
     if(this.label==='grant-ack-loss')await docker('run','--rm',...common(),'--mount',`type=volume,source=${this.volume},target=/fixture`,
       '--entrypoint','sh',rust,'-euc','mkdir -m 700 /fixture/b-control-real');
     if(this.label==='claim-ack-loss')await docker('run','--rm',...common(),'--mount',`type=volume,source=${this.volume},target=/fixture`,
       '--entrypoint','sh',rust,'-euc','mkdir -m 700 /fixture/redis-relay-b');
     let refused=false;
-    try {await docker('run','--rm',...common(),...bin(),...this.sub('config','/config',true),...this.sub('state','/state'),rust,
-      '/binaries/tokenforge-admin','recover-retire','--policy','/config/policy.json','--state-dir','/state');}
+    try {await docker('run','--rm',...common(),...this.bin(),...this.sub('config','/config',true),...this.sub('state','/state'),...(this.issuerStorage==='redis'?this.sub('issuer-redis','/issuer-redis'):[]),rust,
+      '/binaries/tokenforge-admin','recover-retire','--policy','/config/policy.json','--state-dir','/state',...this.storageArgs());}
     catch(e){refused=e.code===78;}
     this.check(this.label+': legacy retirement refuses format3',refused);
   }
@@ -101,9 +116,9 @@ export class SeparatedRuntime {
     if(!this.redis)this.redis=await this.start('redis',redis,[...this.sub('redis','/redis'),'--tmpfs','/data:rw,size=1m,uid=10001,gid=10001'],
       ['redis-server','--port','0','--unixsocket','/redis/redis.sock','--unixsocketperm','600','--save','','--appendonly','no',
         '--maxmemory','33554432','--maxmemory-policy','noeviction','--loglevel','notice'],'Ready to accept connections');
-    this.origin=await this.start('origin',rust,[...bin(),...this.sub('origin','/origin'),...this.sub('origin-observer','/origin-observer')],
+    this.origin=await this.start('origin',rust,[...this.bin(),...this.sub('origin','/origin'),...this.sub('origin-observer','/origin-observer')],
       ['/binaries/tokenforge-example-app','serve-origin','--origin-dir','/origin','--observer-dir','/origin-observer'],'resource-local-started');
-    this.issuer=await this.start('issuer',rust,this.issuerMounts(),['/binaries/tokenforge-admin','serve-separated-role','--role','issuer'],'issuer-managed-started');
+    this.issuer=await this.start('issuer',rust,this.issuerMounts(),['/binaries/tokenforge-admin','serve-separated-role','--role','issuer',...this.storageArgs()],'issuer-managed-started');
     if(this.label==='claim-ack-loss')this.replayRelay=await this.start('replay-relay',node,[...this.sub('redis-relay-b','/relay-front'),
       ...this.sub('redis','/relay-back',true),...bind('product/scripts/test-replay-relay.mjs','/test.mjs')],['node','/test.mjs'],'replay-relay-ready');
     for(const slot of ['a','b'])this[slot]=await this.start(slot,rust,this.gatewayMounts(slot),
@@ -111,7 +126,7 @@ export class SeparatedRuntime {
     if(this.label==='grant-ack-loss')this.relay=await this.start('relay',node,[...this.sub('b-control','/relay-front'),
       ...this.sub('b-control-real','/relay-back',true),...bind('product/scripts/test-control-relay.mjs','/test.mjs')],
       ['node','/test.mjs'],'control-relay-ready',true);
-    this.app=await this.start('app',rust,[...bin(),...this.sub('config','/config',true),...this.sub('inventory','/inventory',true),
+    this.app=await this.start('app',rust,[...this.bin(),...this.sub('config','/config',true),...this.sub('inventory','/inventory',true),
       ...this.sub('admission','/admission',true),...this.sub('issuer-public','/issuer-public',true),...this.sub('gateway','/gateway',true),
       ...this.sub('app','/app'),...bind('product/web/dist','/assets')],
       ['/binaries/tokenforge-example-app','serve-app','--policy','/config/policy.json','--app-origin',this.appOrigin,
@@ -120,7 +135,7 @@ export class SeparatedRuntime {
     if(!this.deferCoordinator)await this.startCoordinator();
   }
   async startCoordinator(){
-    this.coordinator=await this.start('coordinator',rust,this.coordinatorMounts(),['/binaries/tokenforge-admin','serve-separated-coordinator'],
+    this.coordinator=await this.start('coordinator',rust,this.coordinatorMounts(),['/binaries/tokenforge-admin','serve-separated-coordinator',...this.storageArgs()],
       'separated-coordinator-started',true);
     this.control=this.channel(this.coordinator.child,true);
     this.challenge=await this.control({action:'hello'});await this.supervise();this.supervising=true;
@@ -128,9 +143,10 @@ export class SeparatedRuntime {
       try{await this.supervise();}catch{this.supervising=false;}}})();
     this.check(this.label+': explicit activation',(await this.control({action:'activate'})).state==='ACTIVE');
   }
-  maintenanceMounts(){return [...bin(),...this.sub('config','/config',true),...this.sub('state','/state'),...this.sub('coordinator','/coordinator'),
-    ...this.sub('issuer-control','/issuer-control'),...this.sub('a-control','/a-control'),...this.sub('b-control','/b-control'),...this.sub('origin-observer','/origin-observer')];}
-  async offline(action,extra=[]){return docker('run','--rm',...common(),...this.maintenanceMounts(),...extra,rust,'/binaries/tokenforge-admin',action);}
+  maintenanceMounts(){return [...this.bin(),...this.sub('config','/config',true),...this.sub('state','/state'),...this.sub('coordinator','/coordinator'),
+    ...this.sub('issuer-control','/issuer-control'),...this.sub('a-control','/a-control'),...this.sub('b-control','/b-control'),...this.sub('origin-observer','/origin-observer'),
+    ...(this.issuerStorage==='redis'?this.sub('issuer-redis','/issuer-redis'):[])];}
+  async offline(action,extra=[]){return docker('run','--rm',...common(),...this.maintenanceMounts(),...extra,rust,'/binaries/tokenforge-admin',action,...this.storageArgs());}
   async supervise(){const {challenge,sequence}=this.challenge;this.challenge=await this.control({action:'supervise',challenge,sequence});}
   async stop(item){await docker('stop','--time','3',item.name);this.check(this.label+': confirmed stopped '+item.name.slice(this.prefix.length+1),
     (await docker('inspect','--format','{{.State.Running}}',item.name)).stdout.trim()==='false');}

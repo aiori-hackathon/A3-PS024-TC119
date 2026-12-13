@@ -2,6 +2,7 @@
 import {createServer} from 'node:http';
 import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
 import {readFile,mkdir,open,unlink,readdir,stat} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 import {FiveClientController,ControlError} from './five-client-controller.mjs';
@@ -30,7 +31,7 @@ async function topologyReceipt(){
   }
   return {recorded:false};
 }
-export async function createControlServer({controller=new FiveClientController(),port=8787,observeMs=15000}={}){
+export async function createControlServer({issuerStorage='sqlite',binariesDir=null,controller=new FiveClientController({issuerStorage,binariesDir}),port=8787,observeMs=15000}={}){
   if(packaged)await verifyFiveRelease(fileURLToPath(new URL('../../',import.meta.url)));
   const bootstrap=randomBytes(32).toString('hex'),session=randomBytes(32).toString('hex'),csrf=randomBytes(32).toString('hex');
   const content=new Map();for(const [path,name,type]of [['/','index.html','text/html'],['/control.js','control.js','text/javascript'],['/control.css','control.css','text/css']])content.set(path,{body:await readFile(new URL(name,assets)),type});
@@ -78,17 +79,47 @@ export async function createControlServer({controller=new FiveClientController()
   return {origin,url:origin+'/#'+bootstrap,controller,
     async close(){closing=true;clearInterval(timer);clearInterval(heartbeat);unsubscribe();for(const res of streams)res.end();streams.clear();try{await controller.close();}finally{server.closeAllConnections();await new Promise(done=>server.close(done));}}};
 }
+export function parseServeArgs(argv){
+  let issuerStorage='sqlite',binariesDir=null,seenStorage=false,seenBin=false;
+  for(let i=0;i<argv.length;i++){
+    const arg=argv[i];
+    if(arg==='--issuer-storage'){
+      if(seenStorage||i+1>=argv.length)throw Error('invalid-args');
+      seenStorage=true;issuerStorage=argv[++i];
+      if(!['sqlite','redis'].includes(issuerStorage))throw Error('invalid-args');
+    }else if(arg==='--binaries-dir'){
+      if(seenBin||i+1>=argv.length)throw Error('invalid-args');
+      seenBin=true;binariesDir=argv[++i];
+      if(!binariesDir||binariesDir.startsWith('/')||binariesDir.includes('..')||!binariesDir.startsWith('product/rust/target/'))throw Error('invalid-args');
+    }else throw Error('invalid-args');
+  }
+  if(packaged&&issuerStorage!=='sqlite')throw Error('packaged-sqlite-only');
+  return {issuerStorage,binariesDir};
+}
 if(process.argv[1]&&resolve(process.argv[1]).toLowerCase()===fileURLToPath(import.meta.url).toLowerCase()){
-  if(process.argv.length!==2){console.error('Usage: node product/scripts/serve-five-clients.mjs');process.exitCode=1;}
-  else{
-    const dir=new URL('../.runtime/',import.meta.url),path=new URL('five-control.lock',dir);await mkdir(dir,{recursive:true});
-    let lock,service;try{
-      lock=await open(path,'wx',0o600);await lock.writeFile(String(process.pid));service=await createControlServer();
-      console.log('Open this local operator window (keep the fragment private):\n'+service.url);
-      let stopping=false;for(const signal of ['SIGINT','SIGTERM'])process.on(signal,async()=>{if(stopping)return;stopping=true;
-        try{await service.close();}catch{console.error('Shutdown could not be confirmed; inspect owned runtime before restarting.');process.exitCode=1;}
-        finally{await lock.close();await unlink(path);}});
-    }catch{console.error('Control startup unavailable. Check port 8787, cached prerequisites and the local controller lock.');
-      process.exitCode=1;if(lock){await lock.close();await unlink(path);}if(service)await service.close();}
+  let cli;try{cli=parseServeArgs(process.argv.slice(2));}catch(err){
+    console.error(err?.message==='packaged-sqlite-only'
+      ?'Packaged offline kit supports only the default sqlite issuer backend.'
+      :'Usage: node product/scripts/serve-five-clients.mjs [--issuer-storage sqlite|redis] [--binaries-dir product/rust/target/<dir>/debug]');
+    process.exitCode=1;cli=null;
+  }
+  if(cli){
+    let binariesDir=cli.binariesDir;
+    if(!packaged&&cli.issuerStorage==='redis'&&!binariesDir)binariesDir='product/rust/target/step3-redis/debug';
+    const binRoot=resolve(fileURLToPath(new URL('../../',import.meta.url)),binariesDir??'product/rust/target/debug');
+    if(!packaged&&(!existsSync(resolve(binRoot,'tokenforge-admin'))||!existsSync(resolve(binRoot,'examples/separated-fixture')))){
+      console.error('Expected isolated binaries not found under '+(binariesDir??'product/rust/target/debug'));
+      process.exitCode=1;
+    }else{
+      const dir=new URL('../.runtime/',import.meta.url),path=new URL('five-control.lock',dir);await mkdir(dir,{recursive:true});
+      let lock,service;try{
+        lock=await open(path,'wx',0o600);await lock.writeFile(String(process.pid));service=await createControlServer({issuerStorage:cli.issuerStorage,binariesDir});
+        console.log('Open this local operator window ('+cli.issuerStorage+' issuer storage; keep the fragment private):\n'+service.url);
+        let stopping=false;for(const signal of ['SIGINT','SIGTERM'])process.on(signal,async()=>{if(stopping)return;stopping=true;
+          try{await service.close();}catch{console.error('Shutdown could not be confirmed; inspect owned runtime before restarting.');process.exitCode=1;}
+          finally{await lock.close();await unlink(path);}});
+      }catch{console.error('Control startup unavailable. Check port 8787, cached prerequisites and the local controller lock.');
+        process.exitCode=1;if(lock){await lock.close();await unlink(path);}if(service)await service.close();}
+    }
   }
 }

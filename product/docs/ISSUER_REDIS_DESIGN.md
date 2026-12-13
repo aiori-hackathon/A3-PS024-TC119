@@ -1,9 +1,10 @@
 # Issuer shared Redis backend — Step 1 design and state contract
 
-**Status:** Step 1 design and contract freeze (`13 December 2026`, revision `1.1.0`); **Step 2 Redis backend, follow-up hardening, & isolated verification implemented** in [ISSUER_REDIS_IMPLEMENTATION.md](./ISSUER_REDIS_IMPLEMENTATION.md).
+**Status:** Step 1 design and contract freeze (`13 December 2026`, revision `1.1.0`); **Step 2 Rust backend** implemented in [ISSUER_REDIS_IMPLEMENTATION.md](./ISSUER_REDIS_IMPLEMENTATION.md) and **Step 3 opt-in 15-container coordinator/Compose/controller integration** documented in [ISSUER_REDIS_DEPLOYMENT.md](./ISSUER_REDIS_DEPLOYMENT.md).
 SQLite WAL/FULL (`product/rust/issuer/src/ledger.rs`, `storage.rs`) remains the
-working default backend; deployment migration (`runtime_migration_implemented: false`),
-release benchmarks, and multi-issuer/worker parallelism (Steps 3–6) remain unimplemented.
+working default backend (`14` containers); `runtime_migration_implemented: false`,
+the full `RED-01..RED-16` adversarial matrix (Step 4), matched `--release`
+benchmarks (Step 5), and multi-issuer/worker parallelism (Steps 6+) remain unstarted.
 This document defines the architecture, state map, atomic
 script contracts, crash-consistency and bounded cross-record rules, retention policy,
 store-loss recovery and fault-retirement boundaries, multi-issuer/concurrency gates,

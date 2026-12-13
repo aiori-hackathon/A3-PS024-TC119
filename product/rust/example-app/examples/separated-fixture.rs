@@ -30,16 +30,33 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         getrandom::fill(&mut bytes).expect("fixture entropy");
         p::hex(&bytes)
     }
-    match std::env::args().nth(1).as_deref() {
+    fn parse_storage(
+        args: &[String],
+    ) -> Result<tokenforge_issuer::StorageConfig, Box<dyn std::error::Error>> {
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        match refs.as_slice() {
+            [] | ["--storage-backend", "sqlite"] => Ok(tokenforge_issuer::StorageConfig::Sqlite),
+            ["--storage-backend", "redis", "--redis-socket", socket] => {
+                let p = Path::new(socket).to_path_buf();
+                if !p.is_absolute() {
+                    return Err("redis socket must be absolute".into());
+                }
+                Ok(tokenforge_issuer::StorageConfig::Redis { socket: p })
+            }
+            _ => Err("invalid storage backend options".into()),
+        }
+    }
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let tail = args.get(1..).unwrap_or(&[]);
+    match args.first().map(String::as_str) {
         Some("provision")
         | Some("provision-separated")
         | Some("provision-network")
         | Some("provision-network-rolling") => {
-            let rolling = std::env::args().nth(1).as_deref() == Some("provision-network-rolling");
-            let network =
-                rolling || std::env::args().nth(1).as_deref() == Some("provision-network");
-            let separated =
-                network || std::env::args().nth(1).as_deref() == Some("provision-separated");
+            let storage = parse_storage(tail)?;
+            let rolling = args[0] == "provision-network-rolling";
+            let network = rolling || args[0] == "provision-network";
+            let separated = network || args[0] == "provision-separated";
             let root = Path::new("/fixture");
             for name in [
                 "config",
@@ -112,9 +129,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 &root.join("config/policy.json"),
                 &p::encode(&policy).map_err(|_| "encoding")?,
             )?;
-            let mut ledger = tokenforge_issuer::Ledger::create(
+            let mut ledger = tokenforge_issuer::Ledger::create_with_backend(
                 &root.join("state"),
                 &policy,
+                &storage,
                 tokenforge_issuer::server::now().map_err(|_| "clock")?,
             )
             .map_err(|_| "ledger")?;
@@ -188,11 +206,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             println!("{{\"prepared\":true}}");
         }
         Some("allocation") => {
+            let storage = parse_storage(tail)?;
             let policy: p::Policy =
                 p::decode(&fs::read("/config/policy.json")?).map_err(|_| "policy")?;
-            let ledger = tokenforge_issuer::Ledger::open_separated(
+            let ledger = tokenforge_issuer::Ledger::open_with_backend(
                 Path::new("/state"),
                 &policy,
+                &storage,
+                true,
                 tokenforge_issuer::server::now().map_err(|_| "clock")?,
             )
             .map_err(|_| "ledger")?;

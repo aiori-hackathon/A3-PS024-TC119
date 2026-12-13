@@ -14,7 +14,9 @@ export function validateAction(value){
   throw new ControlError('INVALID_ACTION');
 }
 export class FiveClientController {
-  constructor({runtimeFactory=()=>new FiveClientRuntime({rolling:true}),now=()=>Date.now()}={}){
+  constructor({issuerStorage='sqlite',binariesDir=null,runtimeFactory=()=>new FiveClientRuntime({rolling:true,issuerStorage,binariesDir}),now=()=>Date.now()}={}){
+    if(!['sqlite','redis'].includes(issuerStorage))throw Error('invalid issuerStorage');
+    this.issuerStorage=issuerStorage;this.binariesDir=binariesDir;
     this.factory=runtimeFactory;this.now=now;this.phase='IDLE';this.started=false;this.busy=false;this.operation=0;
     this.clients=labels.map(emptyClient);this.events=[];this.observation=null;this.members=null;this.runtime=null;
     this.policy=null;this.observedAt=null;this.last=null;this.job=Promise.resolve();this.sequence=0;this.run=null;
@@ -33,7 +35,7 @@ export class FiveClientController {
     const expired=this.policy&&this.now()>=this.policy.end&&['RUNNING','FENCED'].includes(this.phase);
     return structuredClone({phase:expired&&this.phase==='RUNNING'?'EXPIRED':this.phase,busy:this.busy,operation:this.operation,
       run:this.run,server_now:this.now(),policy:this.policy,clients:this.clients.map(c=>expired?{...c,available:c.available===null?null:0,state:c.state==='unavailable'?'unavailable':'expired'}:{...c,available:c.available!==null&&c.token_expiries_ms?c.token_expiries_ms.filter(t=>t>this.now()).length:c.available}),
-      observation:this.observation,observed_at:this.observedAt,members:this.members,events:this.events,last:this.last,cleanup:this.cleanup,resource:this.resource,holder_check:this.holderCheck,compose_project:this.runtime?.compose?this.run:null});
+      observation:this.observation,observed_at:this.observedAt,members:this.members,events:this.events,last:this.last,cleanup:this.cleanup,resource:this.resource,holder_check:this.holderCheck,compose_project:this.runtime?.compose?this.run:null,issuer_storage:this.issuerStorage});
   }
   submit(input){
     const action=validateAction(input);if(this.busy)throw new ControlError('ACTION_IN_PROGRESS',409);
@@ -71,8 +73,9 @@ export class FiveClientController {
   }
   async observe(refreshActors=true){
     try{
-      const status=await this.runtime.control({action:'status'}),observation=await this.runtime.observeNetwork();
-      const roles=Object.fromEntries(await Promise.all(['a','b','issuer','origin','redis','coordinator'].map(async role=>[role,(await this.runtime.inspect(this.runtime[role].name)).State.Running===true])));
+      const status=await this.runtime.control({action:'status'}),observation=await this.runtime.observeNetwork({allowIssuerOutage:true});
+      const roleList=['a','b','issuer','origin','redis',...(this.issuerStorage==='redis'?['issuerRedis']:[]),'coordinator'];
+      const roles=Object.fromEntries(await Promise.all(roleList.map(async role=>[role==='issuerRedis'?'issuer-redis':role,(await this.runtime.inspect(this.runtime[role].name)).State.Running===true])));
       let common=this.observation?.common_egress??false;
       if(refreshActors){common=true;for(const actor of this.runtime.clients){const path=await actor.call('path-stats');if(path.egress_peers.length!==1||path.egress_peers[0]!==this.runtime.proxyIp)common=false;}}
       this.observation={...observation,common_egress:common};this.observedAt=new Date(this.now()).toISOString();

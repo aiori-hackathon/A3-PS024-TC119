@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 use tokenforge_admin::Managed;
-use tokenforge_issuer::{Ledger, LedgerError, Result, Signer};
+use tokenforge_issuer::{Ledger, LedgerError, Result, Signer, StorageConfig};
 use tokenforge_protocol::{self as p, AdminCommand, AdminResult, Policy};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -125,20 +125,46 @@ async fn controls(
         });
     }
 }
+fn parse_storage(tail: &[&str]) -> Result<StorageConfig> {
+    match tail {
+        [] | ["--storage-backend", "sqlite"] => Ok(StorageConfig::Sqlite),
+        ["--storage-backend", "redis", "--redis-socket", socket] => {
+            let path = PathBuf::from(socket);
+            if !path.is_absolute() {
+                return Err(LedgerError::UnsafePath);
+            }
+            Ok(StorageConfig::Redis { socket: path })
+        }
+        _ => Err(LedgerError::InvalidInput),
+    }
+}
 fn command(args: &[String]) -> Result<()> {
     let refs: Vec<_> = args.iter().map(String::as_str).collect();
     match refs.as_slice() {
-        ["retire-separated-after-stop"] => {
-            tokenforge_admin::separated::offline_retire().map_err(|_| LedgerError::Faulted)
+        ["retire-separated-after-stop", rest @ ..] => {
+            let storage = parse_storage(rest)?;
+            tokenforge_admin::separated::offline_retire_with_storage(&storage)
+                .map_err(|_| LedgerError::Faulted)
         }
-        ["stage-separated-successor-after-stop"] => {
-            tokenforge_admin::separated::offline_successor().map_err(|_| LedgerError::Faulted)
+        ["retire-faulted-separated-after-stop", rest @ ..] => {
+            let storage = parse_storage(rest)?;
+            tokenforge_admin::separated::offline_retire_faulted_with_storage(&storage)
+                .map_err(|_| LedgerError::Faulted)
         }
-        ["serve-separated-role", "--role", role] => {
-            tokenforge_admin::separated::serve_role(role).map_err(|_| LedgerError::Faulted)
+        ["stage-separated-successor-after-stop", rest @ ..] => {
+            let storage = parse_storage(rest)?;
+            tokenforge_admin::separated::offline_successor_with_storage(&storage)
+                .map_err(|_| LedgerError::Faulted)
         }
-        ["serve-separated-coordinator"] => {
-            tokenforge_admin::separated::serve_coordinator().map_err(|_| LedgerError::Faulted)
+        ["serve-separated-role", "--role", role, rest @ ..] => {
+            let storage = parse_storage(rest)?;
+            tokenforge_admin::separated::serve_role_with_storage(role, &storage)
+                .map_err(|_| LedgerError::Faulted)
+        }
+        ["serve-separated-coordinator", rest @ ..] => {
+            let storage = parse_storage(rest)?;
+            tokenforge_admin::separated::serve_coordinator_with_storage(&storage)
+                .map_err(|_| LedgerError::Faulted)
         }
         ["metrics", "--socket", socket] => {
             let value = runtime()?
@@ -173,13 +199,20 @@ fn command(args: &[String]) -> Result<()> {
             context,
             "--nonce-key",
             nonce,
+            rest @ ..,
         ] => {
+            let storage = parse_storage(rest)?;
             let policy = policy(file)?;
             sync_signer(key, &policy)?;
             let context = sync_secret(context)?;
             let nonce = sync_secret(nonce)?;
-            let mut ledger =
-                Ledger::open(Path::new(state), &policy, tokenforge_issuer::server::now()?)?;
+            let mut ledger = Ledger::open_with_backend(
+                Path::new(state),
+                &policy,
+                &storage,
+                false,
+                tokenforge_issuer::server::now()?,
+            )?;
             ledger.stage_initial(&context, &nonce, tokenforge_issuer::server::now()?)?;
             println!("generation-staged; activation-required");
             Ok(())
@@ -198,22 +231,48 @@ fn command(args: &[String]) -> Result<()> {
             context,
             "--nonce-key",
             nonce,
+            rest @ ..,
         ] => {
+            let storage = parse_storage(rest)?;
             let old = policy(current)?;
             let next = policy(next)?;
             sync_signer(key, &next)?;
             let context = sync_secret(context)?;
             let nonce = sync_secret(nonce)?;
-            Ledger::open(Path::new(state), &old, tokenforge_issuer::server::now()?)?
-                .stage_successor(&next, &context, &nonce, tokenforge_issuer::server::now()?)?;
+            Ledger::open_with_backend(
+                Path::new(state),
+                &old,
+                &storage,
+                false,
+                tokenforge_issuer::server::now()?,
+            )?
+            .stage_successor(
+                &next,
+                &context,
+                &nonce,
+                tokenforge_issuer::server::now()?,
+            )?;
             println!("successor-staged; allocation-preserved; activation-required");
             Ok(())
         }
-        ["recover-retire", "--policy", file, "--state-dir", state] => {
+        [
+            "recover-retire",
+            "--policy",
+            file,
+            "--state-dir",
+            state,
+            rest @ ..,
+        ] => {
+            let storage = parse_storage(rest)?;
             let policy = policy(file)?;
             // The duplicated flock lives in every managed gateway/receipt.
-            let mut ledger =
-                Ledger::open(Path::new(state), &policy, tokenforge_issuer::server::now()?)?;
+            let mut ledger = Ledger::open_with_backend(
+                Path::new(state),
+                &policy,
+                &storage,
+                false,
+                tokenforge_issuer::server::now()?,
+            )?;
             if !ledger.is_managed()? {
                 return Err(LedgerError::PolicyMismatch);
             }
@@ -352,5 +411,36 @@ fn main() -> ExitCode {
                 ExitCode::from(78)
             }
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_storage_defaults_to_sqlite_and_rejects_inconsistent_flags() {
+        assert!(matches!(parse_storage(&[]), Ok(StorageConfig::Sqlite)));
+        assert!(matches!(
+            parse_storage(&["--storage-backend", "sqlite"]),
+            Ok(StorageConfig::Sqlite)
+        ));
+        assert!(matches!(
+            parse_storage(&[
+                "--storage-backend",
+                "redis",
+                "--redis-socket",
+                "/issuer-redis/redis.sock"
+            ]),
+            Ok(StorageConfig::Redis { ref socket }) if socket == Path::new("/issuer-redis/redis.sock")
+        ));
+        assert!(parse_storage(&["--storage-backend", "redis"]).is_err());
+        assert!(
+            parse_storage(&["--storage-backend", "sqlite", "--redis-socket", "/x.sock"]).is_err()
+        );
+        assert!(
+            parse_storage(&["--storage-backend", "redis", "--redis-socket", "rel.sock"]).is_err()
+        );
+        assert!(parse_storage(&["--unknown"]).is_err());
     }
 }

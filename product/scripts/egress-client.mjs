@@ -86,7 +86,7 @@ async function login(code){
 const admit=async descriptor=>{
   const r=await fetch(app('/app/admit'),{method:'POST',headers:{cookie,'content-type':'application/json','x-tokenforge-csrf':csrf},body:c.encode('GrantDescriptor',descriptor),redirect:'error'});
   lastAdmissionStatus=r.status;
-  if(!r.ok)throw new TokenForgeError(r.status===403?'ADMISSION_DENIED':'ADMISSION_UNAVAILABLE');return r.json();
+  if(!r.ok)throw new TokenForgeError(r.status===403?'ADMISSION_DENIED':'ADMISSION_UNAVAILABLE',![400,403,409,410].includes(r.status)?'same-issuance':'none');return r.json();
 };
 async function probeDirect(host,port){return new Promise(resolvePromise=>{let done=false;const socket=tcpConnect({host,port});const finish=connected=>{if(done)return;done=true;socket.destroy();resolvePromise({connected});};socket.once('connect',()=>finish(true));socket.once('error',()=>finish(false));socket.setTimeout(1500,()=>finish(false));});}
 async function command(op,input){

@@ -1,6 +1,7 @@
 use crate::ledger::{
-    Allocation, BackendDetails, IssuerStoreExpectation, IssuerStoreObservation, LedgerError,
-    ReserveOutcome, Result, StorageBackendKind, StorageStatus, hex_id, random_id, safe_now,
+    Allocation, BackendDetails, FaultedRetireOutcome, IssuerStoreExpectation,
+    IssuerStoreObservation, LedgerError, RedisStoreIdentity, ReserveOutcome, Result,
+    StorageBackendKind, StorageStatus, hex_id, random_id, safe_now,
 };
 use crate::storage;
 use redis::{Client, Connection, ConnectionAddr, Value as RedisValue};
@@ -721,7 +722,7 @@ impl RedisLedger {
         policy: &Policy,
         socket: &Path,
         now: u64,
-    ) -> Result<()> {
+    ) -> Result<FaultedRetireOutcome> {
         protocol::validate_policy(policy)?;
         safe_now(now)?;
         let parent = storage::directory(directory, false)?;
@@ -757,13 +758,15 @@ impl RedisLedger {
             Ok(())
         })();
         anchor.terminal_faulted = true;
-        anchor.terminal_reason = Some(if redis_retired.is_ok() {
-            "retired-faulted".into()
+        let outcome = if redis_retired.is_ok() {
+            anchor.terminal_reason = Some("retired-faulted".into());
+            FaultedRetireOutcome::RedisAndAnchorRetired
         } else {
-            "retired-history-lost".into()
-        });
+            anchor.terminal_reason = Some("retired-history-lost".into());
+            FaultedRetireOutcome::LocalAnchorHistoryLost
+        };
         write_anchor(directory, &parent, &anchor)?;
-        Ok(())
+        Ok(outcome)
     }
 
     pub(crate) fn fault(&mut self) {
@@ -1446,9 +1449,13 @@ impl RedisLedger {
 
     pub(crate) fn is_managed(&self) -> Result<bool> {
         let items = self.query("authority", &[])?;
-        self.map_fatal(Ok(
-            value_string(items.get(1).ok_or(LedgerError::Storage)?)? == "1"
-        ))
+        self.map_fatal(
+            items
+                .get(1)
+                .ok_or(LedgerError::Storage)
+                .and_then(value_string)
+                .map(|v| v == "1"),
+        )
     }
 
     pub(crate) fn fence_complete(&self) -> Result<bool> {
@@ -1463,7 +1470,12 @@ impl RedisLedger {
 
     pub(crate) fn generation_state(&self) -> Result<String> {
         let items = self.query("state", &[])?;
-        self.map_fatal(value_string(items.get(1).ok_or(LedgerError::Storage)?))
+        self.map_fatal(
+            items
+                .get(1)
+                .ok_or(LedgerError::Storage)
+                .and_then(value_string),
+        )
     }
 
     pub(crate) fn coordinator_binding(&self) -> Result<Option<(String, String)>> {
@@ -1514,9 +1526,11 @@ impl RedisLedger {
     pub(crate) fn allocation(&self, principal: &str) -> Result<Allocation> {
         let items = self.query("last_now", &[])?;
         let last = self.map_fatal(
-            value_string(items.get(1).ok_or(LedgerError::Storage)?)?
-                .parse::<u64>()
-                .map_err(|_| LedgerError::Storage),
+            items
+                .get(1)
+                .ok_or(LedgerError::Storage)
+                .and_then(value_string)
+                .and_then(|s| s.parse::<u64>().map_err(|_| LedgerError::Storage)),
         )?;
         self.allocation_at(principal, last)
     }
@@ -1643,6 +1657,169 @@ fn valid_holder_keys(context: &[u8], nonce: &[u8]) -> Result<()> {
     }
 }
 
+fn eval_continuity(
+    conn: &mut Connection,
+    expected: &IssuerStoreExpectation,
+    stage: &str,
+) -> Result<IssuerStoreObservation> {
+    if !is_hex40(&expected.redis_run_id)
+        || !hex_id(&expected.deployment_id)
+        || !hex_id(&expected.store_lineage)
+        || !hex_id(&expected.generation_id)
+        || !is_hex64(&expected.policy_digest)
+        || !hex_id(&expected.coordinator_boot)
+        || !is_hex64(&expected.members_digest)
+        || expected.observed_write_seq < 1
+        || safe_now(expected.host_wall_ms).is_err()
+    {
+        return Err(LedgerError::InvalidInput);
+    }
+    let pfx = prefix(&expected.service_id);
+    let min_seq_s = expected.observed_write_seq.to_string();
+    let wall_s = expected.host_wall_ms.to_string();
+    let items = parse_reply(eval_array(
+        conn,
+        LUA_CONTINUITY,
+        &[
+            &pfx,
+            &expected.redis_run_id,
+            &expected.deployment_id,
+            &expected.store_lineage,
+            &expected.generation_id,
+            &expected.policy_digest,
+            &expected.coordinator_boot,
+            &expected.members_digest,
+            &min_seq_s,
+            &wall_s,
+            stage,
+        ],
+    )?)?;
+    let write_seq: u64 = value_string(items.get(1).ok_or(LedgerError::Storage)?)?
+        .parse()
+        .map_err(|_| LedgerError::Storage)?;
+    let grants: u64 = value_string(items.get(2).ok_or(LedgerError::Storage)?)?
+        .parse()
+        .map_err(|_| LedgerError::Storage)?;
+    let operations: u64 = value_string(items.get(3).ok_or(LedgerError::Storage)?)?
+        .parse()
+        .map_err(|_| LedgerError::Storage)?;
+    Ok(IssuerStoreObservation {
+        redis_run_id: expected.redis_run_id.clone(),
+        store_lineage: expected.store_lineage.clone(),
+        write_seq,
+        grants,
+        operations,
+    })
+}
+
+/// Read-only pinned anchor reader for Step 3 separated coordinator startup.
+pub fn pinned_redis_store_identity(
+    directory: &Path,
+    policy: &Policy,
+) -> Result<RedisStoreIdentity> {
+    protocol::validate_policy(policy)?;
+    let parent = storage::directory(directory, false)?;
+    ensure_no_sqlite_files(directory)?;
+    let anchor = read_anchor(directory, &parent)?;
+    if anchor.terminal_faulted {
+        return Err(LedgerError::Faulted);
+    }
+    if !anchor.separated {
+        return Err(LedgerError::Uninitialized);
+    }
+    if anchor.service_id != policy.service_id
+        || anchor.current_generation != policy.generation_id
+        || anchor.policy_digest != protocol::policy_digest(policy)?
+        || anchor.window_end_ms != policy.window_end_ms
+    {
+        return Err(LedgerError::PolicyMismatch);
+    }
+    Ok(RedisStoreIdentity {
+        service_id: anchor.service_id,
+        deployment_id: anchor.deployment_id,
+        store_lineage: anchor.store_lineage,
+        redis_run_id: anchor.redis_run_id,
+    })
+}
+
+/// Persistent read-only continuity observer held by the Step 3 separated coordinator.
+/// Terminates permanently on first store/continuity/transport failure without reconnecting.
+pub struct CoordinatorIssuerStoreObserver {
+    conn: Connection,
+    expectation: IssuerStoreExpectation,
+    terminated: bool,
+}
+
+impl CoordinatorIssuerStoreObserver {
+    pub fn open_staged(
+        socket: &Path,
+        identity: &RedisStoreIdentity,
+        policy: &Policy,
+        coordinator_boot: &str,
+        members_digest: &str,
+        host_wall_ms: u64,
+    ) -> Result<Self> {
+        protocol::validate_policy(policy)?;
+        if identity.service_id != policy.service_id {
+            return Err(LedgerError::PolicyMismatch);
+        }
+        let mut expectation = IssuerStoreExpectation {
+            service_id: policy.service_id.clone(),
+            redis_run_id: identity.redis_run_id.clone(),
+            deployment_id: identity.deployment_id.clone(),
+            store_lineage: identity.store_lineage.clone(),
+            generation_id: policy.generation_id.clone(),
+            policy_digest: protocol::policy_digest(policy)?,
+            coordinator_boot: coordinator_boot.to_string(),
+            members_digest: members_digest.to_string(),
+            observed_write_seq: 1,
+            host_wall_ms,
+        };
+        let mut conn = connect_unix(socket)?;
+        let info = inspect_redis(&mut conn)?;
+        if info.run_id != expectation.redis_run_id {
+            return Err(LedgerError::Storage);
+        }
+        let obs = eval_continuity(&mut conn, &expectation, "STAGED")?;
+        expectation.observed_write_seq = obs.write_seq;
+        Ok(Self {
+            conn,
+            expectation,
+            terminated: false,
+        })
+    }
+
+    pub fn activate_and_pin(&mut self, host_wall_ms: u64) -> Result<IssuerStoreObservation> {
+        self.check_active(host_wall_ms)
+    }
+
+    pub fn check_active(&mut self, host_wall_ms: u64) -> Result<IssuerStoreObservation> {
+        if self.terminated {
+            return Err(LedgerError::Faulted);
+        }
+        self.expectation.host_wall_ms = host_wall_ms;
+        match eval_continuity(&mut self.conn, &self.expectation, "ACTIVE") {
+            Ok(obs) => {
+                self.expectation.observed_write_seq =
+                    self.expectation.observed_write_seq.max(obs.write_seq);
+                Ok(obs)
+            }
+            Err(err) => {
+                self.terminated = true;
+                Err(err)
+            }
+        }
+    }
+
+    pub fn observed_write_seq(&self) -> u64 {
+        self.expectation.observed_write_seq
+    }
+
+    pub fn is_terminated(&self) -> bool {
+        self.terminated
+    }
+}
+
 /// Read-only continuity probe for Step 3 coordinator integration.
 /// Never modifies Redis state, advances `meta.write_seq`, or repairs lost anchors.
 pub fn coordinator_issuer_store_check(
@@ -1666,41 +1843,7 @@ pub fn coordinator_issuer_store_check(
     if info.run_id != expected.redis_run_id {
         return Err(LedgerError::Storage);
     }
-    let pfx = prefix(&expected.service_id);
-    let min_seq_s = expected.observed_write_seq.to_string();
-    let wall_s = expected.host_wall_ms.to_string();
-    let items = parse_reply(eval_array(
-        &mut conn,
-        LUA_CONTINUITY,
-        &[
-            &pfx,
-            &expected.redis_run_id,
-            &expected.deployment_id,
-            &expected.store_lineage,
-            &expected.generation_id,
-            &expected.policy_digest,
-            &expected.coordinator_boot,
-            &expected.members_digest,
-            &min_seq_s,
-            &wall_s,
-        ],
-    )?)?;
-    let write_seq: u64 = value_string(items.get(1).ok_or(LedgerError::Storage)?)?
-        .parse()
-        .map_err(|_| LedgerError::Storage)?;
-    let grants: u64 = value_string(items.get(2).ok_or(LedgerError::Storage)?)?
-        .parse()
-        .map_err(|_| LedgerError::Storage)?;
-    let operations: u64 = value_string(items.get(3).ok_or(LedgerError::Storage)?)?
-        .parse()
-        .map_err(|_| LedgerError::Storage)?;
-    Ok(IssuerStoreObservation {
-        redis_run_id: info.run_id,
-        store_lineage: expected.store_lineage.clone(),
-        write_seq,
-        grants,
-        operations,
-    })
+    eval_continuity(&mut conn, expected, "ACTIVE")
 }
 
 #[cfg(all(test, unix))]
@@ -1742,6 +1885,163 @@ mod tests {
         assert!(started.elapsed() < Duration::from_millis(50));
         IN_FLIGHT_CONNECTS.store(prev, Ordering::SeqCst);
         drop(listener2);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn read_resp_args(
+        reader: &mut std::io::BufReader<std::os::unix::net::UnixStream>,
+    ) -> Option<Vec<String>> {
+        use std::io::BufRead;
+        let mut line = String::new();
+        if reader.read_line(&mut line).ok()? == 0 || !line.starts_with('*') {
+            return None;
+        }
+        let n: usize = line[1..].trim().parse().ok()?;
+        let mut out = Vec::with_capacity(n);
+        for _ in 0..n {
+            line.clear();
+            reader.read_line(&mut line).ok()?;
+            let len: usize = line.strip_prefix('$')?.trim().parse().ok()?;
+            let mut buf = vec![0u8; len + 2];
+            std::io::Read::read_exact(reader, &mut buf).ok()?;
+            out.push(String::from_utf8_lossy(&buf[..len]).into_owned());
+        }
+        Some(out)
+    }
+
+    fn resp_bulk(s: &str) -> Vec<u8> {
+        format!("${}\r\n{}\r\n", s.len(), s).into_bytes()
+    }
+
+    fn resp_array(items: &[&str]) -> Vec<u8> {
+        let mut out = format!("*{}\r\n", items.len()).into_bytes();
+        for item in items {
+            out.extend_from_slice(&resp_bulk(item));
+        }
+        out
+    }
+
+    #[test]
+    fn map_fatal_catches_malformed_is_managed_state_and_allocation_replies() {
+        use std::io::Write;
+        use std::os::unix::net::UnixListener;
+
+        let mut r = [0u8; 8];
+        getrandom::fill(&mut r).unwrap();
+        let dir = std::env::temp_dir().join(format!(
+            "tf-malformed-resp-{}-{}",
+            std::process::id(),
+            protocol::hex(&r)
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+
+        let fixture: Value =
+            serde_json::from_str(include_str!("../../../fixtures/holder-v2-golden.json")).unwrap();
+        let mut policy: Policy =
+            serde_json::from_value(fixture["messages"]["Policy"].clone()).unwrap();
+        let now = crate::server::now().unwrap();
+        policy.window_start_ms = now.saturating_sub(5000);
+        policy.window_end_ms = now + 300_000;
+        policy.quota_epoch_id = protocol::epoch_id(
+            &policy.service_id,
+            policy.window_start_ms,
+            policy.window_end_ms,
+        )
+        .unwrap();
+
+        let run_id = "ab".repeat(20);
+        for case_idx in 0..3 {
+            let sock = dir.join(format!("mock-{case_idx}.sock"));
+            let state = dir.join(format!("state-{case_idx}"));
+            let listener = UnixListener::bind(&sock).unwrap();
+            fs::set_permissions(&sock, fs::Permissions::from_mode(0o600)).unwrap();
+            let run_id_c = run_id.clone();
+            let sock_str = sock.to_string_lossy().into_owned();
+            let server = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
+                let mut eval_count = 0usize;
+                while let Some(args) = read_resp_args(&mut reader) {
+                    let cmd = args.first().map(String::as_str).unwrap_or("");
+                    if cmd.eq_ignore_ascii_case("CLIENT") {
+                        let _ = stream.write_all(b"+OK\r\n");
+                    } else if cmd.eq_ignore_ascii_case("CONFIG") {
+                        let _ = stream.write_all(&resp_array(&[
+                            "appendonly",
+                            "no",
+                            "save",
+                            "",
+                            "maxmemory-policy",
+                            "noeviction",
+                            "maxmemory",
+                            "33554432",
+                            "port",
+                            "0",
+                            "unixsocket",
+                            &sock_str,
+                            "unixsocketperm",
+                            "600",
+                        ]));
+                    } else if cmd.eq_ignore_ascii_case("INFO") {
+                        let sub = args.get(1).map(String::as_str).unwrap_or("");
+                        if sub == "replication" {
+                            let _ = stream.write_all(&resp_bulk("role:master\r\n"));
+                        } else {
+                            let _ = stream.write_all(&resp_bulk(&format!(
+                                "redis_version:7.4.12\r\nrun_id:{run_id_c}\r\n"
+                            )));
+                        }
+                    } else if cmd.eq_ignore_ascii_case("EVAL") {
+                        eval_count += 1;
+                        if eval_count == 1 {
+                            let _ = stream.write_all(&resp_array(&["OK_CREATED"]));
+                        } else {
+                            let payload: &[&str] = match case_idx {
+                                0 => &["OK_AUTHORITY"],                  // missing element 1 for is_managed
+                                1 => &["OK_STATE"], // missing element 1 for generation_state
+                                _ => &["OK_LAST_NOW", "not-a-u64", "1"], // bad u64 for allocation
+                            };
+                            let _ = stream.write_all(&resp_array(payload));
+                        }
+                    } else if cmd.eq_ignore_ascii_case("HSET") {
+                        let _ = stream.write_all(b":1\r\n");
+                    } else {
+                        break;
+                    }
+                }
+            });
+
+            let ledger = RedisLedger::create(&state, &policy, &sock, now).unwrap();
+            match case_idx {
+                0 => {
+                    assert!(matches!(ledger.is_managed(), Err(LedgerError::Storage)));
+                    assert!(matches!(ledger.is_managed(), Err(LedgerError::Faulted)));
+                }
+                1 => {
+                    assert!(matches!(
+                        ledger.generation_state(),
+                        Err(LedgerError::Storage)
+                    ));
+                    assert!(matches!(
+                        ledger.generation_state(),
+                        Err(LedgerError::Faulted)
+                    ));
+                }
+                _ => {
+                    assert!(matches!(
+                        ledger.allocation(&"aa".repeat(16)),
+                        Err(LedgerError::Storage)
+                    ));
+                    assert!(matches!(
+                        ledger.allocation(&"aa".repeat(16)),
+                        Err(LedgerError::Faulted)
+                    ));
+                }
+            }
+            drop(ledger);
+            let _ = server.join();
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 }

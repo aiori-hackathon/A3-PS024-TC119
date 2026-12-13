@@ -97,17 +97,25 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
     if(this.nativeBrowserProbe){const port=(await this.inspect(this.proxy.name)).NetworkSettings.Ports['8080/tcp'];assert.equal(port.length,1);assert.equal(port[0].HostIp,'127.0.0.1');this.nativeProxyPort=Number(port[0].HostPort);}
     if(this.beforeActivate)await this.beforeActivate(this);
     this.stage='activation';await this.startCoordinator();
-    this.identity=await this.serviceIdentity();this.stage=null;
+    this.identity=await this.serviceIdentity();this.coreIdentity=await this.coreServiceIdentity();this.stage=null;
   }
-  async serviceIdentity() {
-    const roles=[this.issuer,this.a,this.b,this.origin,this.redis,this.coordinator];const values=[];
+  async coreServiceIdentity() {
+    const roles=[this.a,this.b,this.origin,this.redis,this.coordinator];const values=[];
     for(const role of roles){const item=await this.inspect(role.name);assert.ok(item.State.Running);
       assert.equal(item.HostConfig.NetworkMode,'none');assert.equal(Object.keys(item.HostConfig.PortBindings??{}).length,0);
       values.push([item.Id,item.State.StartedAt,item.State.Pid]);}
     return JSON.stringify(values);
   }
-  async observeNetwork() {
-    assert.equal(await this.serviceIdentity(),this.identity,'service continuity');
+  async serviceIdentity() {
+    const roles=[this.issuer,this.a,this.b,this.origin,this.redis,...(this.issuerRedis?[this.issuerRedis]:[]),this.coordinator];const values=[];
+    for(const role of roles){const item=await this.inspect(role.name);assert.ok(item.State.Running);
+      assert.equal(item.HostConfig.NetworkMode,'none');assert.equal(Object.keys(item.HostConfig.PortBindings??{}).length,0);
+      values.push([item.Id,item.State.StartedAt,item.State.Pid]);}
+    return JSON.stringify(values);
+  }
+  async observeNetwork({allowIssuerOutage=false}={}) {
+    if(allowIssuerOutage)assert.equal(await this.coreServiceIdentity(),this.coreIdentity,'core service continuity');
+    else assert.equal(await this.serviceIdentity(),this.identity,'service continuity');
     const origin=await this.observe();
     const prefix=`tf:holder:separated:${this.seed.policy.service_id}:${this.seed.policy.generation_id}:spent:*`;
     const value=(await docker('exec',this.redis.name,'redis-cli','-s','/redis/redis.sock','--raw','EVAL',

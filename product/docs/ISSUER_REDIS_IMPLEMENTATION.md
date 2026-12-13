@@ -1,9 +1,10 @@
 # Issuer shared Redis backend — Step 2 implementation guide
 
-**Status:** Step 2 Rust backend, follow-up hardening, and isolated Redis checks complete
-(`13 December 2026`, `TF-ISSUER-REDIS-STORE-1.1.0`). **SQLite WAL/FULL remains
-the default deployment**, the 14-container demo topology is unchanged, and
-integrated 15-container coordinator/Compose work remains Step 3+.
+**Status:** Step 2 Rust backend complete (`13 December 2026`, `TF-ISSUER-REDIS-STORE-1.1.0`);
+**Step 3 opt-in 15-container coordinator/Compose/controller integration** is now complete in
+[ISSUER_REDIS_DEPLOYMENT.md](ISSUER_REDIS_DEPLOYMENT.md). **SQLite WAL/FULL (`14` containers)
+remains the default deployment**; full `RED-01..RED-16` fault verification (Step 4) and
+matched `--release` benchmarks (Step 5) remain unstarted.
 
 Design and policy baseline: [ISSUER_REDIS_DESIGN.md](ISSUER_REDIS_DESIGN.md) ·
 Contract: [issuer-redis-store-1.json](../contracts/issuer-redis-store-1.json).

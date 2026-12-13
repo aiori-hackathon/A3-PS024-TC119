@@ -6,9 +6,9 @@ use std::{
     sync::Arc,
 };
 use tokenforge_issuer::{
-    Allocation, BackendDetails, Issuer, IssuerStoreExpectation, Ledger, LedgerError,
-    ReserveOutcome, StorageBackendKind, StorageConfig, coordinator_issuer_store_check,
-    generate_key, server,
+    Allocation, BackendDetails, CoordinatorIssuerStoreObserver, Issuer, IssuerStoreExpectation,
+    Ledger, LedgerError, ReserveOutcome, StorageBackendKind, StorageConfig,
+    coordinator_issuer_store_check, generate_key, pinned_redis_store_identity, server,
 };
 use tokenforge_protocol::{
     self as p, GrantDescriptor, IssueRequest, Policy, RegisterGrant, RollingPolicy,
@@ -660,6 +660,59 @@ fn redis_terminal_latch_and_faulted_retirement() {
     // Still refuses normal open after faulted retirement
     assert!(matches!(
         Ledger::open_with_backend(&state, &policy, &cfg, true, now + 12),
+        Err(LedgerError::Faulted)
+    ));
+    // Verify CoordinatorIssuerStoreObserver + pinned_redis_store_identity lifecycle
+    let dir_obs = TempDir::new("observer-life");
+    let st_obs = dir_obs.0.join("state");
+    let p_obs = unique_policy(false, &dir_obs.0.join("keys"));
+    let t_obs = server::now().unwrap();
+    let mut l_obs = Ledger::create_with_backend(&st_obs, &p_obs, &cfg, t_obs).unwrap();
+    // Not separated yet -> pinned_redis_store_identity refuses Uninitialized
+    assert!(matches!(
+        pinned_redis_store_identity(&st_obs, &p_obs),
+        Err(LedgerError::Uninitialized)
+    ));
+    l_obs
+        .stage_initial(&[7u8; 32], &[8u8; 32], t_obs + 1)
+        .unwrap();
+    l_obs.enable_separated().unwrap();
+    let ident = pinned_redis_store_identity(&st_obs, &p_obs).unwrap();
+    let c_boot = "ab".repeat(16);
+    let m_dig = "cd".repeat(32);
+    let mut observer = CoordinatorIssuerStoreObserver::open_staged(
+        &sock,
+        &ident,
+        &p_obs,
+        &c_boot,
+        &m_dig,
+        t_obs + 2,
+    )
+    .unwrap();
+    assert!(observer.observed_write_seq() >= 3);
+    l_obs
+        .activate_separated(&c_boot, &m_dig, t_obs + 3)
+        .unwrap();
+    let obs_act = observer.activate_and_pin(t_obs + 4).unwrap();
+    assert!(obs_act.write_seq >= 4);
+    assert!(observer.check_active(t_obs + 5).is_ok());
+    // Pending mutation injected in Redis permanently terminates persistent observer
+    let pm_key = format!("tf:issuer:v1:{}:pending_mutation", p_obs.service_id);
+    let _: i64 = redis::cmd("HSET")
+        .arg(&pm_key)
+        .arg("op")
+        .arg("synthetic")
+        .query(&mut raw)
+        .unwrap();
+    assert!(matches!(
+        observer.check_active(t_obs + 6),
+        Err(LedgerError::Storage)
+    ));
+    assert!(observer.is_terminated());
+    let _: i64 = redis::cmd("DEL").arg(&pm_key).query(&mut raw).unwrap();
+    // Once terminated, observer never silently reconnects/resumes
+    assert!(matches!(
+        observer.check_active(t_obs + 7),
         Err(LedgerError::Faulted)
     ));
 }

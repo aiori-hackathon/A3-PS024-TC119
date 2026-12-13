@@ -44,16 +44,26 @@ single active issuer and Redis for gateway replay protection. No issuer Redis
 adapter or SQLite-versus-Redis performance comparison was implemented at that
 baseline (`816b3d2`).
 
-Update (`13 December 2026`, unimplemented design/contract freeze): shared issuer
-state evaluation was reopened for future multi-issuer and concurrent-load needs
-while SQLite remains the working default. See
-[ISSUER_REDIS_DESIGN.md](docs/ISSUER_REDIS_DESIGN.md) and the unimplemented
-design contract [issuer-redis-store-1.json](contracts/issuer-redis-store-1.json).
+Update (`13 December 2026`, Step 3 opt-in integration complete): SQLite WAL/FULL
+(`14` containers) **remains the working default** across normal runs and offline
+kits. An opt-in **15-container** Redis-backed issuer deployment
+(`--issuer-storage redis`, adding a dedicated memory-only `issuer-redis`
+Unix-socket container with coordinator continuity supervision) is now wired and
+verified in [ISSUER_REDIS_DEPLOYMENT.md](docs/ISSUER_REDIS_DEPLOYMENT.md) alongside
+the [Step 1 design](docs/ISSUER_REDIS_DESIGN.md),
+[Step 2 backend guide](docs/ISSUER_REDIS_IMPLEMENTATION.md), and contract
+[issuer-redis-store-1.json](contracts/issuer-redis-store-1.json). The full
+`RED-01..RED-16` adversarial matrix (Step 4) and matched `--release` benchmarks
+(Step 5) have not yet started (`runtime_migration_implemented: false`).
 
 From the prepared checkout, with Docker Linux running:
 
 ```powershell
+# Default 14-container SQLite deployment
 node product/scripts/serve-five-clients.mjs
+
+# Opt-in 15-container Issuer Redis deployment (requires isolated step3-redis build or --binaries-dir)
+node product/scripts/serve-five-clients.mjs --issuer-storage redis
 ```
 
 The trusted offline kit instead contains copied scripts, prebuilt binaries and

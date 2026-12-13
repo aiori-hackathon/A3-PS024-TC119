@@ -2280,3 +2280,35 @@ Step 3 coordinator/Compose integration (`runtime_migration_implemented: false`,
     write failure memory latching, and 4-state checkpoint key verification) plus
     default-features empty container replacement restart (`1/1`), JSON/Markdown link/SQLite
     receipt checks (`--require-pass`), and normal debug binary SHA-256 verification.
+
+### T07 Step 3 — Opt-in 15-container coordinator/Compose/controller integration
+
+Integrated opt-in `--issuer-storage redis` across Rust binaries, Docker Compose runtime,
+and the five-client presentation controller (`TF-ISSUER-REDIS-STORE-1.1.0`, `runtime_migration_implemented: false`),
+leaving SQLite WAL/FULL (`14` containers) as default, `product/rust/target/debug/` untouched,
+and Step 4 (`RED-01..RED-16`) / Step 5 (`--release` benchmarks) unstarted.
+
+- **Code & doc changes:**
+  - Preflight fix & coordinator helpers: `product/rust/issuer/src/{lib.rs,ledger.rs,redis_store.rs}`,
+    `product/rust/issuer/src/lua/continuity_check.lua`, `product/rust/issuer/tests/redis_store.rs`
+    (`map_fatal` regression + `pinned_redis_store_identity` + `CoordinatorIssuerStoreObserver`).
+  - Coordinator & CLI wiring: `product/rust/admin/src/{main.rs,separated.rs}`,
+    `product/rust/example-app/examples/separated-fixture.rs` (`--storage-backend`, `--redis-socket`,
+    `retire-faulted-separated-after-stop`, isolated issuer continuity check, 5-role `flock` faulted retire).
+  - Runtime, controller, UI & client retryability: `product/scripts/{separated-runtime.mjs,five-client-runtime.mjs,five-client-controller.mjs,serve-five-clients.mjs,egress-client.mjs,check-five-control.mjs,check-issuer-redis-integration.mjs}`,
+    `product/control/{index.html,control.js}`.
+  - Docs & contract: added [ISSUER_REDIS_DEPLOYMENT.md](docs/ISSUER_REDIS_DEPLOYMENT.md); updated
+    [README.md](README.md), [ISSUER_REDIS_DESIGN.md](docs/ISSUER_REDIS_DESIGN.md),
+    [ISSUER_REDIS_IMPLEMENTATION.md](docs/ISSUER_REDIS_IMPLEMENTATION.md), and
+    [issuer-redis-store-1.json](contracts/issuer-redis-store-1.json).
+- **Verified isolated build (`product/rust/target/step3-redis/debug`):** `cargo fmt --all -- --check`,
+  `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`, `cargo build --workspace --bins --example separated-fixture --locked --offline`,
+  and `cargo test --workspace --locked --offline` passed with 0 failures (`admin`: 9 + 1 + 4; `example-app`: 3;
+  `gateway`: 3; `issuer`: 2 lib + 14 `ledger` [1 ignored] + 2 `redis_store` [7 ignored] + 3 `separated` + 8 `service`;
+  `operator`: 3; `protocol`: 7 + 7 + 1; `transport`: 2).
+- **Integrated 14-vs-15 container verification (`node product/scripts/check-issuer-redis-integration.mjs`):**
+  - First two diagnostic failures retained honestly locally in `product/evidence/`:
+    - `issuer-redis-step3-1a270b4ab41` (`FAIL`, `27` assertions passed): stopped because `observeNetwork()` required running `issuer` (`cleanup.all_removed` later cleaned up; fixed via `coreServiceIdentity` + `allowIssuerOutage`).
+    - `issuer-redis-step3-1a270b6d800` (`FAIL`, `31` assertions passed): stopped because `egress-client.mjs` threw `ADMISSION_UNAVAILABLE` with `retry='none'` (`503`), causing `sdk.ts` to mark `pending.terminal=true` across temporary issuer downtime; fixed by allowing `'same-issuance'` retry on HTTP `503`.
+  - Final acceptance run `product/evidence/issuer-redis-step3-1a270bbecd0/report.json`: **`PASS` (`54/54` assertions, 3m17s)** covering 14-container SQLite default (`1` delivered, fenced/cleaned), 15-container Redis isolation/config/A-E flow/alias/holder checks (`7` pre-restart deliveries across gateways `a`:`6` & `b`:`2`), clean `issuer` stop (`issuer_available=false`, `A/B` active, token redemption during outage) + restart reattachment (`C` resumed `5` tokens), and `issuer-redis` stop/replacement (`issuer_available` latched `false`, `B` refused, A delivered remaining `3` tokens, `fence_complete=false`, healthy `offline_retire` refused, `retire-faulted-separated-after-stop` -> `local-anchor-sealed-history-lost`), with `cleanup.all_removed=true` and zero leftover Step 3 Docker containers/volumes/networks.
+- **Additional verified checks:** `node product/scripts/check-five-control.mjs` (`64` checks including CLI flags & `allowIssuerOutage`), `node product/scripts/check-five-compose.mjs` (`17` checks), CLI error check `serve-five-clients.mjs --issuer-storage bad` (`exit 1`), `node product/scripts/check-issuer-redis.mjs` (`10/10` live Redis + `1/1` container replacement in `target/step2-redis`, `cleanup_pending:false`), `verify-issuer-storage-pilot.mjs --require-pass` (`PASS` on both preserved T07 SQLite receipts), contract JSON + Markdown link checks, `git diff --check`, and untouched SHA-256 verification across all 5 `product/rust/target/debug/` binaries.

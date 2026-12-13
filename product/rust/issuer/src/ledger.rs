@@ -121,6 +121,20 @@ pub struct IssuerStoreObservation {
     pub operations: u64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RedisStoreIdentity {
+    pub service_id: String,
+    pub deployment_id: String,
+    pub store_lineage: String,
+    pub redis_run_id: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FaultedRetireOutcome {
+    RedisAndAnchorRetired,
+    LocalAnchorHistoryLost,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReserveOutcome {
     Reserved,
@@ -847,6 +861,15 @@ impl Ledger {
         config: &StorageConfig,
         now: u64,
     ) -> Result<()> {
+        Self::offline_retire_faulted_with_outcome(directory, policy, config, now).map(|_| ())
+    }
+
+    pub fn offline_retire_faulted_with_outcome(
+        directory: &Path,
+        policy: &Policy,
+        config: &StorageConfig,
+        now: u64,
+    ) -> Result<FaultedRetireOutcome> {
         match config {
             StorageConfig::Sqlite => Err(LedgerError::PolicyMismatch),
             StorageConfig::Redis { socket } => {

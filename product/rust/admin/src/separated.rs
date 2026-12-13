@@ -15,7 +15,10 @@ use std::{
     time::{Duration, Instant},
 };
 use tokenforge_gateway::{Gateway, replay};
-use tokenforge_issuer::Issuer;
+use tokenforge_issuer::{
+    CoordinatorIssuerStoreObserver, FaultedRetireOutcome, Issuer, StorageConfig,
+    pinned_redis_store_identity,
+};
 use tokenforge_protocol::{self as p, Policy, runtime::Authority};
 
 type Result<T> = std::result::Result<T, &'static str>;
@@ -480,7 +483,13 @@ fn serve_control(
     Ok(())
 }
 pub fn serve_role(name: &str) -> Result<()> {
+    serve_role_with_storage(name, &StorageConfig::Sqlite)
+}
+pub fn serve_role_with_storage(name: &str, storage: &StorageConfig) -> Result<()> {
     require(["issuer", "a", "b"].contains(&name))?;
+    if name != "issuer" && !matches!(storage, StorageConfig::Sqlite) {
+        return Err("invalid-backend-for-role");
+    }
     directory(Path::new("/role-control"))?;
     let listener = UnixListener::bind("/role-control/control.sock").map_err(|_| "control-bind")?;
     fs::set_permissions(
@@ -494,13 +503,16 @@ pub fn serve_role(name: &str) -> Result<()> {
     let boot = id()?;
     let (issuer_state, gateway_state) = if name == "issuer" {
         (
-            Some(Arc::new(Mutex::new(issuer(Issuer::open_separated(
-                Path::new("/state"),
-                &policy,
-                Path::new("/issuer-key/issuer-key.der"),
-                wall()?,
-                authority.clone(),
-            ))?))),
+            Some(Arc::new(Mutex::new(issuer(
+                Issuer::open_separated_with_backend(
+                    Path::new("/state"),
+                    &policy,
+                    Path::new("/issuer-key/issuer-key.der"),
+                    storage,
+                    wall()?,
+                    authority.clone(),
+                ),
+            )?))),
             None,
         )
     } else {
@@ -793,6 +805,8 @@ struct Cluster {
     issuer_available: Arc<AtomicBool>,
     continuity: Arc<Authority>,
     issuer_enabled: Arc<AtomicBool>,
+    issuer_store: Option<Arc<Mutex<CoordinatorIssuerStoreObserver>>>,
+    issuer_store_faulted: Arc<AtomicBool>,
 }
 impl Cluster {
     fn guard(&mut self, mode: &str, deadline: u64) -> Result<()> {
@@ -965,6 +979,16 @@ impl Cluster {
                 let activation: Result<()> = (|| {
                     self.issuer
                         .call(&self.policy, &self.boot, &self.members, "activate", None)?;
+                    if let Some(observer) = &self.issuer_store
+                        && observer
+                            .lock()
+                            .map_err(|_| "issuer-store-lock")?
+                            .activate_and_pin(wall()?)
+                            .is_err()
+                    {
+                        self.issuer_store_faulted.store(true, Ordering::SeqCst);
+                        return Err("issuer-store-activation-uncertain");
+                    }
                     self.renew_members("activate")?;
                     self.active = true;
                     self.issuer
@@ -1007,18 +1031,32 @@ fn spawn_issuer_worker(
     let continuity = cluster.continuity.clone();
     let available = cluster.issuer_available.clone();
     let enabled = cluster.issuer_enabled.clone();
+    let issuer_store = cluster.issuer_store.clone();
+    let store_faulted = cluster.issuer_store_faulted.clone();
     let mut connection = gateway(replay::connect(Path::new("/redis/redis.sock")))?;
     require(gateway(replay::run_id(&mut connection))? == incarnation)?;
     std::thread::Builder::new()
         .name("issuer-authority".into())
         .spawn(move || {
             let _owner = owner;
+            let mut store_close_sent = false;
             while alive.load(Ordering::SeqCst) {
                 if !enabled.load(Ordering::SeqCst) {
                     std::thread::sleep(Duration::from_millis(50));
                     continue;
                 }
                 let start = Instant::now();
+                if store_faulted.load(Ordering::SeqCst) {
+                    available.store(false, Ordering::SeqCst);
+                    if !store_close_sent {
+                        store_close_sent = true;
+                        if let Ok(old) = peer.snapshot() {
+                            let _ = old.call(&policy, &boot, &members, "close", None);
+                        }
+                    }
+                    std::thread::sleep(Duration::from_millis(250).saturating_sub(start.elapsed()));
+                    continue;
+                }
                 let mut valid = || {
                     if !continuity.ready() || !host.ready() {
                         return false;
@@ -1037,7 +1075,22 @@ fn spawn_issuer_worker(
                         .query(&mut connection);
                     matches!(result, Ok(1)) && continuity.ready() && host.ready()
                 };
+                let check_store = || -> Result<()> {
+                    if let Some(observer) = &issuer_store {
+                        let ok = observer
+                            .lock()
+                            .map_err(|_| "issuer-store-lock")?
+                            .check_active(wall().map_err(|_| "wall")?)
+                            .is_ok();
+                        if !ok {
+                            store_faulted.store(true, Ordering::SeqCst);
+                            return Err("issuer-store-faulted");
+                        }
+                    }
+                    Ok(())
+                };
                 let result = (|| -> Result<()> {
+                    check_store()?;
                     require(valid())?;
                     let old = peer.snapshot()?;
                     if old
@@ -1046,28 +1099,46 @@ fn spawn_issuer_worker(
                     {
                         return Ok(());
                     }
+                    check_store()?;
                     require(valid())?;
                     let (new, status) =
                         Peer::discover("issuer", "/issuer-control/control.sock", &policy)?;
                     require(new.boot != old.boot && status["state"] == "ACTIVE" && valid())?;
+                    check_store()?;
                     new.call(&policy, &boot, &members, "enroll", None)?;
                     new.renew_checked(&policy, &boot, &members, &mut valid)?;
                     require(valid())?;
                     *peer.0.lock().map_err(|_| "issuer-peer")? = new;
                     Ok(())
                 })();
-                available.store(result.is_ok(), Ordering::SeqCst);
+                let is_store_fault = store_faulted.load(Ordering::SeqCst);
+                if is_store_fault {
+                    available.store(false, Ordering::SeqCst);
+                    if !store_close_sent {
+                        store_close_sent = true;
+                        if let Ok(old) = peer.snapshot() {
+                            let _ = old.call(&policy, &boot, &members, "close", None);
+                        }
+                    }
+                } else {
+                    available.store(result.is_ok(), Ordering::SeqCst);
+                }
                 std::thread::sleep(Duration::from_millis(250).saturating_sub(start.elapsed()));
             }
         })
         .map_err(|_| "issuer-worker")
 }
 pub fn offline_retire() -> Result<()> {
+    offline_retire_with_storage(&StorageConfig::Sqlite)
+}
+pub fn offline_retire_with_storage(storage: &StorageConfig) -> Result<()> {
     let _owners = offline_owners()?;
     let policy = policy()?;
-    let mut ledger = issuer(tokenforge_issuer::Ledger::open_separated(
+    let mut ledger = issuer(tokenforge_issuer::Ledger::open_with_backend(
         Path::new("/state"),
         &policy,
+        storage,
+        true,
         wall()?,
     ))?;
     if issuer(ledger.generation_state())? != "RETIRED" {
@@ -1077,6 +1148,31 @@ pub fn offline_retire() -> Result<()> {
         require(issuer(ledger.fence_complete())?)?;
     }
     println!("separated-retired; all-role-ownership-confirmed; allocation-preserved");
+    Ok(())
+}
+pub fn offline_retire_faulted_with_storage(storage: &StorageConfig) -> Result<()> {
+    let _owners = offline_owners()?;
+    let policy = policy()?;
+    let outcome = issuer(
+        tokenforge_issuer::Ledger::offline_retire_faulted_with_outcome(
+            Path::new("/state"),
+            &policy,
+            storage,
+            wall()?,
+        ),
+    )?;
+    match outcome {
+        FaultedRetireOutcome::RedisAndAnchorRetired => {
+            println!(
+                "separated-faulted-retired; all-role-ownership-confirmed; redis-records-retired"
+            );
+        }
+        FaultedRetireOutcome::LocalAnchorHistoryLost => {
+            println!(
+                "separated-faulted-history-lost; all-role-ownership-confirmed; local-anchor-sealed-history-lost"
+            );
+        }
+    }
     Ok(())
 }
 fn offline_owners() -> Result<Vec<std::fs::File>> {
@@ -1092,6 +1188,9 @@ fn offline_owners() -> Result<Vec<std::fs::File>> {
     .collect()
 }
 pub fn offline_successor() -> Result<()> {
+    offline_successor_with_storage(&StorageConfig::Sqlite)
+}
+pub fn offline_successor_with_storage(storage: &StorageConfig) -> Result<()> {
     let _owners = offline_owners()?;
     let old = policy()?;
     let next: Policy = contract(p::decode(
@@ -1122,9 +1221,11 @@ pub fn offline_successor() -> Result<()> {
             .and_then(|f| f.sync_all())
             .map_err(|_| "stage-sync")?;
     }
-    let mut ledger = issuer(tokenforge_issuer::Ledger::open_separated(
+    let mut ledger = issuer(tokenforge_issuer::Ledger::open_with_backend(
         Path::new("/state"),
         &old,
+        storage,
+        true,
         wall()?,
     ))?;
     require(issuer(ledger.fence_complete())?)?;
@@ -1133,6 +1234,9 @@ pub fn offline_successor() -> Result<()> {
     Ok(())
 }
 pub fn serve_coordinator() -> Result<()> {
+    serve_coordinator_with_storage(&StorageConfig::Sqlite)
+}
+pub fn serve_coordinator_with_storage(storage: &StorageConfig) -> Result<()> {
     directory(Path::new("/coordinator"))?;
     let lock = Arc::new(ownership(Path::new("/coordinator"), true)?);
     COORDINATOR_OWNER
@@ -1143,14 +1247,32 @@ pub fn serve_coordinator() -> Result<()> {
     let (a, _) = Peer::discover("a", "/a-control/control.sock", &policy)?;
     let (b, _) = Peer::discover("b", "/b-control/control.sock", &policy)?;
     require(a.boot != b.boot)?;
-    let (issuer, issuer_status) =
+    let (issuer_peer, issuer_status) =
         Peer::discover("issuer", "/issuer-control/control.sock", &policy)?;
     require(issuer_status["state"] == "STAGED")?;
     let members = p::hash(&contract(p::canonical(&json!([a.boot, b.boot])))?);
+    let issuer_store = match storage {
+        StorageConfig::Sqlite => None,
+        StorageConfig::Redis { socket } => {
+            let identity = issuer(pinned_redis_store_identity(
+                Path::new("/issuer-state"),
+                &policy,
+            ))?;
+            let observer = issuer(CoordinatorIssuerStoreObserver::open_staged(
+                socket,
+                &identity,
+                &policy,
+                &boot,
+                &members,
+                wall()?,
+            ))?;
+            Some(Arc::new(Mutex::new(observer)))
+        }
+    };
     let mut redis = gateway(replay::connect(Path::new("/redis/redis.sock")))?;
     gateway(replay::validate_primary(&mut redis))?;
     let incarnation = gateway(replay::run_id(&mut redis))?;
-    for peer in [&a, &b, &issuer] {
+    for peer in [&a, &b, &issuer_peer] {
         peer.call(&policy, &boot, &members, "enroll", None)?;
     }
     let mut cluster = Cluster {
@@ -1159,7 +1281,7 @@ pub fn serve_coordinator() -> Result<()> {
         members,
         a,
         b,
-        issuer: IssuerPeer(Arc::new(Mutex::new(issuer))),
+        issuer: IssuerPeer(Arc::new(Mutex::new(issuer_peer))),
         redis: Arc::new(Mutex::new(redis)),
         incarnation,
         sequence: 0,
@@ -1170,6 +1292,8 @@ pub fn serve_coordinator() -> Result<()> {
         issuer_available: Arc::new(AtomicBool::new(false)),
         continuity: Arc::new(Authority::default()),
         issuer_enabled: Arc::new(AtomicBool::new(false)),
+        issuer_store,
+        issuer_store_faulted: Arc::new(AtomicBool::new(false)),
     };
     cluster.guard("stage", 0)?;
     let alive = Arc::new(AtomicBool::new(true));

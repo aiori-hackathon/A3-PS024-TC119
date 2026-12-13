@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {request as httpRequest} from 'node:http';
 import {FiveClientController,validateAction} from './five-client-controller.mjs';
-import {createControlServer} from './serve-five-clients.mjs';
+import {createControlServer,parseServeArgs} from './serve-five-clients.mjs';
 let checks=0;const check=(name,ok)=>{assert.ok(ok,name);checks++;};
 function fixture(){
   let now=10000;const allocation=[0,0,0,0,0],wallet=[0,0,0,0,0],denials=[0,0,0,0,0];let delivered=0,ended=false,observationFails=false,actorFails=false,accessUncertain=false;
@@ -97,4 +97,18 @@ try{
   check('state serialization omits credentials',!JSON.stringify(h.controller.snapshot()).includes('test-public-ca')&&!JSON.stringify(h.controller.snapshot()).includes('codes'));
 }finally{await service.close();}
 check('server unsubscribes its observer on close',h.controller.listeners.size===0);
+check('CLI defaults to sqlite',parseServeArgs([]).issuerStorage==='sqlite'&&parseServeArgs(['--issuer-storage','sqlite']).issuerStorage==='sqlite');
+check('CLI selects opt-in redis',parseServeArgs(['--issuer-storage','redis']).issuerStorage==='redis');
+assert.throws(()=>parseServeArgs(['--issuer-storage','mysql']));assert.throws(()=>parseServeArgs(['--unknown']));assert.throws(()=>parseServeArgs(['--binaries-dir','../escape']));checks+=3;
+const rf=fixture();rf.runtime.issuerRedis={name:'issuer-redis'};let observedArgs=null,issuerRunning=true,issuerAvailable=true;
+rf.runtime.control=async()=>({state:'ACTIVE',issuer_available:issuerAvailable});
+rf.runtime.observeNetwork=async opts=>{observedArgs=opts;return {origin_arrivals:0,origin_served:0,origin_active:0,spends:0};};
+rf.runtime.inspect=async name=>({State:{Running:(name==='issuer'||name==='issuer-redis')?issuerRunning:true}});
+const rc=new FiveClientController({issuerStorage:'redis',runtimeFactory:()=>rf.runtime,now:()=>10000});
+check('redis controller defaults immutable storage label',rc.snapshot().issuer_storage==='redis');
+rc.submit({action:'start'});await rc.job;await rc.diagnostics;
+check('redis controller observes 15th role',rc.snapshot().members?.processes?.['issuer-redis']===true&&observedArgs?.allowIssuerOutage===true);
+issuerRunning=false;issuerAvailable=false;await act(rc,{action:'observe'});
+check('degraded issuer outage preserves ACTIVE authority and shows issuer/issuer-redis unavailable',rc.snapshot().phase==='RUNNING'&&rc.snapshot().members?.authority==='ACTIVE'&&rc.snapshot().members?.issuer_available===false&&rc.snapshot().members?.processes?.['issuer']===false&&rc.snapshot().members?.processes?.['issuer-redis']===false);
+await rc.close();
 console.log(JSON.stringify({suite:'five-client-control',checks,passed:true,scope:'state machine and local HTTP contract; real browser/container acceptance is separate'}));

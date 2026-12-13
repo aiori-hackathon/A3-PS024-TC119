@@ -13,8 +13,11 @@ mod storage;
 #[cfg(feature = "storage-measurement")]
 pub mod storage_measurement;
 pub use ledger::{
-    Allocation, BackendDetails, IssuerStoreExpectation, IssuerStoreObservation, Ledger,
-    LedgerError, ReserveOutcome, Result, StorageBackendKind, StorageConfig, StorageStatus,
+    Allocation, BackendDetails, FaultedRetireOutcome, IssuerStoreExpectation,
+    IssuerStoreObservation, Ledger, LedgerError, RedisStoreIdentity, ReserveOutcome, Result,
+    StorageBackendKind, StorageConfig, StorageStatus,
 };
-pub use redis_store::coordinator_issuer_store_check;
+pub use redis_store::{
+    CoordinatorIssuerStoreObserver, coordinator_issuer_store_check, pinned_redis_store_identity,
+};
 pub use signer::{Issuer, Signer, generate_key};

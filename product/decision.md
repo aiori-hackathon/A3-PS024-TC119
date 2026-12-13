@@ -823,3 +823,46 @@ unimplemented design and contract before Step 2 implementation:
   and non-empty `unixsocket`, documented standalone `numkeys = 0` `EVAL` scope,
   and qualified `maxmemory <= 70%` headroom as OOM-risk reduction rather than
   kernel OOM immunity.
+
+### T07 Step 3 — Opt-in 15-container coordinator, Compose & five-client integration (13 December 2026)
+
+- **Default preserved vs. opt-in 15-container topology:** Retained **14-container
+  SQLite WAL/FULL** (`--issuer-storage sqlite`) as the default local runtime and
+  offline kit target, and wired `--issuer-storage redis` cleanly across `tokenforge-issuer`,
+  `tokenforge-admin` (`separated.rs` & CLI), `separated-fixture`, `separated-runtime.mjs`,
+  `five-client-runtime.mjs`, `five-client-controller.mjs`, `serve-five-clients.mjs`, and
+  `product/control/{index.html,control.js}`. Adding `issuer-redis` brings opt-in
+  Redis runs to **15 long-running containers** using isolated builds under
+  `product/rust/target/step3-redis/debug/` so `product/rust/target/debug/` stays untouched;
+  `runtime_migration_implemented` remains `false`.
+- **Preflight `map_fatal` `?` fix (`redis_store.rs`):** Eliminated three live read-path
+  early `?` returns (`is_managed`, `generation_state`, `allocation`) by routing decode/I/O
+  errors inside `.and_then(...)` into `self.map_fatal(...)` so read failures latch terminal
+  storage faults identically across read and write calls, covered by mock RESP unit tests.
+- **Socket & state mount boundaries (`separated-runtime.mjs`):** Added dedicated
+  `issuer-redis` (`--port 0 --unixsocket /issuer-redis/redis.sock --unixsocketperm 600 --save "" --appendonly no --maxmemory 33554432 --maxmemory-policy noeviction --databases 1 --protected-mode yes`,
+  started before provisioning creates the store). Mounted `/issuer-redis` ONLY on
+  `issuer-redis`, `issuer`, `coordinator`, and ephemeral offline maintenance containers,
+  mounted `/issuer-state:ro` ONLY on `coordinator` so it reads pinned
+  `RedisStoreIdentity` (`store_lineage`, `deployment_id`, `redis_run_id`), and kept replay
+  `/redis` strictly unmounted from `issuer` and `issuer-redis`.
+- **Isolated coordinator continuity & partial-outage independence (`admin/src/separated.rs`, `issuer`):**
+  Wired `CoordinatorIssuerStoreObserver` into `serve_coordinator_with_storage`, `activate`,
+  and `spawn_issuer_worker` on its dedicated `/issuer-redis/redis.sock` client separate from
+  `Cluster::tick()` gateway/replay renewals. Clean `issuer` stop/restart under a continuous
+  store closes `issuer_available=false` while gateways A/B stay `ACTIVE` for existing tokens,
+  then reattaches cleanly once continuity checks (`pending_mutation` absent, `faulted='0'`,
+  matching `run_id`/`store_lineage`, `write_seq >= observed_write_seq`) pass. Replacement/lost
+  `issuer-redis` latches `issuer_available=false` permanently, prevents honest `fence` from
+  faking issuer retirement (`fence_complete=false`), blocks healthy `offline_retire`, and seals
+  explicit `retire-faulted-separated-after-stop --storage-backend redis --redis-socket ...`
+  after confirming all 5 role `flock` stops (`local-anchor-sealed-history-lost` vs `redis-records-retired`).
+- **Controller outage observability & retry preservation (`five-client-runtime.mjs`, `egress-client.mjs`):**
+  Separated `coreServiceIdentity()` (`a`, `b`, `origin`, `redis`, `coordinator`) and
+  `observeNetwork({ allowIssuerOutage: true })` so `issuer` / `issuer-redis` stops render as
+  degraded `'Unavailable'` while gateways stay live, and marked transient `503 ADMISSION_UNAVAILABLE`
+  in `egress-client.mjs` as retryable (`'same-issuance'`) instead of poisoning `pending.terminal`
+  (`400`/`403`/`409`/`410` remain non-retryable).
+- **UI & verification limits:** Controller snapshot JSON/SSE, CLI `--issuer-storage redis`
+  flag checks, and headless Docker integration verified end-to-end; live interactive desktop
+  browser click-through of the added `issuer-redis` badge stays deferred to Step 6 rehearsal.
