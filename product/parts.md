@@ -2002,3 +2002,24 @@ rolling authentication regression passed with all 3 auth checks. One pre-existin
 private process helper remains intentionally ignored. Generated-schema consistency
 and whitespace checks pass. Real separated-topology rollover acceptance is pending
 below; synthetic checks do not substitute for it.
+
+### T08b real acceptance closeout
+
+`check-five-rolling.mjs` passed all 13 assertions at clean runtime source
+`7321ec99239aac77795824a8064d836909017d2a`. The receipt is
+`product/evidence/five-rolling-1797157414350/report.json`; its exact public copy
+and SHA-256 are committed under `product/docs/rolling-window-acceptance.*`.
+Independent arrivals / served / spends: 13 / 13 / 13, with zero active origin
+work, common proxy exit, unchanged six backend process identities and confirmed
+fence/cleanup. The real boundary permitted a new A allowance while an old B token
+remained usable; B's combined old/new wallet was also exercised. No source changed
+during the run. The final Chrome synthetic-UI check passed all 7 assertions.
+The current checkout is updated; the immutable T06 kit/video remain unchanged and
+are explicitly documented as the older fixed-window fallback.
+
+Final quality check: workspace Clippy `--all-targets -- -D warnings` passed.
+Its one nested-if style finding was corrected without changing the expiration
+condition. The real receipt remains explicitly bound to source 7321ec9; no new
+live result is claimed for a lint-only source edit. Local binaries are refreshed
+before opening the updated demo. The old stopped controller was replaced only
+after its completed fence/removal state was checked; its kit remains a fallback.

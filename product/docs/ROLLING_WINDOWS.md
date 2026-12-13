@@ -136,3 +136,19 @@ a bounded JSON receipt and checksum under `product/evidence/five-rolling-*`.
 Synthetic controller/contract/SDK checks are labelled separately from that run.
 The frozen T06 kit and its receipts remain valid for their original fixed-window
 implementation, not evidence that this new extension passed.
+## Recorded acceptance — 13 December 2026
+
+The real run at source `7321ec99239aac77795824a8064d836909017d2a` passed all
+13 assertions with a clean source tree. Its [original public receipt](rolling-window-acceptance.json)
+and [checksum](rolling-window-acceptance.sha256) are preserved byte-for-byte.
+A delivered 6 resources over two quota periods, B delivered 7 using old and new
+tokens, and independent origin arrivals / handled resources / Redis spends were
+13 / 13 / 13. The observed issuer, two gateways, resource, Redis and coordinator
+process identities stayed unchanged. All five clients retained the shared proxy
+path. The test then confirmed fencing and removal of its owned resources.
+
+Chrome UI checks use a separately labelled synthetic runtime to verify streaming,
+input preservation, slow-observation independence and automatic displayed token
+expiry. They do not substitute for the real cryptographic/container receipt.
+Rebuilding the frozen offline kit and refreshing its recorded video are separate
+delivery tasks; the old kit remains the fixed-window fallback.

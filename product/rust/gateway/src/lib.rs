@@ -272,10 +272,12 @@ impl Gateway {
         let deadline = Instant::now() + Duration::from_secs(2);
         let now = self.time()?;
         p::validate_nonce_request(request, &self.policy)?;
-        if let Some(c) = &request.token_context {
-            if now >= c.expires_ms {
-                return Err(GatewayError::Expired);
-            }
+        if request
+            .token_context
+            .as_ref()
+            .is_some_and(|c| now >= c.expires_ms)
+        {
+            return Err(GatewayError::Expired);
         }
         p::validate_token_context(&self.policy, request.token_context.as_ref(), Some(now))?;
         self.replay.check(now, deadline).inspect_err(|e| {
