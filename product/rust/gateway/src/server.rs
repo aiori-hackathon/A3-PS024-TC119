@@ -137,6 +137,7 @@ async fn dispatch(
     state: State,
 ) -> std::result::Result<Reply, Infallible> {
     let error = |reason| {
+        p::demo_events::emit(p::demo_events::Step::RequestRefused);
         let counter = match reason {
             GatewayError::Invalid => Some(Counter::InvalidRefused),
             GatewayError::Denied => Some(Counter::ProofRefused),
@@ -185,6 +186,7 @@ async fn dispatch(
         Ok(Ok(body)) => body.to_bytes(),
         _ => return Ok(error(GatewayError::Invalid)),
     };
+    p::demo_events::emit(p::demo_events::Step::RequestReceived);
     // Connection/body limits bound readers independently. Slow peers must not
     // occupy cryptographic capacity before a complete bounded body exists.
     let permit = match state.worker.clone().try_acquire_owned() {
@@ -208,6 +210,7 @@ async fn dispatch(
                     receipt,
                     &state.origin,
                 ))?;
+                p::demo_events::emit(p::demo_events::Step::ResourceReceived);
                 return Ok((resource, true));
             }
         };

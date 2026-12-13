@@ -18,7 +18,8 @@ function fixture(){
     if(op==='status')return {available:wallet[i],state:now>=900000?'expired':'ready',pending:false};
     if(op==='alias'){wallet[i]=0;return {configured:true};}
     if(op==='acquire'){if(allocation[i])return ++denials[i]>1?{accepted:false,admission_status:null,reason:'PENDING_OPERATION_REFUSED'}:{accepted:false,admission_status:403};allocation[i]=5;wallet[i]=5;return {accepted:true,count:5};}
-    if(op==='try-read'){if(accessUncertain)return {delivered:false,reason:'RESOURCE_OUTCOME_UNCERTAIN'};if(!wallet[i])return {delivered:false,reason:'WALLET_EMPTY'};wallet[i]--;delivered++;return {delivered:true};}
+    if(op==='try-read'){if(accessUncertain)return {delivered:false,reason:'RESOURCE_OUTCOME_UNCERTAIN'};if(!wallet[i])return {delivered:false,reason:'WALLET_EMPTY'};wallet[i]--;delivered++;return {delivered:true,resource:'TokenForge protected research brief'};}
+    if(op==='holder-check')return {refused:true};
     throw Error('unexpected test operation');
   }}));
   const controller=new FiveClientController({runtimeFactory:()=>runtime,now:()=>now});
@@ -46,6 +47,12 @@ const stopFailure=fixture();await act(stopFailure.controller,{action:'start'});s
 s=await act(stopFailure.controller,{action:'stop'});check('incomplete fence cannot look stopped',s.phase==='UNCERTAIN'&&!s.cleanup.fence&&s.cleanup.removed);
 const u=fixture();await act(u.controller,{action:'start'});u.uncertainAccess();s=await act(u.controller,{action:'access',client:'A',count:51});
 check('uncertain dispatch not retried',s.events.filter(e=>e.result==='ACCESS_UNCERTAIN').length===1&&s.clients[0].uncertain===1);await u.controller.close();
+const hp=fixture();await act(hp.controller,{action:'start'});s=await act(hp.controller,{action:'holder-check'});
+check('holder check needs independent no-spend and owner delivery',s.holder_check.state==='PASS'&&s.holder_check.evidence.after_probe.spends===0&&s.holder_check.evidence.after_owner.spends===1);
+check('resource panel receives actual actor response',s.resource.body==='TokenForge protected research brief'&&s.resource.client==='E');await hp.controller.close();
+const badProbe=fixture();await act(badProbe.controller,{action:'start'});const original=badProbe.runtime.clients[4].call;
+badProbe.runtime.clients[4].call=async op=>{if(op==='holder-check'){await original('try-read');return {refused:true};}return original(op);};
+s=await act(badProbe.controller,{action:'holder-check'});check('client refusal claim cannot hide an origin arrival',s.holder_check.state==='INCONCLUSIVE'&&s.holder_check.owner===null);await badProbe.controller.close();
 const slow=fixture();await act(slow.controller,{action:'start'});let release,observations=0;
 slow.runtime.observeNetwork=()=>{observations++;return observations===1?new Promise(done=>{release=()=>done({origin_arrivals:0,origin_served:0,origin_active:0,spends:0});}):Promise.resolve({origin_arrivals:0,origin_served:0,origin_active:0,spends:0});};
 slow.controller.submit({action:'acquire',client:'A'});await slow.controller.job;

@@ -1,4 +1,5 @@
 //! Canonical holder-v2 messages. Validation is not authorization or a spend claim.
+pub mod demo_events;
 mod models;
 pub mod runtime;
 pub mod telemetry;

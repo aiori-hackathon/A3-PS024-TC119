@@ -6,13 +6,16 @@ import {readFile,mkdir,unlink} from 'node:fs/promises';
 import {SeparatedRuntime,docker,context,root,node,common,bind} from './separated-runtime.mjs';
 import {attachJsonLineRpc} from './actor-rpc.mjs';
 import {packaged} from './five-package-config.mjs';
+import {FiveCompose} from './five-compose.mjs';
 const tlsImage=packaged?.images.tls.reference??'tokenforge-product-tls:finals',cryptoImage=packaged?.images.runtime.reference??'tokenforge-product:finals';
 export class FiveClientRuntime extends SeparatedRuntime {
   constructor(options={}) {
     super('five-clients',{...options,provision:options.rolling===true?'provision-network-rolling':'provision-network',appOrigin:'https://app.localhost:8443'});
     this.deferCoordinator=true; // Stage network actors before starting safety leases.
+    this.demoEvents=options.demoEvents!==false;
     this.nativeBrowserProbe=options.nativeBrowserProbe===true;this.beforeActivate=options.beforeActivate;
     this.prefix=this.prefix.replace('t03','t04');this.volume=this.prefix+'-state';
+    if(options.compose!==false)this.compose=new FiveCompose({prefix:this.prefix,root,docker});
     this.networks=[];this.clients=[];this.bundle='product/.runtime/'+this.prefix+'-client.mjs';
     if(packaged)this.bundle='product/control/client-bundle.mjs';
   }
@@ -28,8 +31,9 @@ export class FiveClientRuntime extends SeparatedRuntime {
   async createNetworkService(role,network,image,mounts,args,{interactive=false,alias=role}={}) {
     const name=this.prefix+'-'+role;this.names.push(name);
     const limits=common().filter(value=>value!=='--network=none');
-    await docker('create','--name',name,'--label','tokenforge.owner='+this.prefix,
-      ...(interactive?['-i']:[]),...limits,...(role==='proxy'&&this.nativeBrowserProbe?['--publish','127.0.0.1::8080']:[]),'--network',network,'--network-alias',alias,...mounts,image,...args);
+    const options=[...(interactive?['-i']:[]),...limits,...(role==='proxy'&&this.nativeBrowserProbe?['--publish','127.0.0.1::8080']:[]),'--network',network,'--network-alias',alias,...mounts];
+    if(this.compose)await this.compose.create(name,options,image,args);
+    else await docker('create','--name',name,'--label','tokenforge.owner='+this.prefix,...options,image,...args);
     if(!interactive){await docker('start',name);return {name};}
     const child=spawn('docker',[...context,'start','--attach','--interactive',name],{stdio:['pipe','pipe','pipe']});
     child.stderr.resume();this.children.push(child);
@@ -73,9 +77,10 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
     await docker('exec',this.tls.name,'nginx','-t');
     const proxyNetwork=this.nativeBrowserProbe?await this.network('native-browser-probe',{internal:false}):this.clientNetworks[0];
     this.stage='proxy';this.proxy=await this.actor('proxy',proxyNetwork,'product/scripts/egress-network.mjs',['proxy','--direct-tls'],true);
-    if(this.nativeBrowserProbe)await docker('network','connect','--alias','proxy',this.clientNetworks[0],this.proxy.name);
-    await docker('network','connect',this.egress,this.proxy.name);
-    for(const net of this.clientNetworks.slice(1))await docker('network','connect','--alias','proxy',net,this.proxy.name);
+    const connect=(network,alias)=>this.compose?this.compose.connect(this.proxy.name,network,alias):docker('network','connect',...(alias?['--alias',alias]:[]),network,this.proxy.name);
+    if(this.nativeBrowserProbe)await connect(this.clientNetworks[0],'proxy');
+    await connect(this.egress);
+    for(const net of this.clientNetworks.slice(1))await connect(net,'proxy');
     this.stage='clients';for(const [i,name]of ['a','b','c','d','e'].entries())this.clients.push(await this.actor('client-'+name,this.clientNetworks[i],this.bundle));
     this.tlsIp=(await this.inspect(this.tls.name)).NetworkSettings.Networks[this.egress].IPAddress;
     this.proxyIp=(await this.inspect(this.proxy.name)).NetworkSettings.Networks[this.egress].IPAddress;

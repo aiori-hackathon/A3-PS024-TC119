@@ -7,6 +7,13 @@ function render(s){if(snapshot&&s.revision<snapshot.revision)return;snapshot=s;c
   $('start').disabled=!streamHealthy||s.phase!=='IDLE'||s.busy;$('stop').disabled=!streamHealthy||['IDLE','STOPPED'].includes(s.phase)||s.busy||s.cleanup.removed;
   $('observe').disabled=!streamHealthy||!['RUNNING','EXPIRED','FENCED'].includes(s.phase)||s.busy;
   const live=streamHealthy&&s.phase==='RUNNING'&&!s.busy;$('access').disabled=!live;$('alias').disabled=!live||s.clients[0].available!==0;
+  $('holder-check').disabled=!live;
+  const resource=s.resource;
+  $('resource-body').hidden=!resource?.body;$('resource-body').textContent=resource?.body??'';
+  $('resource-status').textContent=resource?.body?(resource.last_outcome==='RESOURCE_DELIVERED'?'Received by client '+resource.client+' at '+new Date(resource.received_at).toLocaleTimeString():'Previously received by client '+resource.client+' · latest attempt: '+resource.last_outcome):'No resource response received yet.';
+  const hc=s.holder_check;
+  $('compose-project').hidden=!s.compose_project;$('compose-project').textContent=s.compose_project?'Docker Compose project: '+s.compose_project:'';
+  $('holder-result').textContent=hc?hc.state+'\nUnrelated key: '+(hc.probe??'pending')+'\nOwner: '+(hc.owner??'pending')+(hc.evidence?'\n\nOrigin arrivals / spends\nBefore: '+hc.evidence.before.origin_arrivals+' / '+hc.evidence.before.spends+'\nAfter probe: '+hc.evidence.after_probe.origin_arrivals+' / '+hc.evidence.after_probe.spends+'\nAfter owner: '+(hc.evidence.after_owner?.origin_arrivals??'?')+' / '+(hc.evidence.after_owner?.spends??'?'):''):'Ready when services are running.';
   for(const [id,key]of [['arrivals','origin_arrivals'],['served','origin_served'],['spends','spends']])$(id).textContent=s.observation?.[key]??'—';
   $('egress').textContent=s.observation?(s.observation.common_egress?'Same for A–E':'Unconfirmed'):'—';
   $('observation-age').textContent=s.observed_at?'Observed '+new Date(s.observed_at).toLocaleTimeString()+'. Counters show the last independent observation.':'Independent observations unavailable';
@@ -15,7 +22,8 @@ function render(s){if(snapshot&&s.revision<snapshot.revision)return;snapshot=s;c
     const b=text('button',c.pending&&c.state==='issuance-retry-available'?'Retry retained issuance':'Get allowance');b.disabled=!live||c.state==='unavailable';b.addEventListener('click',()=>action({action:'acquire',client:c.label}));card.append(b);return card;}));
   const names={a:'Gateway A',b:'Gateway B',issuer:'Rust issuer',origin:'Protected resource',redis:'Shared replay Redis',coordinator:'Lifecycle coordinator'};
   $('members').replaceChildren(...(s.members?[...Object.entries(s.members.processes).map(([k,v])=>{const row=text('div','');row.append(text('span',names[k]),text('span',v?'Process running':'Unavailable',v?'good':'warn'));return row;}),text('p','Observed authority: '+s.members.authority+' · issuer '+(s.members.issuer_available?'available':'unavailable'))]:[text('p','No current service observation')]));
-  $('events').replaceChildren(...[...s.events].reverse().map(e=>{const row=text('tr','');for(const v of [new Date(e.at).toLocaleTimeString(),e.client??'—',e.action,e.result+(e.request?' ('+e.request+'/'+e.total+')':'')])row.append(text('td',v));return row;}));tick();
+  const stages={holder_key_prepared:'Fresh holder key prepared',challenge_received:'Gateway challenge received',request_blinded:'Token request blinded',allowance_registered:'Allowance registered',issuance_response_received:'Issuer response received',tokens_finalized:'Tokens finalized in wallet',nonce_received:'Fresh nonce received',holder_proof_created:'Owner proof signed',unrelated_proof_created:'Unrelated-key proof created',unrelated_proof_refused:'Unrelated-key proof refused',resource_response_received:'Resource response received',request_received:'Request received',challenge_prepared:'Challenge prepared',nonce_prepared:'Fresh nonce prepared',proof_verified:'Holder proof verified',claim_confirmed:'Atomic spend confirmed',request_refused:'Request refused',origin_request_received:'Protected request received',resource_prepared:'Resource response prepared',resource_received:'Origin response received',grant_registered:'Grant registered',issuance_completed:'Issuance completed'};
+  $('events').replaceChildren(...[...s.events].reverse().map(e=>{const row=text('tr','');for(const v of [new Date(e.emitted_at??e.at).toLocaleTimeString(),e.source==='client'?'Client '+e.client:names[e.source]??e.source??e.client??'Controller',e.action,(stages[e.result]??e.result)+(e.request?' ('+e.request+'/'+e.total+')':'')+(e.dropped?' · dropped '+e.dropped:'')])row.append(text('td',v));return row;}));tick();
 }
 function tick(){
   const now=Date.now()+delta;
@@ -30,11 +38,12 @@ function tick(){
   $('clocks').textContent=r?'Quota: '+r.quota_period_ms/1000+'s · Voucher: '+r.voucher_ttl_ms/1000+'s after registration · Token: '+r.token_ttl_ms/1000+'s from preparation. Old valid tokens can overlap a new allowance.':'Legacy fixed window';
   snapshot.clients.forEach((c,i)=>{if(c.available!==null&&c.token_expiries_ms){const count=c.token_expiries_ms.filter(t=>t>now).length;const wallet=document.querySelectorAll('.client .wallet')[i];if(wallet)wallet.textContent=String(count);if(i===0&&streamHealthy&&snapshot.phase==='RUNNING'&&!snapshot.busy)$('alias').disabled=count!==0;}});
   if(r&&streamHealthy&&snapshot.phase==='RUNNING'&&!snapshot.busy&&snapshot.last==='ALLOWANCE_REFUSED'&&Date.parse(snapshot.events.at(-1)?.at??'')<boundary-r.quota_period_ms)$('notice').textContent='New quota period active. Get allowance to continue.';
-  if(!horizonLeft){$('access').disabled=true;$('alias').disabled=true;for(const button of document.querySelectorAll('.client button'))button.disabled=true;}
+  if(!horizonLeft){$('access').disabled=true;$('alias').disabled=true;$('holder-check').disabled=true;for(const button of document.querySelectorAll('.client button'))button.disabled=true;}
 }
-async function refresh(){try{render(await api('/api/state'));}catch(error){$('notice').textContent=error.message;for(const id of ['start','stop','observe','access','alias'])$(id).disabled=true;}}
+async function refresh(){try{render(await api('/api/state'));}catch(error){$('notice').textContent=error.message;for(const id of ['start','stop','observe','access','alias','holder-check'])$(id).disabled=true;}}
 $('start').addEventListener('click',()=>action({action:'start'}));$('stop').addEventListener('click',()=>action({action:'stop'}));$('observe').addEventListener('click',()=>action({action:'observe'}));
 $('alias').addEventListener('click',()=>action({action:'alias',client:'A'}));$('access').addEventListener('click',()=>{if(!$('count').reportValidity())return;action({action:'access',client:$('selected').value,count:Number($('count').value)});});
+$('holder-check').addEventListener('click',()=>action({action:'holder-check'}));
 $('receipt').addEventListener('click',async()=>{try{const r=await api('/api/receipt');$('receipt-result').hidden=false;$('receipt-result').textContent=r.recorded?'RECORDED · '+r.at+'\nSource '+r.source.commit+' (development receipt)\nFive clients / one proxy / two gateways\nGateway A: '+r.routing.a+' · B: '+r.routing.b+' delivered\nFinal origin / handled / spends: '+[r.events.at(-1).origin_arrivals,r.events.at(-1).origin_served,r.events.at(-1).spends].join(' / '):'No verified complete topology receipt available.';}catch(error){$('notice').textContent=error.message;}});
 $('security').addEventListener('click',async()=>{try{const r=await api('/api/security');$('security-result').hidden=false;$('security-result').textContent=r.recorded?'RECORDED COMPONENT VALIDATION\n'+r.at+' · source '+r.source_commit+'\n'+r.scope+'\n\n'+r.checks.map(n=>'PASS · '+n).join('\n'):'No complete, checksum-verified component receipt available.';}catch(error){$('notice').textContent=error.message;}});
 try{const key=location.hash.slice(1);if(key){history.replaceState(null,'','/');await api('/api/session',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key})});}await refresh();}catch{$('notice').textContent='Open the private operator link printed by the controller.';}
@@ -42,6 +51,6 @@ try{const key=location.hash.slice(1);if(key){history.replaceState(null,'','/');a
 // it never repeats an acquisition or resource request.
 const updates=new EventSource('/api/events');
 updates.addEventListener('state',event=>{try{streamHealthy=true;render(JSON.parse(event.data));}catch{updates.onerror();}});
-updates.onerror=()=>{streamHealthy=false;$('notice').textContent='Live updates reconnecting…';for(const id of ['start','stop','observe','access','alias'])$(id).disabled=true;for(const button of document.querySelectorAll('.client button'))button.disabled=true;};
+updates.onerror=()=>{streamHealthy=false;$('notice').textContent='Live updates reconnecting…';for(const id of ['start','stop','observe','access','alias','holder-check'])$(id).disabled=true;for(const button of document.querySelectorAll('.client button'))button.disabled=true;};
 window.addEventListener('pagehide',()=>updates.close(),{once:true});
 setInterval(tick,1000);

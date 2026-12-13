@@ -48,6 +48,9 @@ fn dispatch(
 ) -> Response<Full<Bytes>> {
     let resource = !observations_only && request.uri().path() == "/v2/private/resource";
     if resource {
+        tokenforge_protocol::demo_events::emit(
+            tokenforge_protocol::demo_events::Step::OriginRequestReceived,
+        );
         // Count before validation so a refused arrival cannot hide forwarding.
         counts.received.fetch_add(1, Ordering::SeqCst);
         if !active.swap(true, Ordering::SeqCst) {
@@ -81,6 +84,9 @@ fn dispatch(
         (403, b"ACCESS_DENIED".to_vec(), "text/plain")
     } else if resource {
         counts.served.fetch_add(1, Ordering::SeqCst);
+        tokenforge_protocol::demo_events::emit(
+            tokenforge_protocol::demo_events::Step::ResourcePrepared,
+        );
         (
             200,
             b"TokenForge protected research brief".to_vec(),

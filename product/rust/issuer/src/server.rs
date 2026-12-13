@@ -214,10 +214,15 @@ async fn handle(
         let mut issuer = state.issuer.lock().map_err(|_| LedgerError::Faulted)?;
         if private {
             let request = protocol::decode::<RegisterGrant>(&body)?;
-            Ok(protocol::encode(&issuer.register(&request, now()?)?)?)
+            let ack = issuer.register(&request, now()?)?;
+            protocol::demo_events::emit(protocol::demo_events::Step::GrantRegistered);
+            Ok(protocol::encode(&ack)?)
         } else {
             let request = protocol::decode::<IssueRequest>(&body)?;
-            Ok(protocol::encode(&issuer.issue(&request, now)?)?)
+            protocol::demo_events::emit(protocol::demo_events::Step::RequestReceived);
+            let result = issuer.issue(&request, now)?;
+            protocol::demo_events::emit(protocol::demo_events::Step::IssuanceCompleted);
+            Ok(protocol::encode(&result)?)
         }
     })
     .await;

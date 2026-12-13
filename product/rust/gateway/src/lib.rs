@@ -265,6 +265,7 @@ impl Gateway {
             )?),
         };
         self.metrics.add(p::telemetry::Counter::PrepareAccepted, 1);
+        p::demo_events::emit(p::demo_events::Step::ChallengePrepared);
         Ok(response)
     }
     pub fn nonce(&self, request: &NonceRequest) -> Result<Nonce> {
@@ -309,6 +310,7 @@ impl Gateway {
         };
         let mac = p::mac(&self.nonce_key, &p::nonce_input(&body)?)?;
         self.metrics.add(p::telemetry::Counter::NonceAccepted, 1);
+        p::demo_events::emit(p::demo_events::Step::NoncePrepared);
         Ok(Nonce { body, mac })
     }
     pub fn authorize(&self, request: &RedeemRequest) -> Result<ClaimReceipt> {
@@ -356,6 +358,7 @@ impl Gateway {
             now,
         )?;
         verification.success();
+        p::demo_events::emit(p::demo_events::Step::ProofVerified);
         drop(verification);
         let mut claim = self.metrics.timer(p::telemetry::Stage::Claim);
         self.replay
@@ -372,6 +375,7 @@ impl Gateway {
                 }
             })?;
         claim.success();
+        p::demo_events::emit(p::demo_events::Step::ClaimConfirmed);
         self.metrics.add(p::telemetry::Counter::ClaimsConfirmed, 1);
         Ok(ClaimReceipt {
             deadline,

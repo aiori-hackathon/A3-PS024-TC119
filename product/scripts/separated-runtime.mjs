@@ -8,6 +8,7 @@ import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {packaged} from './five-package-config.mjs';
+import {parseServiceEvent} from './demo-events.mjs';
 const execute=promisify(execFile);
 export const context=process.platform==='win32'?['--context','desktop-linux']:[];
 export const docker=(...args)=>execute('docker',[...context,...args],{timeout:45000,maxBuffer:131072});
@@ -25,7 +26,11 @@ export class SeparatedRuntime {
   async helper(action,mounts){return docker('run','--rm',...common(),...bin(),...mounts,packaged?.images.operator.reference??rust,'/binaries/examples/separated-fixture',action);}
   async start(role,image,mounts,command,marker,interactive=false){
     const name=this.prefix+'-'+role+(this.nextGeneration?'-next':'');this.names.push(name);
-    const child=spawn('docker',[...context,'run','--name',name,'--label','tokenforge.owner='+this.prefix,'--stop-signal=SIGINT',...(interactive?['-i']:[]),...common(!interactive),...mounts,image,...command],{stdio:[interactive?'pipe':'ignore','pipe','pipe']});
+    const demo=this.demoEvents&&['a','b','issuer','origin'].includes(role)?['--env','TF_DEMO_SERVICE='+role]:[];
+    const options=['--stop-signal=SIGINT',...(interactive?['-i']:[]),...common(!interactive),...demo,...mounts];
+    if(this.compose)await this.compose.create(name,options,image,command);
+    const child=spawn('docker',[...context,...(this.compose?['start','--attach',...(interactive?['--interactive']:[]),name]:['run','--name',name,'--label','tokenforge.owner='+this.prefix,...options,image,...command])],{stdio:[interactive?'pipe':'ignore','pipe','pipe']});
+    if(demo.length)createInterface({input:child.stderr}).on('line',line=>{const event=parseServiceEvent(line,role);if(event)try{this.onServiceEvent?.(event);}catch{/* Telemetry is optional. */}});
     this.children.push(child);let out='';
     await new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>reject(Error(role+' readiness timeout')),30000);

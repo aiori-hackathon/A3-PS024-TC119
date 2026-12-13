@@ -11,6 +11,7 @@ import * as c from '../web/src/protocol.ts';
 
 const allowed=new Set(['app.localhost:8443','issuer.localhost:8443','gateway.localhost:8443']);
 let ca,policy,client,cookie='',csrf='',configured=false,busy=false,anonymousCredentials=0,tlsVerified=0,testSni,lastAdmissionStatus=null;
+let progressId=0;const onEvent=stage=>{if(progressId)console.log(JSON.stringify({id:progressId,event:stage}));};
 const egressPeers=new Set(),gatewayPeers=new Set();
 const gatewayDeliveries={a:0,b:0};let nonceGateway,crossGatewayReads=0;
 
@@ -91,7 +92,7 @@ async function probeDirect(host,port){return new Promise(resolvePromise=>{let do
 async function command(op,input){
   if(op==='setup'){
     if(configured||!input||Object.keys(input).sort().join(',')!=='ca,code,policy')throw Error('invalid setup');
-    ca=input.ca;policy=input.policy;await login(input.code);client=await createClient({policy});configured=true;return {configured:true};
+    ca=input.ca;policy=input.policy;await login(input.code);client=await createClient({policy,onEvent});configured=true;return {configured:true};
   }
   if(op==='transport-init'){
     if(configured||!input||Object.keys(input).sort().join(',')!=='ca,policy')throw Error('invalid init');ca=input.ca;policy=input.policy;return {configured:true};
@@ -121,11 +122,14 @@ async function command(op,input){
   if(op==='status')return {...client.status};
   if(op==='alias'){
     if(!input||Object.keys(input).join(',')!=='code'||client.status.available!==0)throw Error('invalid alias');
-    client.dispose();await login(input.code);client=await createClient({policy});return {configured:true};
+    client.dispose();await login(input.code);client=await createClient({policy,onEvent});return {configured:true};
   }
   if(op==='try-read'){
-    try {const data=await client.readResource();return {delivered:data==='TokenForge protected research brief',remaining:client.status.available,reason:null};}
+    try {const data=await client.readResource();return {delivered:data==='TokenForge protected research brief',resource:data.length<=4096?data:null,remaining:client.status.available,reason:null};}
     catch(error){return {delivered:false,remaining:client.status.available,reason:error instanceof TokenForgeError&&['WALLET_EMPTY','EXPIRED','ACCESS_DENIED','ALREADY_SPENT','GENERATION_RETIRED','RESOURCE_OUTCOME_UNCERTAIN'].includes(error.code)?error.code:'UNAVAILABLE'};}
+  }
+  if(op==='holder-check'){
+    try{return {refused:await client.checkHolderProof()==='EXPECTED_PROOF_REFUSAL'};}catch{return {refused:false};}
   }
   if(op==='path-stats')return {egress_peers:[...egressPeers],gateway_peers:[...gatewayPeers].sort(),gateway_deliveries:{...gatewayDeliveries},cross_gateway_reads:crossGatewayReads};
   if(op==='acquire'){
@@ -143,9 +147,9 @@ if(process.argv[1]&&resolve(process.argv[1]).toLowerCase()===fileURLToPath(impor
   globalThis.fetch=throughProxy;
   createInterface({input:process.stdin}).on('line',async line=>{
     let id=0;try{if(busy||line.length>20000)throw Error('busy');busy=true;const message=JSON.parse(line);
-      if(!message||Object.keys(message).sort().join(',')!=='id,input,op'||!Number.isSafeInteger(message.id))throw Error('invalid');id=message.id;
+      if(!message||Object.keys(message).sort().join(',')!=='id,input,op'||!Number.isSafeInteger(message.id))throw Error('invalid');id=message.id;progressId=id;
       console.log(JSON.stringify({id,ok:true,data:await command(message.op,message.input)}));
-    }catch{console.log(JSON.stringify({id,ok:false,error:'client-operation-failed'}));}finally{busy=false;}
+    }catch{console.log(JSON.stringify({id,ok:false,error:'client-operation-failed'}));}finally{busy=false;progressId=0;}
   });
   process.stdin.on('end',()=>process.exit(0));
   console.log(JSON.stringify({ready:true,role:'client'}));

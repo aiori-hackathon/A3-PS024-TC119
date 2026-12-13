@@ -35,7 +35,8 @@ async function request(url:string,body?:Uint8Array<ArrayBuffer>):Promise<Uint8Ar
 }
 
 /** Tab-local wallet. No Node runtime, key export, storage or automatic retries. */
-export async function createClient(config:{policy:Policy;onState?:(status:Readonly<ClientStatus>)=>void}){
+export async function createClient(config:{policy:Policy;onState?:(status:Readonly<ClientStatus>)=>void;onEvent?:(stage:string)=>void}){
+  const event=(stage:string)=>{try{config.onEvent?.(stage);}catch{/* An observer cannot alter protocol work. */}};
   const policy=Object.freeze(structuredClone(config.policy));await c.validatePolicy(policy);
   const approved=c.encode('Policy',policy),actual=await request(policy.issuer_origin+c.spec.routes.config);
   if(c.hex(actual)!==c.hex(approved))throw new TokenForgeError('POLICY_CHANGED');
@@ -50,13 +51,16 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
     const items:Entry[]=[];
     for(let i=0;i<count;i++){
       live();const key=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);
+      event('holder_key_prepared');
       const holder=c.b64(new Uint8Array(await crypto.subtle.exportKey('spki',key.publicKey)));
       const input={profile:PROFILE,policy_digest:digest,holder_key_spki_b64url:holder};
       const response=c.decode<PrepareResponse>('PrepareResponse',await request(policy.gateway_origin+c.spec.routes.prepare,c.encode('PrepareRequest',input)));
       await c.validatePrepareResponse(response,input,policy);live();
+      event('challenge_received');
       const size=2+2+(policy.issuer_origin.length-8)+1+32+2+policy.gateway_origin.length;
       const challenge=c.unb64(response.challenge_b64url,size),client=new publicVerif.Client(publicVerif.BlindRSAMode.PSS);
       const blinded=c.b64((await client.createTokenRequest(TokenChallenge.deserialize(challenge),c.unb64(policy.issuer_key_spki_b64url,342))).serialize());
+      event('request_blinded');
       c.validateTokenContext(policy,response.token_context,response.token_context?nonceValidationTime(response.token_context.not_before_ms,Date.now()):Date.now());
       items.push({key,holder,challenge,client,blinded,...(response.token_context?{context:response.token_context}:{})});
     }
@@ -84,6 +88,7 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
       if(!operation.ack){
         const ack=await operation.admit(Object.freeze(structuredClone(operation.descriptor)));live();
         await c.validateAck(ack,operation.descriptor,policy);operation.ack=structuredClone(ack);
+        event('allowance_registered');
       }
       if(Date.now()>=operation.ack.expires_ms)throw new TokenForgeError('EXPIRED');
       if(!operation.request)operation.request={profile:PROFILE,grant_id:operation.ack.grant_id,descriptor:operation.descriptor,
@@ -91,6 +96,7 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
       if(!operation.response){
         const response=c.decode<IssueResponse>('IssueResponse',await request(policy.issuer_origin+c.spec.routes.issue,c.encode('IssueRequest',operation.request)));
         live();await c.validateIssueResponse(response,operation.request!,policy);operation.response=response;
+        event('issuance_response_received');
       }
       for(let i=0;i<operation.items.length;i++){
         const item=operation.items[i];live();
@@ -100,7 +106,7 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
             ||!await new publicVerif.Origin(publicVerif.BlindRSAMode.PSS).verify(Token.deserialize(TOKEN_TYPES.BLIND_RSA,item.token),issuerKey))throw new Error('invalid token');
         }catch{operation.terminal=true;throw new TokenForgeError('FINALIZATION_FAILED');}
       }
-      live();for(const item of operation.items)c.validateTokenContext(policy,item.context,item.context?nonceValidationTime(item.context.not_before_ms,Date.now()):Date.now());wallet.push(...operation.items);pending=undefined;publish('usable');return operation.items.length;
+      live();for(const item of operation.items)c.validateTokenContext(policy,item.context,item.context?nonceValidationTime(item.context.not_before_ms,Date.now()):Date.now());wallet.push(...operation.items);pending=undefined;event('tokens_finalized');publish('usable');return operation.items.length;
     }catch(error){
       if(!disposed){
         const terminal=error instanceof TokenForgeError&&error.retry==='none';
@@ -110,31 +116,44 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
       throw error instanceof TokenForgeError?error:new TokenForgeError('ACQUISITION_UNCERTAIN','same-issuance');
     }finally{busy=false;}
   }
-  async function readResource():Promise<string>{
+  async function resourceAttempt(probe=false):Promise<string>{
     if(busy)throw new TokenForgeError('CLIENT_BUSY');live();if(!wallet.length)throw new TokenForgeError('WALLET_EMPTY');busy=true;
     let attempted=false;
     try{
       const entry=wallet[0],token=entry.token!;
       const input={profile:PROFILE,policy_digest:digest,token_hash:await c.hash(token),holder_key_spki_b64url:entry.holder,...(entry.context?{token_context:entry.context}:{})};
       const nonce=c.decode<Nonce>('Nonce',await request(policy.gateway_origin+c.spec.routes.nonce,c.encode('NonceRequest',input)));
+      event('nonce_received');
       let nonceNow:number;try{nonceNow=nonceValidationTime(nonce.body.issued_ms,Date.now());}catch{throw new TokenForgeError('CLIENT_CLOCK_SKEW');}
       try{await c.validateNonce(nonce,policy,input.token_hash,await c.holderKeyHash(entry.holder),nonceNow);}
       catch{throw new TokenForgeError('INVALID_NONCE');}live();
       if(c.hex(c.canonical(nonce.body.token_context??null))!==c.hex(c.canonical(entry.context??null)))throw new TokenForgeError('INVALID_NONCE');
       const context:ProofContext={profile:PROFILE,policy_digest:digest,token_b64url:c.b64(token),holder_key_spki_b64url:entry.holder,nonce};
       let proof:Uint8Array<ArrayBuffer>;try{proof=await c.proofInput(context,policy,nonceValidationTime(nonce.body.issued_ms,Date.now()));}catch{throw new TokenForgeError('INVALID_PROOF_CONTEXT');}
-      let signature:string;try{signature=c.b64(new Uint8Array(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},entry.key.privateKey,proof)));}
+      let signature:string;try{const signingKey=probe?(await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify'])).privateKey:entry.key.privateKey;
+        signature=c.b64(new Uint8Array(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},signingKey,proof)));}
       catch{throw new TokenForgeError('HOLDER_SIGNING_FAILED');}
-      live();if(wallet[0]!==entry)throw new TokenForgeError('EXPIRED');wallet.shift();attempted=true; // Before dispatch: no automatic redeem retry/refund.
+      event(probe?'unrelated_proof_created':'holder_proof_created');
+      live();if(wallet[0]!==entry)throw new TokenForgeError('EXPIRED');if(!probe)wallet.shift();attempted=true; // No automatic redemption retry.
       const bytes=await request(policy.gateway_origin+c.spec.routes.redeem,c.encode('RedeemRequest',{...context,signature_b64url:signature}));
+      event('resource_response_received');
+      if(probe)throw new TokenForgeError('PROOF_CHECK_UNEXPECTED_ACCEPTANCE');
       live();publish(wallet.length?'usable':'ready');return new TextDecoder('utf-8',{fatal:true}).decode(bytes);
-    }catch(error){const refused=error instanceof TokenForgeError&&['ACCESS_DENIED','ALREADY_SPENT','EXPIRED','GENERATION_RETIRED','INVALID_REQUEST','BUSY','DEPENDENCY_UNCERTAIN'].includes(error.code);
+    }catch(error){
+      if(probe&&attempted&&error instanceof TokenForgeError&&error.code==='ACCESS_DENIED'){event('unrelated_proof_refused');publish(wallet.length?'usable':'ready');return 'EXPECTED_PROOF_REFUSAL';}
+      // An unexpected/uncertain probe outcome cannot authorize an owner retry.
+      if(probe&&attempted)wallet.shift();
+      const refused=error instanceof TokenForgeError&&['ACCESS_DENIED','ALREADY_SPENT','EXPIRED','GENERATION_RETIRED','INVALID_REQUEST','BUSY','DEPENDENCY_UNCERTAIN'].includes(error.code);
       publish(attempted&&!refused?'resource-outcome-uncertain':'refused');
       if(attempted&&!refused)throw new TokenForgeError('RESOURCE_OUTCOME_UNCERTAIN');throw error;
     }finally{busy=false;}
   }
+  const readResource=()=>resourceAttempt(false);
+  // Controlled negative check of this wallet's own credential. Nothing exports
+  // token bytes or holder keys; the unrelated signer is fresh and nonextractable.
+  const checkHolderProof=()=>resourceAttempt(true);
   publish('ready');
-  return Object.freeze({get status(){return snapshot();},acquire,readResource,
+  return Object.freeze({get status(){return snapshot();},acquire,readResource,checkHolderProof,
     dispose(){disposed=true;wallet=[];pending=undefined;publish('disposed');}});
 }
 export type TokenForgeClient=Awaited<ReturnType<typeof createClient>>;

@@ -583,3 +583,17 @@ horizon-changing rotation, current-time allocation reads, and admission-session
 lifetime. This was design/code review, not an independent cryptographic audit.
 The older frozen T06 kit is not modified; current checkout changes require new
 binaries and a later separately identified package if used as an offline kit.
+
+## T09 presentation controls and orchestration — 13 December 2026
+
+| Decision | Reason |
+| --- | --- |
+| Use real Compose create operations under the existing controller | Groups the actual services in Docker Desktop while preserving private preparation, fixed membership, activation, supervision and fencing; Compose labels are not imitated |
+| Preserve externally created owner-labelled networks/volume and exact container restrictions | A UI/orchestration upgrade must not introduce public backend ports or remove readonly/non-root/resource bounds |
+| Forward the actual actor resource response as text | Gives visible protected content without synthesizing a resource delivery or executing returned HTML; retained content is labelled as previous after a refusal |
+| Use a controlled unrelated-key proof on E's own credential, then its owner | Demonstrates holder binding without token-extraction interfaces or arbitrary target support. A known refusal leaves that same token available; an unexpected/uncertain outcome stops the check |
+| Gate holder PASS on independent origin/spend samples | A client-reported refusal alone cannot prove no forwarding or no consumption; owner success must add exactly one origin delivery and spend |
+| Separate fixed-vocabulary native service events from SDK progress | The timeline identifies actual provenance rather than presenting inferred client milestones as server logs |
+| Bound Rust telemetry with nonblocking enqueue and an independent writer | Logging must not hold cryptographic/authority work behind console I/O. Logging is opt-in for the demo and does not promise complete history |
+| Avoid stable cross-party trace identifiers and credential contents | A diagnostic trace should not add issuance-to-redemption linkage or retain tokens/keys/vouchers/cookies |
+| Keep bundle/video regeneration deferred | Krish requested both only after finalization; maintaining the later packaging dependency list is not a rebuild |

@@ -2031,3 +2031,25 @@ recorded video until the interface and behavior are finalized. Do not start
 those delivery tasks during ongoing feedback changes. Continue using the current
 checkout for live review; preserve the previous frozen kit/video as fallback.
 Resume both delivery tasks together after Krish confirms finalization.
+
+## T09 — presentation feature implementation
+
+Added actual Compose creation for the fourteen-service demo while retaining
+controller-owned bootstrap/activation/cleanup. Added a protected response panel,
+a controlled E-wallet holder check with independent evidence, live fixed-vocabulary
+SDK progress and native issuer/gateway/origin events, plus native Docker logs.
+The UI displays the Compose project and preserves provenance and prior-response
+labelling. Rust event output uses a bounded opt-in nonblocking channel.
+
+Focused checks so far: controller 56, Compose/config/event contract 17, actor
+progress 4, native Chrome synthetic UI 9, legacy contracts 139 and SDK concurrency
+5 passed. Typecheck/browser build passed. Full offline Rust checks and real
+Compose/holder acceptance are in progress; no live acceptance result is claimed
+until its receipt is recorded below. Bundle and video remain deferred.
+
+T09 source-freeze checks: full offline workspace command completed with exit 0:
+format, Clippy with warnings denied, all-target builds, 64 Rust tests passed
+(one existing private helper ignored), and CLI startup-refusal checks passed.
+The first redirected PowerShell invocation produced an ambiguous wrapper exit;
+its log is retained locally, and a direct cached invocation confirmed exit 0.
+Real Compose/holder acceptance follows this source freeze.
