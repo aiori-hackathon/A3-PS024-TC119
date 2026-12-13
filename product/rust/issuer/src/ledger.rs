@@ -124,8 +124,8 @@ impl Ledger {
             params![
                 policy.service_id,
                 policy.quota_epoch_id,
-                sql_integer(policy.window_start_ms)?,
-                sql_integer(policy.window_end_ms)?,
+                sql_integer(protocol::anchor_bounds(policy)?.0)?,
+                sql_integer(protocol::anchor_bounds(policy)?.1)?,
                 sql_integer(policy.quota)?
             ],
         )?;
@@ -221,12 +221,34 @@ impl Ledger {
         )?;
         if (start, end, quota)
             != (
-                self.policy.window_start_ms,
-                self.policy.window_end_ms,
+                protocol::anchor_bounds(&self.policy)?.0,
+                protocol::anchor_bounds(&self.policy)?.1,
                 self.policy.quota,
             )
         {
             return Err(LedgerError::Storage);
+        }
+        if self.policy.rolling.is_some() {
+            let mut statement = self
+                .conn
+                .prepare("SELECT epoch_id,start_ms,end_ms,quota FROM epochs WHERE service_id=?1")?;
+            let rows = statement.query_map([&self.policy.service_id], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    unsigned(r, 1)?,
+                    unsigned(r, 2)?,
+                    unsigned(r, 3)?,
+                ))
+            })?;
+            for row in rows {
+                let (id, start, end, quota) = row?;
+                if protocol::quota_bounds(&self.policy, start)? != (start, end)
+                    || protocol::epoch_id(&self.policy.service_id, start, end)? != id
+                    || quota != self.policy.quota
+                {
+                    return Err(LedgerError::Storage);
+                }
+            }
         }
         let bad:u64=self.conn.query_row("SELECT COUNT(*) FROM allocations a WHERE a.allocated != COALESCE((SELECT SUM(g.count) FROM grants g WHERE g.service_id=a.service_id AND g.epoch_id=a.epoch_id AND g.principal=a.principal),0)",[],|r|unsigned(r,0))?;
         let inconsistent:u64=self.conn.query_row("SELECT COUNT(*) FROM grants g WHERE (g.state='RESERVED') != EXISTS(SELECT 1 FROM issuance_operations o WHERE o.grant_id=g.grant_id)",[],|r|unsigned(r,0))?;
@@ -289,17 +311,23 @@ impl Ledger {
                 let ack=protocol::decode::<GrantAck>(&ack).map_err(|_|LedgerError::Storage)?;
                 protocol::validate_ack(&ack,d,p).map_err(|_|LedgerError::Storage)?;
                 if ack.grant_id!=grant_id {return Err(LedgerError::Storage);}
+                if now>=ack.expires_ms{return Err(LedgerError::WindowClosed);}
                 return Ok(ack);
             }
             let duplicate:bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM grants WHERE operation_id=?1 OR voucher_commitment=?2)",params![d.operation_id,d.voucher_commitment],|r|r.get(0))?;
             if duplicate {return Err(LedgerError::Conflict);}
             let total:u64=conn.query_row("SELECT COUNT(*) FROM grants",[],|r|unsigned(r,0))?;
             if total>=MAX_GRANTS {return Err(LedgerError::Capacity);}
-            conn.execute("INSERT INTO allocations(service_id,epoch_id,principal,quota,allocated) VALUES(?1,?2,?3,?4,0) ON CONFLICT DO NOTHING",params![p.service_id,p.quota_epoch_id,request.admission_principal,sql_integer(p.quota)?])?;
-            let updated=conn.execute("UPDATE allocations SET allocated=allocated+?1 WHERE service_id=?2 AND epoch_id=?3 AND principal=?4 AND quota=?5 AND allocated<=quota-?1",params![sql_integer(d.batch_count)?,p.service_id,p.quota_epoch_id,request.admission_principal,sql_integer(p.quota)?])?;
+            if d.quota_epoch_id!=protocol::quota_epoch(p,now)?{return Err(LedgerError::Denied);}
+            let (start,end)=protocol::quota_bounds(p,now)?;
+            conn.execute("INSERT INTO epochs(service_id,epoch_id,start_ms,end_ms,quota) VALUES(?1,?2,?3,?4,?5) ON CONFLICT DO NOTHING",params![p.service_id,d.quota_epoch_id,sql_integer(start)?,sql_integer(end)?,sql_integer(p.quota)?])?;
+            let bounds:(u64,u64,u64)=conn.query_row("SELECT start_ms,end_ms,quota FROM epochs WHERE service_id=?1 AND epoch_id=?2",params![p.service_id,d.quota_epoch_id],|r|Ok((unsigned(r,0)?,unsigned(r,1)?,unsigned(r,2)?)))?;
+            if bounds!=(start,end,p.quota){return Err(LedgerError::Storage);}
+            conn.execute("INSERT INTO allocations(service_id,epoch_id,principal,quota,allocated) VALUES(?1,?2,?3,?4,0) ON CONFLICT DO NOTHING",params![p.service_id,d.quota_epoch_id,request.admission_principal,sql_integer(p.quota)?])?;
+            let updated=conn.execute("UPDATE allocations SET allocated=allocated+?1 WHERE service_id=?2 AND epoch_id=?3 AND principal=?4 AND quota=?5 AND allocated<=quota-?1",params![sql_integer(d.batch_count)?,p.service_id,d.quota_epoch_id,request.admission_principal,sql_integer(p.quota)?])?;
             if updated!=1 {return Err(LedgerError::Denied);}
-            let ack=GrantAck { profile:protocol::profile().into(),registration_id:d.registration_id.clone(),grant_id:random_id()?,policy_digest:d.policy_digest.clone(),descriptor_digest:protocol::descriptor_digest(d)?,authorized_count:d.batch_count,expires_ms:p.window_end_ms };
-            conn.execute("INSERT INTO grants(registration_id,operation_id,grant_id,voucher_commitment,service_id,epoch_id,principal,generation_id,descriptor_digest,descriptor_json,ack_json,count,state) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,'REGISTERED')",params![d.registration_id,d.operation_id,ack.grant_id,d.voucher_commitment,p.service_id,p.quota_epoch_id,request.admission_principal,p.generation_id,ack.descriptor_digest,descriptor,protocol::encode(&ack)?,sql_integer(d.batch_count)?])?;
+            let ack=GrantAck { profile:protocol::profile().into(),registration_id:d.registration_id.clone(),grant_id:random_id()?,policy_digest:d.policy_digest.clone(),descriptor_digest:protocol::descriptor_digest(d)?,authorized_count:d.batch_count,expires_ms:p.rolling.as_ref().map_or(p.window_end_ms,|r|now.saturating_add(r.voucher_ttl_ms).min(p.window_end_ms)) };
+            conn.execute("INSERT INTO grants(registration_id,operation_id,grant_id,voucher_commitment,service_id,epoch_id,principal,generation_id,descriptor_digest,descriptor_json,ack_json,count,state) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,'REGISTERED')",params![d.registration_id,d.operation_id,ack.grant_id,d.voucher_commitment,p.service_id,d.quota_epoch_id,request.admission_principal,p.generation_id,ack.descriptor_digest,descriptor,protocol::encode(&ack)?,sql_integer(d.batch_count)?])?;
             Ok(ack)
         })
     }
@@ -315,6 +343,10 @@ impl Ledger {
             let (generation,commitment,binding,state)=row.ok_or(LedgerError::Denied)?;
             if commitment!=request.descriptor.voucher_commitment {return Err(LedgerError::Denied);}
             if generation!=p.generation_id || binding!=descriptor {return Err(LedgerError::Conflict);}
+            let ack_bytes:Vec<u8>=conn.query_row("SELECT ack_json FROM grants WHERE grant_id=?1",[&request.grant_id],|r|r.get(0))?;
+            let ack=protocol::decode::<GrantAck>(&ack_bytes).map_err(|_|LedgerError::Storage)?;
+            protocol::validate_ack(&ack,&request.descriptor,p).map_err(|_|LedgerError::Storage)?;
+            if now>=ack.expires_ms{return Err(LedgerError::WindowClosed);}
             let prior:Option<(String,Vec<u8>)>=conn.query_row("SELECT operation_digest,requests_json FROM issuance_operations WHERE grant_id=?1",[&request.grant_id],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
             if let Some((previous,requests))=prior {
                 if state!="RESERVED" {return Err(LedgerError::Storage);}
@@ -374,6 +406,9 @@ impl Ledger {
         let digest = protocol::operation_digest(request, &self.policy)?;
         let batch = protocol::canonical(&serde_json::json!(request.blinded_requests_b64url))?;
         self.transact(now, true, false, |conn, _| {
+            let ack_bytes:Vec<u8>=conn.query_row("SELECT ack_json FROM grants WHERE grant_id=?1",[&request.grant_id],|r|r.get(0))?;
+            let ack=protocol::decode::<GrantAck>(&ack_bytes).map_err(|_|LedgerError::Storage)?;
+            if now>=ack.expires_ms{return Err(LedgerError::WindowClosed);}
             let prior: Option<Vec<u8>> = conn.query_row(
                 "SELECT response_json FROM issuance_operations WHERE grant_id=?1 AND operation_id=?2 AND operation_digest=?3 AND requests_json=?4",
                 params![request.grant_id, request.descriptor.operation_id, digest, batch], |r| r.get(0),
@@ -413,14 +448,34 @@ impl Ledger {
         })
     }
     pub fn allocation(&self, principal: &str) -> Result<Allocation> {
+        // Compatibility snapshot at the latest durable transaction. A caller
+        // presenting a current-period balance must use allocation_at instead.
+        let last: u64 = self.conn.query_row(
+            "SELECT last_now_ms FROM metadata WHERE singleton=1",
+            [],
+            |r| unsigned(r, 0),
+        )?;
+        self.allocation_at(principal, last)
+    }
+    pub fn allocation_at(&self, principal: &str, now: u64) -> Result<Allocation> {
         if self.failed {
             return Err(LedgerError::Faulted);
         }
         if !id(principal) {
             return Err(LedgerError::InvalidInput);
         }
-        let allocated:u64=self.conn.query_row("SELECT allocated FROM allocations WHERE service_id=?1 AND epoch_id=?2 AND principal=?3",params![self.policy.service_id,self.policy.quota_epoch_id,principal],|r|unsigned(r,0)).optional()?.unwrap_or(0);
-        let reserved:u64=self.conn.query_row("SELECT COALESCE(SUM(count),0) FROM grants WHERE service_id=?1 AND epoch_id=?2 AND principal=?3 AND state='RESERVED'",params![self.policy.service_id,self.policy.quota_epoch_id,principal],|r|unsigned(r,0))?;
+        let last: u64 = self.conn.query_row(
+            "SELECT last_now_ms FROM metadata WHERE singleton=1",
+            [],
+            |r| unsigned(r, 0),
+        )?;
+        safe_now(now)?;
+        if now < last {
+            return Err(LedgerError::UnsafeClock);
+        }
+        let epoch = protocol::quota_epoch(&self.policy, now)?;
+        let allocated:u64=self.conn.query_row("SELECT allocated FROM allocations WHERE service_id=?1 AND epoch_id=?2 AND principal=?3",params![self.policy.service_id,epoch,principal],|r|unsigned(r,0)).optional()?.unwrap_or(0);
+        let reserved:u64=self.conn.query_row("SELECT COALESCE(SUM(count),0) FROM grants WHERE service_id=?1 AND epoch_id=?2 AND principal=?3 AND state='RESERVED'",params![self.policy.service_id,epoch,principal],|r|unsigned(r,0))?;
         Ok(Allocation {
             quota: self.policy.quota,
             allocated,

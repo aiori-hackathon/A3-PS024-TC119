@@ -101,6 +101,7 @@ fn provision() -> Result<()> {
     let spki = fs::read(format!("/issuer-secrets/{generation}/issuer-public.spki"))?;
     let service = "tokenforge-local".to_string();
     let policy = Policy {
+        rolling: None,
         profile: p::profile().into(),
         service_id: service.clone(),
         generation_id: generation.clone(),

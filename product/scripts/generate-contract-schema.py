@@ -69,6 +69,15 @@ record('AdminCommand', dict(profile=profile, operation_id=hex16,
 record('AdminResult', dict(profile=profile, operation_id=hex16,
     generation_id=nullable16, policy_digest=nullable32,
     state={'enum':['ABSENT','STAGED','ACTIVE','REVOKING','RETIRED','FAULTED']}, fence_complete={'type':'boolean'}))
+# Additive extension version 1. Absent fields retain the original v2 wire bytes.
+record('RollingPolicy', dict(version={'const':1}, quota_anchor_ms=integer,
+    quota_period_ms=integer, voucher_ttl_ms=integer, token_ttl_ms=integer))
+record('TokenContext', dict(version={'const':1}, not_before_ms=integer, expires_ms=integer))
+for name, field_name, target in [('Policy','rolling','RollingPolicy'),
+        ('PrepareResponse','token_context','TokenContext'),
+        ('NonceRequest','token_context','TokenContext'),
+        ('NonceBody','token_context','TokenContext')]:
+    defs[name]['properties'][field_name] = ref(target)
 schema = {'$schema':'https://json-schema.org/draft/2020-12/schema',
           '$id':'urn:tokenforge:holder:2.0.0', '$defs':defs}
 emit(root / 'contracts/holder-v2.schema.json', json.dumps(schema, indent=2) + '\n')
@@ -76,6 +85,7 @@ emit(root / 'contracts/holder-v2.schema.json', json.dumps(schema, indent=2) + '\
 def rust_type(field):
     if '$ref' in field: return field['$ref'].split('/')[-1]
     if 'anyOf' in field: return 'Option<String>'
+    if isinstance(field.get('const'), int): return 'u64'
     return {'integer':'u64', 'boolean':'bool', 'array':'Vec<String>'}.get(field.get('type'), 'String')
 
 def ts_type(field):
@@ -93,8 +103,10 @@ for name, definition in defs.items():
              'pub struct ' + name + ' {']
     ts += ['export type ' + name + ' = {']
     for field_name, field in definition['properties'].items():
-        rust += ['    pub ' + field_name + ': ' + rust_type(field) + ',']
-        ts += ['  readonly ' + field_name + ': ' + ts_type(field) + ';']
+        optional = field_name not in definition['required']
+        if optional: rust += ['    #[serde(default, skip_serializing_if = "Option::is_none")]']
+        rust += ['    pub ' + field_name + ': ' + ('Option<' + rust_type(field) + '>' if optional else rust_type(field)) + ',']
+        ts += ['  readonly ' + field_name + ('?' if optional else '') + ': ' + ts_type(field) + ';']
     rust += ['}', 'impl crate::ContractMessage for ' + name + ' {',
              '    const NAME: &\'static str = "' + name + '";', '}', '']
     ts += ['};', '']

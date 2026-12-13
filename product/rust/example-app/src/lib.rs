@@ -208,7 +208,11 @@ impl App {
         let (token, csrf, expires) = (
             random()?,
             random()?,
-            now.saturating_add(900000).min(self.policy.window_end_ms),
+            if self.policy.rolling.is_some() {
+                self.policy.window_end_ms
+            } else {
+                now.saturating_add(900000).min(self.policy.window_end_ms)
+            },
         );
         let info = serde_json::json!({"csrf":csrf,"expires_ms":expires});
         sessions.insert(

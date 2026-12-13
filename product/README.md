@@ -4,6 +4,15 @@ This workspace is the standalone Rust implementation path for holder-bound
 Privacy Pass Type 2. The existing implementation, IP baseline and ARC remain in
 `src/` and use their existing deployment.
 
+## Rolling-window checkout update
+
+The current controller uses SSE live snapshots and independent 60-second quota,
+30-second voucher and 120-second token clocks. See [Rolling windows](docs/ROLLING_WINDOWS.md)
+for the versioned protocol extension, exact retry rules and verification commands.
+This checkout requires the updated Rust binaries and client build. The frozen T06
+offline kit below remains an unchanged fixed-window fallback; do not edit its files
+or present its older receipts as verification of the rolling extension.
+
 ## Current status
 
 The separate-service finals topology follows the

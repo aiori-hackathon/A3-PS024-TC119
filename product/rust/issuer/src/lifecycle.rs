@@ -79,6 +79,13 @@ impl Ledger {
         p::validate_policy(next)?;
         keys(context, nonce)?;
         let old = &self.policy;
+        // Rotation cannot silently move the rolling quota schedule or change
+        // clock semantics. Such reconfiguration requires a distinct service.
+        if serde_json::to_value(&next.rolling).map_err(|_| LedgerError::InvalidInput)?
+            != serde_json::to_value(&old.rolling).map_err(|_| LedgerError::InvalidInput)?
+        {
+            return Err(LedgerError::PolicyMismatch);
+        }
         if next.service_id != old.service_id
             || next.issuer_origin != old.issuer_origin
             || next.gateway_origin != old.gateway_origin
@@ -89,7 +96,14 @@ impl Ledger {
             return Err(LedgerError::PolicyMismatch);
         }
         let same = next.quota_epoch_id == old.quota_epoch_id;
-        if (same
+        if old.rolling.is_some() {
+            if next.quota != old.quota
+                || next.window_start_ms < old.window_start_ms
+                || next.window_end_ms < old.window_end_ms
+            {
+                return Err(LedgerError::PolicyMismatch);
+            }
+        } else if (same
             && (next.window_start_ms != old.window_start_ms
                 || next.window_end_ms != old.window_end_ms
                 || next.quota != old.quota))

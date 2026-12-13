@@ -46,11 +46,12 @@ const stopFailure=fixture();await act(stopFailure.controller,{action:'start'});s
 s=await act(stopFailure.controller,{action:'stop'});check('incomplete fence cannot look stopped',s.phase==='UNCERTAIN'&&!s.cleanup.fence&&s.cleanup.removed);
 const u=fixture();await act(u.controller,{action:'start'});u.uncertainAccess();s=await act(u.controller,{action:'access',client:'A',count:51});
 check('uncertain dispatch not retried',s.events.filter(e=>e.result==='ACCESS_UNCERTAIN').length===1&&s.clients[0].uncertain===1);await u.controller.close();
-const slow=fixture();await act(slow.controller,{action:'start'});let release;
-slow.runtime.observeNetwork=()=>new Promise(done=>{release=()=>done({origin_arrivals:0,origin_served:0,origin_active:0,spends:0});});
+const slow=fixture();await act(slow.controller,{action:'start'});let release,observations=0;
+slow.runtime.observeNetwork=()=>{observations++;return observations===1?new Promise(done=>{release=()=>done({origin_arrivals:0,origin_served:0,origin_active:0,spends:0});}):Promise.resolve({origin_arrivals:0,origin_served:0,origin_active:0,spends:0});};
 slow.controller.submit({action:'acquire',client:'A'});await slow.controller.job;
 check('wallet published without waiting for diagnostics',slow.controller.snapshot().clients[0].available===5&&!slow.controller.busy&&slow.controller.observing);
-release();await slow.controller.diagnostics;await slow.controller.close();
+slow.controller.submit({action:'acquire',client:'B'});await slow.controller.job;
+release();await slow.controller.diagnostics;check('overlapping actions coalesce a fresh final observation',observations===2&&slow.controller.snapshot().clients[1].available===5);await slow.controller.close();
 const h=fixture(),service=await createControlServer({controller:h.controller,port:0,observeMs:0});
 try{
   const request=(path,options={})=>fetch(service.origin+path,{...options,redirect:'error'});
@@ -75,6 +76,10 @@ try{
   const reconnect=await request('/api/events',{headers:{cookie}}),reconnectReader=reconnect.body.getReader();
   check('SSE reconnect returns current snapshot without actions',new TextDecoder().decode((await reconnectReader.read()).value).includes('OBSERVATION_UNAVAILABLE')&&h.controller.operation===0);
   await reconnectReader.cancel();
+  await new Promise(done=>setTimeout(done,10));
+  const readers=[];for(let i=0;i<8;i++){const r=await request('/api/events',{headers:{cookie}});assert.equal(r.status,200);const streamReader=r.body.getReader();await streamReader.read();readers.push(streamReader);}
+  check('SSE connection count bounded',(await request('/api/events',{headers:{cookie}})).status===429);
+  await Promise.all(readers.map(r=>r.cancel()));
   check('CSRF required',(await request('/api/action',{method:'POST',headers:{cookie,origin:service.origin,'content-type':'application/json'},body:'{"action":"start"}'})).status===403);
   const headers={cookie,origin:service.origin,'content-type':'application/json','x-tokenforge-csrf':state.csrf};
   check('invalid action refused',(await request('/api/action',{method:'POST',headers,body:'{"action":"start","quota":99}'})).status===400);
@@ -84,4 +89,5 @@ try{
   await request('/api/state',{headers:{cookie}});check('HTTP state refresh retains wallet',h.controller.snapshot().clients[0].available===before);
   check('state serialization omits credentials',!JSON.stringify(h.controller.snapshot()).includes('test-public-ca')&&!JSON.stringify(h.controller.snapshot()).includes('codes'));
 }finally{await service.close();}
+check('server unsubscribes its observer on close',h.controller.listeners.size===0);
 console.log(JSON.stringify({suite:'five-client-control',checks,passed:true,scope:'state machine and local HTTP contract; real browser/container acceptance is separate'}));

@@ -210,9 +210,11 @@ fn shape(s: &Value, v: &Value) -> Result<()> {
         Some("object") => {
             let object = v.as_object().ok_or(ContractError)?;
             let props = s["properties"].as_object().ok_or(ContractError)?;
-            ensure(object.len() == props.len())?;
-            for (name, field) in props {
-                shape(field, object.get(name).ok_or(ContractError)?)?;
+            for name in s["required"].as_array().ok_or(ContractError)? {
+                ensure(object.contains_key(name.as_str().ok_or(ContractError)?))?;
+            }
+            for (name, item) in object {
+                shape(props.get(name).ok_or(ContractError)?, item)?;
             }
         }
         None => {}

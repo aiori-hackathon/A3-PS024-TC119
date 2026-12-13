@@ -51,8 +51,8 @@ function shape(s: Schema,v: unknown): void {
     case 'object': {
       ensure(v!==null && typeof v==='object' && !Array.isArray(v));
       const o=v as Record<string,unknown>, props=s.properties as Record<string,Schema>;
-      ensure(Object.keys(o).length===Object.keys(props).length);
-      for(const [k,field] of Object.entries(props)) { ensure(Object.hasOwn(o,k)); shape(field,o[k]); } break;
+      for(const k of s.required as string[])ensure(Object.hasOwn(o,k));
+      for(const [k,item] of Object.entries(o)){ensure(Object.hasOwn(props,k));shape(props[k],item);} break;
     }
     case undefined: break;
     default: ensure(false);
@@ -119,7 +119,25 @@ async function validatePolicyData(p: M.Policy): Promise<void> {
   validateShape('Policy',p); ensure(validOrigin(p.issuer_origin) && validOrigin(p.gateway_origin) && p.issuer_origin!==p.gateway_origin);
   const duration=p.window_end_ms-p.window_start_ms;
   ensure(duration>=spec.limits.min_window_ms && duration<=spec.limits.max_window_ms && p.window_end_ms<=spec.limits.max_safe_integer-spec.limits.guard_ms);
-  ensure(p.quota_epoch_id===await epochId(p.service_id,p.window_start_ms,p.window_end_ms)); await issuerKey(p);
+  const [start,end]=anchorBounds(p);ensure(p.quota_epoch_id===await epochId(p.service_id,start,end)); await issuerKey(p);
+}
+export function anchorBounds(p:M.Policy):[number,number]{
+  const r=p.rolling;if(!r)return [p.window_start_ms,p.window_end_ms];validateShape('RollingPolicy',r);
+  ensure(r.quota_anchor_ms<=p.window_start_ms&&r.quota_period_ms>=spec.limits.min_window_ms&&r.quota_period_ms<=spec.limits.max_window_ms
+    &&r.voucher_ttl_ms>=1000&&r.voucher_ttl_ms<=spec.limits.max_window_ms&&r.token_ttl_ms>=1000&&r.token_ttl_ms<=spec.limits.max_window_ms
+    &&Number.isSafeInteger(r.quota_anchor_ms+r.quota_period_ms));return [r.quota_anchor_ms,r.quota_anchor_ms+r.quota_period_ms];
+}
+export function quotaBounds(p:M.Policy,now:number):[number,number]{
+  const r=p.rolling;if(!r)return [p.window_start_ms,p.window_end_ms];anchorBounds(p);ensure(Number.isSafeInteger(now)&&now>=r.quota_anchor_ms);
+  const start=r.quota_anchor_ms+Math.floor((now-r.quota_anchor_ms)/r.quota_period_ms)*r.quota_period_ms;
+  ensure(Number.isSafeInteger(start+r.quota_period_ms));return [start,start+r.quota_period_ms];
+}
+export async function quotaEpoch(p:M.Policy,now:number):Promise<string>{const [s,e]=quotaBounds(p,now);return epochId(p.service_id,s,e);}
+export function validateTokenContext(p:M.Policy,context:M.TokenContext|undefined,now?:number):void{
+  if(!p.rolling){ensure(context===undefined);return;}ensure(context);validateShape('TokenContext',context);
+  ensure(context.not_before_ms>=p.window_start_ms&&context.expires_ms<=p.window_end_ms&&context.expires_ms>context.not_before_ms
+    &&context.expires_ms-context.not_before_ms<=p.rolling.token_ttl_ms);
+  if(now!==undefined)ensure(now>=context.not_before_ms&&now<context.expires_ms);
 }
 export async function requireWindow(p: M.Policy,now: number): Promise<void> { await validatePolicy(p); ensure(Number.isSafeInteger(now) && now>=p.window_start_ms && now<p.window_end_ms); }
 export async function policyDigest(p: M.Policy): Promise<string> {
@@ -137,12 +155,12 @@ export async function batchDigest(p: M.Policy,batch: readonly string[]): Promise
 export async function descriptorDigest(d: M.GrantDescriptor): Promise<string> { validateShape('GrantDescriptor',d); return hash(frame('descriptor',[d])); }
 export async function validateDescriptor(d: M.GrantDescriptor,p: M.Policy): Promise<void> {
   validateShape('GrantDescriptor',d);
-  ensure(d.service_id===p.service_id && d.generation_id===p.generation_id && d.quota_epoch_id===p.quota_epoch_id && d.policy_digest===await policyDigest(p) && d.issuer_key_id===p.issuer_key_id && d.batch_count<=p.quota);
+  ensure(d.service_id===p.service_id && d.generation_id===p.generation_id && (p.rolling!==undefined||d.quota_epoch_id===p.quota_epoch_id) && d.policy_digest===await policyDigest(p) && d.issuer_key_id===p.issuer_key_id && d.batch_count<=p.quota);
 }
 export async function validateRegistration(r: M.RegisterGrant,p: M.Policy): Promise<void> { validateShape('RegisterGrant',r); await validateDescriptor(r.descriptor,p); }
 export async function validateAck(a: M.GrantAck,d: M.GrantDescriptor,p: M.Policy): Promise<void> {
   validateShape('GrantAck',a); await validateDescriptor(d,p);
-  ensure(a.registration_id===d.registration_id && a.policy_digest===d.policy_digest && a.descriptor_digest===await descriptorDigest(d) && a.authorized_count===d.batch_count && a.expires_ms===p.window_end_ms);
+  ensure(a.registration_id===d.registration_id && a.policy_digest===d.policy_digest && a.descriptor_digest===await descriptorDigest(d) && a.authorized_count===d.batch_count && (p.rolling?a.expires_ms>p.window_start_ms&&a.expires_ms<=p.window_end_ms:a.expires_ms===p.window_end_ms));
 }
 export async function validateIssue(r: M.IssueRequest,p: M.Policy): Promise<void> {
   validateShape('IssueRequest',r); await validateDescriptor(r.descriptor,p);
@@ -174,23 +192,27 @@ export async function challengeWithContext(p: M.Policy,context: Uint8Array): Pro
   const issuer=encoder.encode(p.issuer_origin.slice(8)), origin=encoder.encode(p.gateway_origin);
   return Uint8Array.from([0,2,issuer.length>>8,issuer.length&255,...issuer,32,...context,origin.length>>8,origin.length&255,...origin]);
 }
-export async function challenge(p: M.Policy,spki: string,key: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
-  const text=await mac(key,await contextInput(p,spki)); return challengeWithContext(p,Uint8Array.from(text.match(/../g)!,x=>parseInt(x,16)));
+export async function challenge(p: M.Policy,spki: string,key: Uint8Array,context?:M.TokenContext): Promise<Uint8Array<ArrayBuffer>> {
+  validateTokenContext(p,context);
+  const input=context?frame('context',['rolling-1',await policyDigest(p),await holderKeyHash(spki),context]):await contextInput(p,spki);
+  const text=await mac(key,input); return challengeWithContext(p,Uint8Array.from(text.match(/../g)!,x=>parseInt(x,16)));
 }
 export async function validatePrepareRequest(r: M.PrepareRequest,p: M.Policy): Promise<void> { validateShape('PrepareRequest',r); ensure(r.policy_digest===await policyDigest(p)); await holderKeyHash(r.holder_key_spki_b64url); }
 export async function validatePrepareResponse(r: M.PrepareResponse,request: M.PrepareRequest,p: M.Policy): Promise<void> {
   validateShape('PrepareResponse',r); await validatePrepareRequest(request,p);
+  validateTokenContext(p,r.token_context);
   const size=2+2+(p.issuer_origin.length-8)+1+32+2+p.gateway_origin.length, offset=4+(p.issuer_origin.length-8)+1;
   const bytes=unb64(r.challenge_b64url,size);
   ensure(r.policy_digest===request.policy_digest && r.holder_key_hash===await holderKeyHash(request.holder_key_spki_b64url) && hex(bytes)===hex(await challengeWithContext(p,bytes.slice(offset,offset+32))));
 }
-export async function validateNonceRequest(r: M.NonceRequest,p: M.Policy): Promise<void> { validateShape('NonceRequest',r); ensure(r.policy_digest===await policyDigest(p)); await holderKeyHash(r.holder_key_spki_b64url); }
+export async function validateNonceRequest(r: M.NonceRequest,p: M.Policy): Promise<void> { validateShape('NonceRequest',r); ensure(r.policy_digest===await policyDigest(p)); await holderKeyHash(r.holder_key_spki_b64url);validateTokenContext(p,r.token_context); }
 export function nonceInput(n: M.NonceBody): Uint8Array<ArrayBuffer> { validateShape('NonceBody',n); return frame('nonce',[n]); }
 function token(p: M.Policy,text: string): Uint8Array<ArrayBuffer> { const bytes=unb64(text,354); ensure(bytes[0]===0 && bytes[1]===2 && hex(bytes.slice(66,98))===p.issuer_key_id); return bytes; }
 export async function validateNonce(n: M.Nonce,p: M.Policy,tokenHash: string,keyHash: string,now: number): Promise<void> {
   validateShape('Nonce',n); await requireWindow(p,now); const b=n.body;
+  validateTokenContext(p,b.token_context,now);
   ensure(b.service_id===p.service_id && b.generation_id===p.generation_id && b.policy_digest===await policyDigest(p) && b.token_hash===tokenHash && b.holder_key_hash===keyHash
-    && b.issued_ms>=p.window_start_ms && b.issued_ms<=now && b.expires_ms===Math.min(b.issued_ms+spec.limits.nonce_ms,p.window_end_ms) && b.expires_ms>b.issued_ms && now<b.expires_ms);
+    && b.issued_ms>=p.window_start_ms && b.issued_ms<=now && b.expires_ms===Math.min(b.issued_ms+spec.limits.nonce_ms,p.window_end_ms,b.token_context?.expires_ms??p.window_end_ms) && b.expires_ms>b.issued_ms && now<b.expires_ms);
   unb64(b.random_b64url,32);
 }
 export async function proofInput(r: M.ProofContext,p: M.Policy,now: number): Promise<Uint8Array<ArrayBuffer>> {
@@ -206,7 +228,7 @@ export async function validateRedeem(r: M.RedeemRequest,p: M.Policy,now: number)
   for(const scalar of [bytes.slice(0,32),bytes.slice(32)]) { const n=BigInt('0x'+hex(scalar)); ensure(n>0n && n<order); }
 }
 export async function spendId(r: M.ProofContext,p: M.Policy): Promise<string> { validateShape('ProofContext',r); ensure(r.policy_digest===await policyDigest(p)); return hash(frame('spend',[r.policy_digest,b64(token(p,r.token_b64url).slice(0,98))])); }
-export async function checkHolderContext(r: M.ProofContext,p: M.Policy,key: Uint8Array): Promise<void> { validateShape('ProofContext',r); ensure(r.policy_digest===await policyDigest(p)); ensure(hex(token(p,r.token_b64url).slice(34,66))===await hash(await challenge(p,r.holder_key_spki_b64url,key))); }
+export async function checkHolderContext(r: M.ProofContext,p: M.Policy,key: Uint8Array): Promise<void> { validateShape('ProofContext',r); ensure(r.policy_digest===await policyDigest(p)); ensure(hex(token(p,r.token_b64url).slice(34,66))===await hash(await challenge(p,r.holder_key_spki_b64url,key,r.nonce.body.token_context))); }
 export function error(code: keyof typeof spec.errors): {status:number;body:M.Error} { const entry=spec.errors[code]; ensure(entry); return {status:entry.status,body:{profile:spec.profile as M.Error['profile'],code,retry:entry.retry as M.Error['retry']}}; }
 export function validateError(e: M.Error,status: number): void { validateShape('Error',e); const expected=error(e.code); ensure(expected.status===status && expected.body.retry===e.retry); }
 export function validateAdmin(c: M.AdminCommand): void { validateShape('AdminCommand',c); ensure((c.expected_generation_id!==null)===(c.expected_policy_digest!==null) && (c.action==='status' || c.expected_generation_id!==null)); }

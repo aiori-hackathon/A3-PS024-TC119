@@ -13,6 +13,7 @@ export type Policy = {
   readonly issuer_key_spki_b64url: string;
   readonly issuer_key_id: string;
   readonly resource_id: string;
+  readonly rolling?: RollingPolicy;
 };
 
 export type GrantDescriptor = {
@@ -74,6 +75,7 @@ export type PrepareResponse = {
   readonly policy_digest: string;
   readonly holder_key_hash: string;
   readonly challenge_b64url: string;
+  readonly token_context?: TokenContext;
 };
 
 export type NonceRequest = {
@@ -81,6 +83,7 @@ export type NonceRequest = {
   readonly policy_digest: string;
   readonly token_hash: string;
   readonly holder_key_spki_b64url: string;
+  readonly token_context?: TokenContext;
 };
 
 export type NonceBody = {
@@ -93,6 +96,7 @@ export type NonceBody = {
   readonly issued_ms: number;
   readonly expires_ms: number;
   readonly random_b64url: string;
+  readonly token_context?: TokenContext;
 };
 
 export type Nonce = {
@@ -138,4 +142,18 @@ export type AdminResult = {
   readonly policy_digest: string | null;
   readonly state: "ABSENT" | "STAGED" | "ACTIVE" | "REVOKING" | "RETIRED" | "FAULTED";
   readonly fence_complete: boolean;
+};
+
+export type RollingPolicy = {
+  readonly version: 1;
+  readonly quota_anchor_ms: number;
+  readonly quota_period_ms: number;
+  readonly voucher_ttl_ms: number;
+  readonly token_ttl_ms: number;
+};
+
+export type TokenContext = {
+  readonly version: 1;
+  readonly not_before_ms: number;
+  readonly expires_ms: number;
 };

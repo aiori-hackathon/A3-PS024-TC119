@@ -562,3 +562,24 @@ queue. Explicit Observe still refreshes actors under the action lock. Independen
 counts retain observation timestamps and are not claimed as immediate receipts.
 The frozen T06 kit remains unchanged. Clock separation is a separate protocol
 change; SSE alone does not implement rollover.
+
+## T08b independent clocks — 13 December 2026
+
+| Decision | Reason |
+| --- | --- |
+| Add optional `rolling.version = 1` to the generation policy; retain v2 bytes when absent | Makes changed clock semantics explicit, keeps historical fixtures and the frozen kit valid, and causes unsupported clients to reject rather than downgrade |
+| Keep the generation horizon separate from principal quota epochs | A quota boundary must not replace authority, keys, containers, policy digest or replay state; the existing fail-closed lifecycle remains intact |
+| Derive new allocations from issuer registration time and an immutable schedule | A client, alias, voucher expiry or recovery rotation cannot move the quota anchor to refill allowance |
+| Persist the original voucher deadline and enforce it through completion/retrieval | Exact retries can cross a quota boundary without charging its new budget; expiration never refunds allocation or extends an old grant |
+| Bind a preparation-relative token deadline into the holder challenge and nonce/proof | A blind issuer cannot inspect hidden token context to establish signing-relative expiry. The gateway can authenticate its own preparation interval without changing standard 354-byte Type 2 tokens |
+| Preserve valid old-wallet entries across quota rollover | Issuance quota and redemption rate are different policies. Overlap is intentional and must be explained rather than presented as a strict per-period delivery cap |
+| Bound the local generation and rolling admission session to one hour | Avoids the previous 15-minute login silently interrupting the rolling demo. Logout remains effective; this does not add indefinite sessions or automatic recovery |
+| Keep actor actions independent of slow diagnostics, with a coalesced final observation | Fast subsequent actions must neither wait for Docker inspection nor lose their eventual fresh counter sample |
+| Publish only public expiration times alongside wallet counts | The browser can expire displayed counts locally without repeated status polling or exposing credential bytes |
+
+Astra's read-only review identified and informed fixes for bounded preparation
+clock skew, the SDK lock before its first await, preserving schedule/budget during
+horizon-changing rotation, current-time allocation reads, and admission-session
+lifetime. This was design/code review, not an independent cryptographic audit.
+The older frozen T06 kit is not modified; current checkout changes require new
+binaries and a later separately identified package if used as an offline kit.

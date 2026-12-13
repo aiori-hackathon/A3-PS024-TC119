@@ -38,7 +38,7 @@ process.on('message',message=>{(async()=>{
    service=await createControlServer({controller,port:0,observeMs:0});data={url:service.url,origin:service.origin,snapshot:controller.snapshot(),receipt:receipts};
   }else{
    if(!service)throw Error('not initialized');
-   if(op==='wait'){await service.controller.job;data={snapshot:service.controller.snapshot(),startup:service.controller.startupFailure??null};}
+   if(op==='wait'){await service.controller.job;await service.controller.diagnostics;data={snapshot:service.controller.snapshot(),startup:service.controller.startupFailure??null};}
    else if(op==='submit'){data=service.controller.submit(message.action);}
    else if(op==='identity')data=await runtime.serviceIdentity();
    else if(op==='observe')data=await runtime.observeNetwork();

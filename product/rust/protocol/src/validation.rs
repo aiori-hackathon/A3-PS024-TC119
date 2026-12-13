@@ -81,9 +81,74 @@ pub fn validate_policy(p: &Policy) -> Result<()> {
             && duration <= limit("max_window_ms")
             && p.window_end_ms <= limit("max_safe_integer") - limit("guard_ms"),
     )?;
-    ensure(p.quota_epoch_id == epoch_id(&p.service_id, p.window_start_ms, p.window_end_ms)?)?;
+    let (start, end) = anchor_bounds(p)?;
+    ensure(p.quota_epoch_id == epoch_id(&p.service_id, start, end)?)?;
     issuer_key(p)?;
     Ok(())
+}
+/// The legacy window remains the generation horizon. Rolling periods do not
+/// replace authority, keys or replay state.
+pub fn anchor_bounds(p: &Policy) -> Result<(u64, u64)> {
+    if let Some(r) = &p.rolling {
+        validate_shape(r)?;
+        ensure(
+            r.quota_anchor_ms <= p.window_start_ms
+                && r.quota_period_ms >= limit("min_window_ms")
+                && r.quota_period_ms <= limit("max_window_ms")
+                && r.voucher_ttl_ms >= 1000
+                && r.voucher_ttl_ms <= limit("max_window_ms")
+                && r.token_ttl_ms >= 1000
+                && r.token_ttl_ms <= limit("max_window_ms"),
+        )?;
+        let end = r
+            .quota_anchor_ms
+            .checked_add(r.quota_period_ms)
+            .ok_or(ContractError)?;
+        ensure(end <= limit("max_safe_integer"))?;
+        Ok((r.quota_anchor_ms, end))
+    } else {
+        Ok((p.window_start_ms, p.window_end_ms))
+    }
+}
+pub fn quota_bounds(p: &Policy, now: u64) -> Result<(u64, u64)> {
+    if let Some(r) = &p.rolling {
+        anchor_bounds(p)?;
+        ensure(now >= r.quota_anchor_ms && now <= limit("max_safe_integer"))?;
+        let start =
+            r.quota_anchor_ms + ((now - r.quota_anchor_ms) / r.quota_period_ms) * r.quota_period_ms;
+        let end = start.checked_add(r.quota_period_ms).ok_or(ContractError)?;
+        ensure(end <= limit("max_safe_integer"))?;
+        Ok((start, end))
+    } else {
+        Ok((p.window_start_ms, p.window_end_ms))
+    }
+}
+pub fn quota_epoch(p: &Policy, now: u64) -> Result<String> {
+    let (s, e) = quota_bounds(p, now)?;
+    epoch_id(&p.service_id, s, e)
+}
+pub fn validate_token_context(
+    p: &Policy,
+    context: Option<&TokenContext>,
+    now: Option<u64>,
+) -> Result<()> {
+    match (&p.rolling, context) {
+        (None, None) => Ok(()),
+        (Some(r), Some(c)) => {
+            validate_shape(c)?;
+            ensure(
+                c.not_before_ms >= p.window_start_ms
+                    && c.expires_ms <= p.window_end_ms
+                    && c.expires_ms > c.not_before_ms
+                    && c.expires_ms - c.not_before_ms <= r.token_ttl_ms,
+            )?;
+            if let Some(now) = now {
+                ensure(now >= c.not_before_ms && now < c.expires_ms)?;
+            }
+            Ok(())
+        }
+        _ => Err(ContractError),
+    }
 }
 pub fn require_window(p: &Policy, now: u64) -> Result<()> {
     validate_policy(p)?;
@@ -128,7 +193,7 @@ pub fn validate_descriptor(d: &GrantDescriptor, p: &Policy) -> Result<()> {
     ensure(
         d.service_id == p.service_id
             && d.generation_id == p.generation_id
-            && d.quota_epoch_id == p.quota_epoch_id
+            && (p.rolling.is_some() || d.quota_epoch_id == p.quota_epoch_id)
             && d.policy_digest == policy_digest(p)?
             && d.issuer_key_id == p.issuer_key_id
             && d.batch_count <= p.quota,
@@ -146,7 +211,11 @@ pub fn validate_ack(a: &GrantAck, d: &GrantDescriptor, p: &Policy) -> Result<()>
             && a.policy_digest == d.policy_digest
             && a.descriptor_digest == descriptor_digest(d)?
             && a.authorized_count == d.batch_count
-            && a.expires_ms == p.window_end_ms,
+            && if p.rolling.is_some() {
+                a.expires_ms > p.window_start_ms && a.expires_ms <= p.window_end_ms
+            } else {
+                a.expires_ms == p.window_end_ms
+            },
     )
 }
 pub fn validate_issue(r: &IssueRequest, p: &Policy) -> Result<()> {
@@ -206,7 +275,29 @@ pub fn context_input(p: &Policy, spki: &str) -> Result<Vec<u8>> {
     )
 }
 pub fn challenge(p: &Policy, spki: &str, key: &[u8]) -> Result<Vec<u8>> {
-    let context = mac(key, &context_input(p, spki)?)?;
+    timed_challenge(p, spki, key, None)
+}
+pub fn timed_challenge(
+    p: &Policy,
+    spki: &str,
+    key: &[u8],
+    time: Option<&TokenContext>,
+) -> Result<Vec<u8>> {
+    validate_token_context(p, time, None)?;
+    let input = if let Some(time) = time {
+        frame(
+            "context",
+            vec![
+                json!("rolling-1"),
+                json!(policy_digest(p)?),
+                json!(holder_key_hash(spki)?),
+                value(time)?,
+            ],
+        )?
+    } else {
+        context_input(p, spki)?
+    };
+    let context = mac(key, &input)?;
     let context: Vec<_> = (0..64)
         .step_by(2)
         .map(|i| u8::from_str_radix(&context[i..i + 2], 16).map_err(|_| ContractError))
@@ -244,6 +335,7 @@ pub fn validate_prepare_response(
 ) -> Result<()> {
     validate_shape(r)?;
     validate_prepare_request(request, p)?;
+    validate_token_context(p, r.token_context.as_ref(), None)?;
     let size = 2 + 2 + (p.issuer_origin.len() - 8) + 1 + 32 + 2 + p.gateway_origin.len();
     let bytes = unb64(&r.challenge_b64url, size)?;
     let offset = 4 + (p.issuer_origin.len() - 8) + 1;
@@ -257,6 +349,7 @@ pub fn validate_nonce_request(r: &NonceRequest, p: &Policy) -> Result<()> {
     validate_shape(r)?;
     ensure(r.policy_digest == policy_digest(p)?)?;
     holder_key_hash(&r.holder_key_spki_b64url)?;
+    validate_token_context(p, r.token_context.as_ref(), None)?;
     Ok(())
 }
 pub fn nonce_input(n: &NonceBody) -> Result<Vec<u8>> {
@@ -278,6 +371,7 @@ pub fn validate_nonce(
     validate_shape(n)?;
     require_window(p, now)?;
     let body = &n.body;
+    validate_token_context(p, body.token_context.as_ref(), Some(now))?;
     ensure(
         body.service_id == p.service_id
             && body.generation_id == p.generation_id
@@ -291,6 +385,11 @@ pub fn validate_nonce(
                     .issued_ms
                     .saturating_add(limit("nonce_ms"))
                     .min(p.window_end_ms)
+                    .min(
+                        body.token_context
+                            .as_ref()
+                            .map_or(p.window_end_ms, |c| c.expires_ms),
+                    )
             && body.expires_ms > body.issued_ms
             && now < body.expires_ms,
     )?;
@@ -359,7 +458,15 @@ pub fn check_holder_context(r: &ProofContext, p: &Policy, key: &[u8]) -> Result<
     validate_shape(r)?;
     ensure(r.policy_digest == policy_digest(p)?)?;
     let bytes = token(p, &r.token_b64url)?;
-    ensure(hex(&bytes[34..66]) == hash(&challenge(p, &r.holder_key_spki_b64url, key)?))
+    ensure(
+        hex(&bytes[34..66])
+            == hash(&timed_challenge(
+                p,
+                &r.holder_key_spki_b64url,
+                key,
+                r.nonce.body.token_context.as_ref(),
+            )?),
+    )
 }
 pub fn validate_error(e: &Error, status: u16) -> Result<()> {
     validate_shape(e)?;

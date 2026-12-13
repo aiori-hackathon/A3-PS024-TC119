@@ -299,3 +299,51 @@ fn errors_and_admin_are_strict_but_not_authority() {
     result.state = "ACTIVE".into();
     validate_admin_result(&result).unwrap();
 }
+
+#[test]
+fn rolling_context_and_epoch_boundaries() {
+    let f = fixture();
+    let mut p: Policy = message(&f, "Policy");
+    let start = p.window_start_ms;
+    p.rolling = Some(RollingPolicy {
+        version: 1,
+        quota_anchor_ms: start,
+        quota_period_ms: 10000,
+        voucher_ttl_ms: 5000,
+        token_ttl_ms: 30000,
+    });
+    p.quota_epoch_id = epoch_id(&p.service_id, start, start + 10000).unwrap();
+    validate_policy(&p).unwrap();
+    assert_eq!(
+        quota_bounds(&p, start + 9999).unwrap(),
+        (start, start + 10000)
+    );
+    assert_eq!(
+        quota_bounds(&p, start + 10000).unwrap(),
+        (start + 10000, start + 20000)
+    );
+    let c = TokenContext {
+        version: 1,
+        not_before_ms: start + 9000,
+        expires_ms: start + 39000,
+    };
+    validate_token_context(&p, Some(&c), Some(start + 10000)).unwrap();
+    assert!(validate_token_context(&p, Some(&c), Some(c.expires_ms)).is_err());
+    assert!(validate_token_context(&p, None, None).is_err());
+    let old: Policy = message(&f, "Policy");
+    assert!(validate_token_context(&old, Some(&c), None).is_err());
+    let proof: ProofContext = message(&f, "ProofContext");
+    let key = unhex(f["test_context_key_hex"].as_str().unwrap());
+    let a = timed_challenge(&p, &proof.holder_key_spki_b64url, &key, Some(&c)).unwrap();
+    let changed = TokenContext {
+        expires_ms: c.expires_ms - 1,
+        ..c.clone()
+    };
+    assert_ne!(
+        a,
+        timed_challenge(&p, &proof.holder_key_spki_b64url, &key, Some(&changed)).unwrap()
+    );
+    let mut wire = serde_json::to_value(&old).unwrap();
+    wire["rolling"] = serde_json::Value::Null;
+    assert!(decode::<Policy>(&canonical(&wire).unwrap()).is_err());
+}

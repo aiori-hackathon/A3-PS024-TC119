@@ -527,3 +527,166 @@ fn process_driver() {
         _ => panic!("unknown test mode"),
     }
 }
+
+#[test]
+fn rolling_quota_voucher_and_restart_are_independent() {
+    let _isolation = PROCESS_CREATION.read().unwrap();
+    let dir = Temp::new();
+    let mut p = policy();
+    let anchor = p.window_start_ms;
+    p.rolling = Some(tokenforge_protocol::RollingPolicy {
+        version: 1,
+        quota_anchor_ms: anchor,
+        quota_period_ms: 10000,
+        voucher_ttl_ms: 20000,
+        token_ttl_ms: 30000,
+    });
+    p.quota = registration(1).descriptor.batch_count;
+    p.quota_epoch_id =
+        tokenforge_protocol::epoch_id(&p.service_id, anchor, anchor + 10000).unwrap();
+    let make = |n, time| {
+        let mut r = registration(n);
+        r.descriptor.policy_digest = tokenforge_protocol::policy_digest(&p).unwrap();
+        r.descriptor.quota_epoch_id = tokenforge_protocol::quota_epoch(&p, time).unwrap();
+        let q: IssueRequest =
+            serde_json::from_value(fixture()["messages"]["IssueRequest"].clone()).unwrap();
+        r.descriptor.batch_digest =
+            tokenforge_protocol::batch_digest(&p, &q.blinded_requests_b64url).unwrap();
+        r
+    };
+    let time = anchor + 9000;
+    let r = make(1, time);
+    let mut db = Ledger::create(&dir.0, &p, time).unwrap();
+    let ack = db.register(&r, time).unwrap();
+    assert_eq!(ack.expires_ms, time + 20000);
+    assert!(matches!(
+        db.register(&make(2, time), time),
+        Err(LedgerError::Denied)
+    ));
+    drop(db);
+    let mut db = Ledger::open(&dir.0, &p, anchor + 10000).unwrap();
+    assert_eq!(
+        db.allocation_at(&r.admission_principal, anchor + 10000)
+            .unwrap()
+            .allocated,
+        0
+    );
+    assert!(matches!(
+        db.register(&make(2, time), anchor + 10000),
+        Err(LedgerError::Denied)
+    ));
+    assert_eq!(
+        tokenforge_protocol::encode(&db.register(&r, anchor + 10000).unwrap()).unwrap(),
+        tokenforge_protocol::encode(&ack).unwrap()
+    );
+    let fresh = make(3, anchor + 10000);
+    db.register(&fresh, anchor + 10000).unwrap();
+    assert!(matches!(
+        db.register(&make(4, anchor + 10000), anchor + 10000),
+        Err(LedgerError::Denied)
+    ));
+    let q = request(&r, &ack, 1);
+    assert_eq!(
+        db.reserve(&q, anchor + 10001).unwrap(),
+        ReserveOutcome::Reserved
+    );
+    assert!(matches!(
+        db.reserve(&q, ack.expires_ms),
+        Err(LedgerError::WindowClosed)
+    ));
+    assert!(matches!(
+        db.register(&r, ack.expires_ms),
+        Err(LedgerError::WindowClosed)
+    ));
+    drop(db);
+    let _db = Ledger::open(&dir.0, &p, ack.expires_ms + 1).unwrap();
+}
+
+#[test]
+fn voucher_expiry_does_not_refund_same_period_quota() {
+    let _isolation = PROCESS_CREATION.read().unwrap();
+    let dir = Temp::new();
+    let mut p = policy();
+    let t = p.window_start_ms + 100;
+    p.rolling = Some(tokenforge_protocol::RollingPolicy {
+        version: 1,
+        quota_anchor_ms: p.window_start_ms,
+        quota_period_ms: 10000,
+        voucher_ttl_ms: 1000,
+        token_ttl_ms: 30000,
+    });
+    p.quota = registration(1).descriptor.batch_count;
+    p.quota_epoch_id = tokenforge_protocol::quota_epoch(&p, t).unwrap();
+    let make = |n| {
+        let mut r = registration(n);
+        r.descriptor.policy_digest = tokenforge_protocol::policy_digest(&p).unwrap();
+        r.descriptor.quota_epoch_id = p.quota_epoch_id.clone();
+        r
+    };
+    let mut db = Ledger::create(&dir.0, &p, t).unwrap();
+    let r = make(1);
+    let ack = db.register(&r, t).unwrap();
+    assert!(matches!(
+        db.register(&r, ack.expires_ms),
+        Err(LedgerError::WindowClosed)
+    ));
+    assert!(matches!(
+        db.register(&make(2), ack.expires_ms),
+        Err(LedgerError::Denied)
+    ));
+    let mut wrong = make(3);
+    wrong.descriptor.quota_epoch_id = tokenforge_protocol::quota_epoch(&p, t + 10000).unwrap();
+    assert!(matches!(
+        db.register(&wrong, ack.expires_ms),
+        Err(LedgerError::Denied)
+    ));
+}
+
+#[test]
+fn rolling_rotation_preserves_schedule_and_active_period_budget() {
+    let _isolation = PROCESS_CREATION.read().unwrap();
+    let dir = Temp::new();
+    let keys = Temp::new();
+    let mut p = policy();
+    let t = p.window_start_ms + 9000;
+    p.rolling = Some(tokenforge_protocol::RollingPolicy {
+        version: 1,
+        quota_anchor_ms: p.window_start_ms,
+        quota_period_ms: 10000,
+        voucher_ttl_ms: 20000,
+        token_ttl_ms: 30000,
+    });
+    p.quota = registration(1).descriptor.batch_count;
+    p.quota_epoch_id = tokenforge_protocol::quota_epoch(&p, t).unwrap();
+    let mut db = Ledger::create(&dir.0, &p, t).unwrap();
+    db.stage_initial(&[1; 32], &[2; 32], t).unwrap();
+    db.activate_generation(t).unwrap();
+    let mut r = registration(1);
+    r.descriptor.policy_digest = tokenforge_protocol::policy_digest(&p).unwrap();
+    r.descriptor.quota_epoch_id = p.quota_epoch_id.clone();
+    db.register(&r, t).unwrap();
+    db.begin_revoke(t).unwrap();
+    db.finish_fence(t).unwrap();
+    tokenforge_issuer::generate_key(&keys.0).unwrap();
+    let public = fs::read(keys.0.join("issuer-public.spki")).unwrap();
+    let mut next = p.clone();
+    next.generation_id = "77".repeat(16);
+    next.issuer_key_id = tokenforge_protocol::hash(&public);
+    next.issuer_key_spki_b64url = tokenforge_protocol::b64(&public);
+    next.window_start_ms += 1000;
+    next.window_end_ms += 1000;
+    let mut changed = next.clone();
+    changed.rolling.as_mut().unwrap().quota_period_ms = 20000;
+    changed.quota_epoch_id = tokenforge_protocol::quota_epoch(&changed, t).unwrap();
+    assert!(db.stage_successor(&changed, &[3; 32], &[4; 32], t).is_err());
+    db.stage_successor(&next, &[3; 32], &[4; 32], t).unwrap();
+    drop(db);
+    let mut db = Ledger::open(&dir.0, &next, t).unwrap();
+    db.activate_generation(t).unwrap();
+    let mut r = registration(2);
+    r.descriptor.policy_digest = tokenforge_protocol::policy_digest(&next).unwrap();
+    r.descriptor.generation_id = next.generation_id.clone();
+    r.descriptor.issuer_key_id = next.issuer_key_id.clone();
+    r.descriptor.quota_epoch_id = tokenforge_protocol::quota_epoch(&next, t).unwrap();
+    assert!(matches!(db.register(&r, t), Err(LedgerError::Denied)));
+}

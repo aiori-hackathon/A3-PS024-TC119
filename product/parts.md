@@ -1971,3 +1971,34 @@ including initial/pushed/reconnected SSE state, authentication, and an intention
 blocked diagnostic that does not block completed wallet updates/actions.
 Real-browser acceptance and clock rollover remain pending in the next slice.
 No frozen kit, Rust protocol, authority deadline or image was changed here.
+
+## T08b — rolling clock implementation
+
+Implemented optional versioned rolling policy/context models and strict optional
+schema handling in Rust/TypeScript. Legacy canonical data remains unchanged.
+Issuer allocation now selects durable schedule-derived epochs, preserves exact
+old grants across a boundary, rejects stale/future new registrations, and enforces
+voucher expiration without refunds. Explicit rotation preserves the schedule and
+active-period allocation. `allocation_at` supports an idle boundary read.
+
+Gateways prepare authenticated token validity contexts and bind them through
+challenge, nonce and holder proof; nonce expiration is capped by token validity.
+The SDK preserves old valid tokens, prunes expired entries, retains uncertain
+issuance envelopes, and locks before asynchronous rollover checks. Rolling private
+login sessions are bounded to the one-hour generation. Legacy IP/ARC is unchanged.
+
+The current controller defaults to 60-second quota periods, 30-second vouchers,
+120-second token validity and a one-hour generation. Its UI shows the three
+clocks, automatically advances the period countdown, and expires displayed wallet
+counts from public deadline metadata. SSE revisions prevent stale HTTP responses
+from replacing newer state. Diagnostics coalesce a follow-up sample when another
+action completes during an existing sample.
+
+Checks completed before live acceptance: controller/HTTP/SSE 53, native Chrome
+synthetic UI 7, legacy TypeScript contracts 139, rolling contracts 14, SDK rollover
+concurrency 5, TypeScript typecheck and browser build passed. Rust workspace tests
+passed, including 14 ledger and 7 protocol contract cases; the subsequently added
+rolling authentication regression passed with all 3 auth checks. One pre-existing
+private process helper remains intentionally ignored. Generated-schema consistency
+and whitespace checks pass. Real separated-topology rollover acceptance is pending
+below; synthetic checks do not substitute for it.

@@ -16,6 +16,8 @@ pub struct Policy {
     pub issuer_key_spki_b64url: String,
     pub issuer_key_id: String,
     pub resource_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rolling: Option<RollingPolicy>,
 }
 impl crate::ContractMessage for Policy {
     const NAME: &'static str = "Policy";
@@ -112,6 +114,8 @@ pub struct PrepareResponse {
     pub policy_digest: String,
     pub holder_key_hash: String,
     pub challenge_b64url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token_context: Option<TokenContext>,
 }
 impl crate::ContractMessage for PrepareResponse {
     const NAME: &'static str = "PrepareResponse";
@@ -124,6 +128,8 @@ pub struct NonceRequest {
     pub policy_digest: String,
     pub token_hash: String,
     pub holder_key_spki_b64url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token_context: Option<TokenContext>,
 }
 impl crate::ContractMessage for NonceRequest {
     const NAME: &'static str = "NonceRequest";
@@ -141,6 +147,8 @@ pub struct NonceBody {
     pub issued_ms: u64,
     pub expires_ms: u64,
     pub random_b64url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token_context: Option<TokenContext>,
 }
 impl crate::ContractMessage for NonceBody {
     const NAME: &'static str = "NonceBody";
@@ -219,4 +227,28 @@ pub struct AdminResult {
 }
 impl crate::ContractMessage for AdminResult {
     const NAME: &'static str = "AdminResult";
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RollingPolicy {
+    pub version: u64,
+    pub quota_anchor_ms: u64,
+    pub quota_period_ms: u64,
+    pub voucher_ttl_ms: u64,
+    pub token_ttl_ms: u64,
+}
+impl crate::ContractMessage for RollingPolicy {
+    const NAME: &'static str = "RollingPolicy";
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TokenContext {
+    pub version: u64,
+    pub not_before_ms: u64,
+    pub expires_ms: u64,
+}
+impl crate::ContractMessage for TokenContext {
+    const NAME: &'static str = "TokenContext";
 }

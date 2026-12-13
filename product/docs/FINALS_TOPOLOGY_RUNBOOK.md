@@ -6,6 +6,17 @@ resource, shared replay Redis and private coordinator. Fourteen containers reuse
 five prebuilt images. The browser controls actors; it is not five native browsers.
 The earlier compact deployment and its timing/media remain historical references.
 
+## Current checkout versus frozen fallback
+
+The updated checkout uses [independent rolling clocks](ROLLING_WINDOWS.md) and SSE:
+quota 60 seconds, voucher 30 seconds, token validity 120 seconds. Its one-hour
+generation and services continue across quota periods. After exhausting A, keep a
+B token, wait for the next displayed quota period, obtain A's allowance again and
+redeem B's earlier token. This demonstrates both automatic rollover and overlap.
+The T06 kit/media below remain the original fixed-window fallback; they are not a
+package or receipt for this new extension. Rebuild binaries before starting a
+new checkout session after updating source.
+
 ## Prepare from the checkout
 
 Docker Desktop must use the Linux engine; Node 24 and the cached build assets

@@ -240,10 +240,28 @@ impl Gateway {
             profile: p::profile().into(),
             policy_digest: self.digest.clone(),
             holder_key_hash: p::holder_key_hash(&request.holder_key_spki_b64url)?,
-            challenge_b64url: p::b64(&p::challenge(
+            token_context: self.policy.rolling.as_ref().map(|r| p::TokenContext {
+                version: 1,
+                not_before_ms: now,
+                expires_ms: now
+                    .saturating_add(r.token_ttl_ms)
+                    .min(self.policy.window_end_ms),
+            }),
+            challenge_b64url: p::b64(&p::timed_challenge(
                 &self.policy,
                 &request.holder_key_spki_b64url,
                 &self.context_key,
+                self.policy
+                    .rolling
+                    .as_ref()
+                    .map(|r| p::TokenContext {
+                        version: 1,
+                        not_before_ms: now,
+                        expires_ms: now
+                            .saturating_add(r.token_ttl_ms)
+                            .min(self.policy.window_end_ms),
+                    })
+                    .as_ref(),
             )?),
         };
         self.metrics.add(p::telemetry::Counter::PrepareAccepted, 1);
@@ -254,6 +272,12 @@ impl Gateway {
         let deadline = Instant::now() + Duration::from_secs(2);
         let now = self.time()?;
         p::validate_nonce_request(request, &self.policy)?;
+        if let Some(c) = &request.token_context {
+            if now >= c.expires_ms {
+                return Err(GatewayError::Expired);
+            }
+        }
+        p::validate_token_context(&self.policy, request.token_context.as_ref(), Some(now))?;
         self.replay.check(now, deadline).inspect_err(|e| {
             if *e == GatewayError::Uncertain {
                 self.close();
@@ -269,7 +293,16 @@ impl Gateway {
             token_hash: request.token_hash.clone(),
             holder_key_hash: p::holder_key_hash(&request.holder_key_spki_b64url)?,
             issued_ms: now,
-            expires_ms: now.saturating_add(30000).min(self.policy.window_end_ms),
+            expires_ms: now
+                .saturating_add(30000)
+                .min(self.policy.window_end_ms)
+                .min(
+                    request
+                        .token_context
+                        .as_ref()
+                        .map_or(self.policy.window_end_ms, |c| c.expires_ms),
+                ),
+            token_context: request.token_context.clone(),
             random_b64url: p::b64(&random),
         };
         let mac = p::mac(&self.nonce_key, &p::nonce_input(&body)?)?;

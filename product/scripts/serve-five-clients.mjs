@@ -34,9 +34,9 @@ export async function createControlServer({controller=new FiveClientController()
   if(packaged)await verifyFiveRelease(fileURLToPath(new URL('../../',import.meta.url)));
   const bootstrap=randomBytes(32).toString('hex'),session=randomBytes(32).toString('hex'),csrf=randomBytes(32).toString('hex');
   const content=new Map();for(const [path,name,type]of [['/','index.html','text/html'],['/control.js','control.js','text/javascript'],['/control.css','control.css','text/css']])content.set(path,{body:await readFile(new URL(name,assets)),type});
-  let origin,closing=false;const streams=new Set();
-  const state=()=>({...controller.snapshot(),csrf});
-  const publish=()=>{for(const res of streams){if(!res.write('event: state\ndata: '+JSON.stringify(state())+'\n\n'))res.destroy();}};
+  let origin,closing=false,revision=0;const streams=new Set();
+  const state=()=>({...controller.snapshot(),csrf,revision});
+  const publish=()=>{revision++;if(!streams.size)return;const payload='event: state\ndata: '+JSON.stringify(state())+'\n\n';for(const res of streams)if(!res.write(payload))res.destroy();};
   const unsubscribe=controller.subscribe(publish);
   const server=createServer({maxHeaderSize:4096},(req,res)=>{(async()=>{
     const send=(status,value,type='application/json')=>{res.writeHead(status,{'content-type':type+'; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff',
@@ -73,7 +73,7 @@ export async function createControlServer({controller=new FiveClientController()
   })().catch(()=>res.destroy());});
   server.requestTimeout=5000;server.headersTimeout=5000;server.keepAliveTimeout=1000;server.maxHeadersCount=20;server.maxConnections=16;
   await new Promise((yes,no)=>{server.once('error',no);server.listen(port,'127.0.0.1',yes);});origin='http://127.0.0.1:'+server.address().port;
-  const timer=observeMs?setInterval(()=>{if(!controller.busy)controller.refreshDiagnostics();},observeMs):null;
+  const timer=observeMs?setInterval(()=>{if(!controller.busy&&!controller.observing)controller.refreshDiagnostics();},observeMs):null;
   const heartbeat=setInterval(()=>{for(const res of streams)if(!res.write(': keepalive\n\n'))res.destroy();},15000);heartbeat.unref();
   return {origin,url:origin+'/#'+bootstrap,controller,
     async close(){closing=true;clearInterval(timer);clearInterval(heartbeat);unsubscribe();for(const res of streams)res.end();streams.clear();try{await controller.close();}finally{server.closeAllConnections();await new Promise(done=>server.close(done));}}};

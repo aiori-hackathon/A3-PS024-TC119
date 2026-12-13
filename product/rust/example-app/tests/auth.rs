@@ -23,6 +23,10 @@ impl Drop for Temp {
     }
 }
 fn app() -> (Temp, App) {
+    let (root, app, _) = app_with_policy(false);
+    (root, app)
+}
+fn app_with_policy(rolling: bool) -> (Temp, App, u64) {
     let mut r = [0; 16];
     getrandom::fill(&mut r).unwrap();
     let root = Temp(std::env::temp_dir().join(format!("tokenforge-app-{}", p::hex(&r))));
@@ -33,10 +37,24 @@ fn app() -> (Temp, App) {
         serde_json::from_value(fixture["messages"]["Policy"].clone()).unwrap();
     policy.window_start_ms = tokenforge_example_app::now().unwrap() - 1000;
     policy.window_end_ms = policy.window_start_ms + 300000;
+    if rolling {
+        policy.window_end_ms = policy.window_start_ms + 3600000;
+        policy.rolling = Some(p::RollingPolicy {
+            version: 1,
+            quota_anchor_ms: policy.window_start_ms,
+            quota_period_ms: 60000,
+            voucher_ttl_ms: 30000,
+            token_ttl_ms: 120000,
+        });
+    }
     policy.quota_epoch_id = p::epoch_id(
         &policy.service_id,
         policy.window_start_ms,
-        policy.window_end_ms,
+        if rolling {
+            policy.window_start_ms + 60000
+        } else {
+            policy.window_end_ms
+        },
     )
     .unwrap();
     let inventory = serde_json::json!({"accounts":[{"code_hash":p::hash("01".repeat(32).as_bytes()),"principal":"11".repeat(16)},{"code_hash":p::hash("02".repeat(32).as_bytes()),"principal":"11".repeat(16)}]});
@@ -52,6 +70,7 @@ fn app() -> (Temp, App) {
     for file in ["index.html", "app.js", "style.css"] {
         fs::write(root.0.join(file), "synthetic test asset").unwrap();
     }
+    let end = policy.window_end_ms;
     let app = App::load(
         policy,
         "https://app.example".into(),
@@ -60,7 +79,13 @@ fn app() -> (Temp, App) {
         root.0.join("admission.sock"),
     )
     .unwrap();
-    (root, app)
+    (root, app, end)
+}
+#[test]
+fn rolling_authentication_is_bounded_by_generation_not_quota_period() {
+    let (_root, app, end) = app_with_policy(true);
+    let (_, info) = app.login(&"01".repeat(32)).unwrap();
+    assert_eq!(info["expires_ms"].as_u64(), Some(end));
 }
 #[test]
 fn aliases_resolve_to_one_private_principal_and_csrf_is_required() {

@@ -9,7 +9,7 @@ import {packaged} from './five-package-config.mjs';
 const tlsImage=packaged?.images.tls.reference??'tokenforge-product-tls:finals',cryptoImage=packaged?.images.runtime.reference??'tokenforge-product:finals';
 export class FiveClientRuntime extends SeparatedRuntime {
   constructor(options={}) {
-    super('five-clients',{...options,provision:'provision-network',appOrigin:'https://app.localhost:8443'});
+    super('five-clients',{...options,provision:options.rolling===true?'provision-network-rolling':'provision-network',appOrigin:'https://app.localhost:8443'});
     this.deferCoordinator=true; // Stage network actors before starting safety leases.
     this.nativeBrowserProbe=options.nativeBrowserProbe===true;this.beforeActivate=options.beforeActivate;
     this.prefix=this.prefix.replace('t03','t04');this.volume=this.prefix+'-state';

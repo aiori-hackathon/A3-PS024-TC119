@@ -31,8 +31,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         p::hex(&bytes)
     }
     match std::env::args().nth(1).as_deref() {
-        Some("provision") | Some("provision-separated") | Some("provision-network") => {
-            let network = std::env::args().nth(1).as_deref() == Some("provision-network");
+        Some("provision")
+        | Some("provision-separated")
+        | Some("provision-network")
+        | Some("provision-network-rolling") => {
+            let rolling = std::env::args().nth(1).as_deref() == Some("provision-network-rolling");
+            let network =
+                rolling || std::env::args().nth(1).as_deref() == Some("provision-network");
             let separated =
                 network || std::env::args().nth(1).as_deref() == Some("provision-separated");
             let root = Path::new("/fixture");
@@ -87,12 +92,21 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 policy.gateway_origin = "https://gateway.localhost:8443".into();
             }
             policy.quota = 5;
-            policy.quota_epoch_id = p::epoch_id(
-                &policy.service_id,
-                policy.window_start_ms,
-                policy.window_end_ms,
-            )
-            .map_err(|_| "epoch")?;
+            if rolling {
+                let now = tokenforge_issuer::server::now().map_err(|_| "clock")?;
+                policy.window_start_ms = now / 60000 * 60000;
+                policy.window_end_ms = policy.window_start_ms + 3600000;
+                policy.rolling = Some(p::RollingPolicy {
+                    version: 1,
+                    quota_anchor_ms: policy.window_start_ms,
+                    quota_period_ms: 60000,
+                    voucher_ttl_ms: 30000,
+                    token_ttl_ms: 120000,
+                });
+            }
+            let (quota_start, quota_end) = p::anchor_bounds(&policy).map_err(|_| "clock policy")?;
+            policy.quota_epoch_id =
+                p::epoch_id(&policy.service_id, quota_start, quota_end).map_err(|_| "epoch")?;
             p::validate_policy(&policy).map_err(|_| "policy")?;
             write(
                 &root.join("config/policy.json"),
