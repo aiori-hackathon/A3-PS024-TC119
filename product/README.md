@@ -13,6 +13,10 @@ This checkout requires the updated Rust binaries and client build. The frozen T0
 offline kit below remains an unchanged fixed-window fallback; do not edit its files
 or present its older receipts as verification of the rolling extension.
 
+The [presentation controls guide](docs/PRESENTATION_CONTROLS.md) covers the actual
+Compose stack, protected-resource panel, controlled holder check and native
+service/client timeline. Start through the controller so supervision remains active.
+
 ## Current status
 
 The separate-service finals topology follows the

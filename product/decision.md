@@ -597,3 +597,8 @@ binaries and a later separately identified package if used as an offline kit.
 | Bound Rust telemetry with nonblocking enqueue and an independent writer | Logging must not hold cryptographic/authority work behind console I/O. Logging is opt-in for the demo and does not promise complete history |
 | Avoid stable cross-party trace identifiers and credential contents | A diagnostic trace should not add issuance-to-redemption linkage or retain tokens/keys/vouchers/cookies |
 | Keep bundle/video regeneration deferred | Krish requested both only after finalization; maintaining the later packaging dependency list is not a rebuild |
+
+T09 same-credential positive-control detail: the SDK pins the exact entry that
+received the known unrelated-key refusal. If expiry removes it before the owner
+step, that step stops as expired instead of silently using the next wallet token.
+An inconclusive outcome is preferable to a misleading same-credential claim.

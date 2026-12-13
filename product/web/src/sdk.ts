@@ -43,7 +43,7 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
   const issuerKey=await crypto.subtle.importKey('spki',Uint8Array.from(publicVerif.convertRSASSAPSSToEnc(c.unb64(policy.issuer_key_spki_b64url,342))),
     {name:'RSA-PSS',hash:'SHA-384'},false,['verify']);
   const digest=await c.policyDigest(policy);
-  let state:ClientState='ready',wallet:Entry[]=[],pending:Pending|undefined,busy=false,disposed=false;
+  let state:ClientState='ready',wallet:Entry[]=[],pending:Pending|undefined,busy=false,disposed=false,holderProbeEntry:Entry|undefined;
   const snapshot=():Readonly<ClientStatus>=>{const now=Date.now(),active=wallet.filter(e=>now<(e.context?.expires_ms??policy.window_end_ms));return Object.freeze({state:!disposed&&now>=policy.window_end_ms?'expired':state,available:now<policy.window_end_ms?active.length:0,pending:!!pending,expiresMs:active.length?Math.min(...active.map(e=>e.context?.expires_ms??policy.window_end_ms)):policy.window_end_ms,quotaEndMs:c.quotaBounds(policy,now)[1],voucherExpiresMs:pending?.ack?.expires_ms??null,tokenExpiriesMs:Object.freeze(active.map(e=>e.context?.expires_ms??policy.window_end_ms))});};
   function publish(next:ClientState){if(disposed&&next!=='disposed')return;state=next;try{config.onState?.(snapshot());}catch{/* UI observers cannot alter wallet authority. */}}
   function live(){if(disposed)throw new TokenForgeError('DISPOSED');const now=Date.now();wallet=wallet.filter(e=>now<(e.context?.expires_ms??policy.window_end_ms));if(now<policy.window_start_ms||now>=policy.window_end_ms){wallet=[];pending=undefined;publish('expired');throw new TokenForgeError('EXPIRED');}}
@@ -117,10 +117,15 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
     }finally{busy=false;}
   }
   async function resourceAttempt(probe=false):Promise<string>{
-    if(busy)throw new TokenForgeError('CLIENT_BUSY');live();if(!wallet.length)throw new TokenForgeError('WALLET_EMPTY');busy=true;
-    let attempted=false;
+    if(busy)throw new TokenForgeError('CLIENT_BUSY');live();
+    // Positive control must use the exact credential that survived the probe.
+    // Expiry cannot silently substitute the next token in the wallet.
+    if(!probe&&holderProbeEntry){const same=wallet[0]===holderProbeEntry;holderProbeEntry=undefined;if(!same)throw new TokenForgeError('EXPIRED');}
+    if(!wallet.length)throw new TokenForgeError('WALLET_EMPTY');busy=true;
+    let attempted=false,testedEntry:Entry|undefined;
     try{
       const entry=wallet[0],token=entry.token!;
+      testedEntry=entry;
       const input={profile:PROFILE,policy_digest:digest,token_hash:await c.hash(token),holder_key_spki_b64url:entry.holder,...(entry.context?{token_context:entry.context}:{})};
       const nonce=c.decode<Nonce>('Nonce',await request(policy.gateway_origin+c.spec.routes.nonce,c.encode('NonceRequest',input)));
       event('nonce_received');
@@ -140,7 +145,7 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
       if(probe)throw new TokenForgeError('PROOF_CHECK_UNEXPECTED_ACCEPTANCE');
       live();publish(wallet.length?'usable':'ready');return new TextDecoder('utf-8',{fatal:true}).decode(bytes);
     }catch(error){
-      if(probe&&attempted&&error instanceof TokenForgeError&&error.code==='ACCESS_DENIED'){event('unrelated_proof_refused');publish(wallet.length?'usable':'ready');return 'EXPECTED_PROOF_REFUSAL';}
+      if(probe&&attempted&&error instanceof TokenForgeError&&error.code==='ACCESS_DENIED'){holderProbeEntry=testedEntry;event('unrelated_proof_refused');publish(wallet.length?'usable':'ready');return 'EXPECTED_PROOF_REFUSAL';}
       // An unexpected/uncertain probe outcome cannot authorize an owner retry.
       if(probe&&attempted)wallet.shift();
       const refused=error instanceof TokenForgeError&&['ACCESS_DENIED','ALREADY_SPENT','EXPIRED','GENERATION_RETIRED','INVALID_REQUEST','BUSY','DEPENDENCY_UNCERTAIN'].includes(error.code);
@@ -154,6 +159,6 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
   const checkHolderProof=()=>resourceAttempt(true);
   publish('ready');
   return Object.freeze({get status(){return snapshot();},acquire,readResource,checkHolderProof,
-    dispose(){disposed=true;wallet=[];pending=undefined;publish('disposed');}});
+    dispose(){disposed=true;wallet=[];pending=undefined;holderProbeEntry=undefined;publish('disposed');}});
 }
 export type TokenForgeClient=Awaited<ReturnType<typeof createClient>>;

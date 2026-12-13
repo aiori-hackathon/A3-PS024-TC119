@@ -2053,3 +2053,12 @@ format, Clippy with warnings denied, all-target builds, 64 Rust tests passed
 The first redirected PowerShell invocation produced an ambiguous wrapper exit;
 its log is retained locally, and a direct cached invocation confirmed exit 0.
 Real Compose/holder acceptance follows this source freeze.
+
+Initial T09 real acceptance at clean source 01aedbc passed all 15 checks:
+14 genuine Compose services, two controlled holder checks, actual resource text,
+58 native fixed-schema events, 3 legitimate origin deliveries/spends, zero
+observed log drops and confirmed fence/removal. Receipt preserved locally at
+`product/evidence/five-presentation-1797164042147/report.json`.
+A subsequent SDK expiry guard pins the owner positive control to the exact
+credential that survived the probe. The affected real check is repeated after
+this guard; the initial receipt is not rewritten or relabelled as newer code.
