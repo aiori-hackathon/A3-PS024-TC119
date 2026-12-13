@@ -82,3 +82,7 @@ reservation, response commit, cached lookup/queue and signing attribution remain
 That decomposition is the next step before the conditional Redis adapter gate.
 The absolute adoption target is not frozen from a supposed storage result that
 has not been measured. Offline bundle/video production remains deferred.
+
+Follow-up: T07.2 detailed attribution is now complete in a separate preserved
+run. See [attribution results](T07_SQLITE_ATTRIBUTION_RESULTS.md). The original
+receipt and its unmeasured-stage declarations above remain unchanged.

@@ -1,0 +1,4125 @@
+{
+  "schema": "tf-issuer-storage-attribution-1",
+  "contract": "TF-ISSUER-STORE-EVALUATION-1.0.0",
+  "profile": "S",
+  "state": "PASS",
+  "scored_comparison": false,
+  "at": "2026-12-13T15:30:48.300Z",
+  "samples": [
+    {
+      "round": 1,
+      "client": "A",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 652.904,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 42.279,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 19.283,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 20,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 17.903,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 16.991,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 27.947,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 168.159,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 2.717
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 54.611
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 118.552
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 119.288
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 148.303
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 190.399
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 191.402
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 220.376
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 261.732
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 262.351
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 286.21
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 321.302
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 322.029
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 348.418
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 385.784
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 425.173
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 605.549
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 652.898
+          }
+        ],
+        "quota_epoch_id": "ef381bb2686e06bc3dc4aea920e7fd92bde3ae827965deff5af5fd102ca50ca5",
+        "overflow": false,
+        "cpu_user_us": 509213,
+        "cpu_system_us": 42909,
+        "rss_after_bytes": 82341888
+      },
+      "control_delivered": true,
+      "cached_retry": {
+        "accepted": true,
+        "status": 200,
+        "identical_response": true,
+        "reason": null,
+        "duration_ms": 29.31
+      },
+      "issuer_operations": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "round": 1,
+      "client": "B",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 538.081,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 14.118,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 15.574,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 17.545,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 14.873,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 14.049,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 25.048,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 160.071,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 2.789
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 25.717
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 79.199
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 79.724
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 103.286
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 137.032
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 137.887
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 160.616
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 191.547
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 192.216
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 212.67
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 242.861
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 243.615
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 263.285
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 292.629
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 329.168
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 497.194
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 538.074
+          }
+        ],
+        "quota_epoch_id": "ef381bb2686e06bc3dc4aea920e7fd92bde3ae827965deff5af5fd102ca50ca5",
+        "overflow": false,
+        "cpu_user_us": 397838,
+        "cpu_system_us": 52810,
+        "rss_after_bytes": 80867328
+      },
+      "control_delivered": true,
+      "cached_retry": {
+        "accepted": true,
+        "status": 200,
+        "identical_response": true,
+        "reason": null,
+        "duration_ms": 27.548
+      },
+      "issuer_operations": [
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "round": 1,
+      "client": "C",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 577.056,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 12.347,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 13.287,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 17.169,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 16.063,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 16.3,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 26.109,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 162.946,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 2.298
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 24.009
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 83.052
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 84.329
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 105.128
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 138.042
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 138.719
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 163.401
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 201.299
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 202.208
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 224.841
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 259.189
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 260.012
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 284.143
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 322.629
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 360.132
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 533.195
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 577.049
+          }
+        ],
+        "quota_epoch_id": "ef381bb2686e06bc3dc4aea920e7fd92bde3ae827965deff5af5fd102ca50ca5",
+        "overflow": false,
+        "cpu_user_us": 445037,
+        "cpu_system_us": 45777,
+        "rss_after_bytes": 81223680
+      },
+      "control_delivered": true,
+      "cached_retry": {
+        "accepted": true,
+        "status": 200,
+        "identical_response": true,
+        "reason": null,
+        "duration_ms": 31.767
+      },
+      "issuer_operations": [
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "round": 1,
+      "client": "D",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 586.876,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 17.178,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 19.331,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 18.036,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 16.135,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 15.06,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 24.499,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 152.708,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 1.953
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 34.283
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 99.561
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 100.467
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 129.379
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 168.476
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 169.723
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 196.868
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 230.866
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 231.573
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 253.945
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 289.363
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 290.307
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 312.298
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 349.039
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 383.293
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 548.841
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 586.869
+          }
+        ],
+        "quota_epoch_id": "ef381bb2686e06bc3dc4aea920e7fd92bde3ae827965deff5af5fd102ca50ca5",
+        "overflow": false,
+        "cpu_user_us": 483661,
+        "cpu_system_us": 40667,
+        "rss_after_bytes": 78712832
+      },
+      "control_delivered": true,
+      "cached_retry": {
+        "accepted": true,
+        "status": 200,
+        "identical_response": true,
+        "reason": null,
+        "duration_ms": 31.875
+      },
+      "issuer_operations": [
+        10,
+        11,
+        12
+      ]
+    },
+    {
+      "round": 1,
+      "client": "E",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 695.22,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 21.323,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 22.303,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 19.48,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 17.938,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 19.435,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 31.36,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 177.107,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 2.198
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 38.321
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 119.644
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 120.438
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 154.425
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 203.632
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 204.43
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 232.992
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 273.626
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 274.483
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 302.456
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 343.011
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 343.765
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 372.25
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 419.333
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 464.157
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 653.593
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 695.212
+          }
+        ],
+        "quota_epoch_id": "ef381bb2686e06bc3dc4aea920e7fd92bde3ae827965deff5af5fd102ca50ca5",
+        "overflow": false,
+        "cpu_user_us": 592680,
+        "cpu_system_us": 24664,
+        "rss_after_bytes": 79286272
+      },
+      "control_delivered": true,
+      "cached_retry": {
+        "accepted": true,
+        "status": 200,
+        "identical_response": true,
+        "reason": null,
+        "duration_ms": 32.216
+      },
+      "issuer_operations": [
+        13,
+        14,
+        15
+      ]
+    },
+    {
+      "round": 2,
+      "client": "A",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 1258.108,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 50.211,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 57.839,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 32.262,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 34.265,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 28.117,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 47.542,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 318.018,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 1.476
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 80.803
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 170.475
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 175.903
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 266.317
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 389.824
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 390.911
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 486.448
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 545.778
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 547.345
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 596.381
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 650.498
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 651.142
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 689.907
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 763.232
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 849.142
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 1192.526
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 1258.089
+          }
+        ],
+        "quota_epoch_id": "119fad13085e8d3ba5b84194c50cbc50ca1a864ea54dd922c5873c7d242b4bb8",
+        "overflow": false,
+        "cpu_user_us": 835752,
+        "cpu_system_us": 95605,
+        "rss_after_bytes": 81932288
+      },
+      "control_delivered": true,
+      "cached_retry": {
+        "accepted": true,
+        "status": 200,
+        "identical_response": true,
+        "reason": null,
+        "duration_ms": 72.207
+      },
+      "issuer_operations": [
+        16,
+        17,
+        18
+      ]
+    },
+    {
+      "round": 2,
+      "client": "B",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 1017.238,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 32.349,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 37.269,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 27.309,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 23.143,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 23.048,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 46.477,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 290.384,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 1.069
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 50.147
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 115.879
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 118.37
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 180.72
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 248.29
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 249.236
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 286.421
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 376.833
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 378.006
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 415.799
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 477.057
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 477.91
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 517.604
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 570.938
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 642.11
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 953.786
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 1017.197
+          }
+        ],
+        "quota_epoch_id": "119fad13085e8d3ba5b84194c50cbc50ca1a864ea54dd922c5873c7d242b4bb8",
+        "overflow": false,
+        "cpu_user_us": 657750,
+        "cpu_system_us": 96559,
+        "rss_after_bytes": 80769024
+      },
+      "control_delivered": true,
+      "cached_retry": {
+        "accepted": true,
+        "status": 200,
+        "identical_response": true,
+        "reason": null,
+        "duration_ms": 60.168
+      },
+      "issuer_operations": [
+        19,
+        20,
+        21
+      ]
+    },
+    {
+      "round": 2,
+      "client": "C",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 954.408,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 27.586,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 49.602,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 28.476,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 26.959,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 22.079,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 29.75,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 314.258,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 0.772
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 49.897
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 120.826
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 121.538
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 184.335
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 266.778
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 267.48
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 305.017
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 356.225
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 357.183
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 397.243
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 438.735
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 439.663
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 470.229
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 518.797
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 561.321
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 893.605
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 954.396
+          }
+        ],
+        "quota_epoch_id": "119fad13085e8d3ba5b84194c50cbc50ca1a864ea54dd922c5873c7d242b4bb8",
+        "overflow": false,
+        "cpu_user_us": 670079,
+        "cpu_system_us": 46906,
+        "rss_after_bytes": 80814080
+      },
+      "control_delivered": true,
+      "cached_retry": {
+        "accepted": true,
+        "status": 200,
+        "identical_response": true,
+        "reason": null,
+        "duration_ms": 43.492
+      },
+      "issuer_operations": [
+        22,
+        23,
+        24
+      ]
+    },
+    {
+      "round": 2,
+      "client": "D",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 684.772,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 23.473,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 22.786,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 17.752,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 19.045,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 15.849,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 28.763,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 153.025,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 0.552
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 33.928
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 79.145
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 80.045
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 109.194
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 220.642
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 221.194
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 248.988
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 288.463
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 289.089
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 314.866
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 349.655
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 350.181
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 374.222
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 428.45
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 466.173
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 641.635
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 684.756
+          }
+        ],
+        "quota_epoch_id": "119fad13085e8d3ba5b84194c50cbc50ca1a864ea54dd922c5873c7d242b4bb8",
+        "overflow": false,
+        "cpu_user_us": 472309,
+        "cpu_system_us": 33151,
+        "rss_after_bytes": 81096704
+      },
+      "control_delivered": true,
+      "cached_retry": {
+        "accepted": true,
+        "status": 200,
+        "identical_response": true,
+        "reason": null,
+        "duration_ms": 38.808
+      },
+      "issuer_operations": [
+        25,
+        26,
+        27
+      ]
+    },
+    {
+      "round": 2,
+      "client": "E",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 630.749,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 25.093,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 18.86,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 14.179,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 33.38,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 17.901,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 24.339,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 177.331,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 0.337
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 30.928
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 64.603
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 65.292
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 91.576
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 131.62
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 132.111
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 151.917
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 190.718
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 191.368
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 230.503
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 272.967
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 273.799
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 296.668
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 332.733
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 377.625
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 566.752
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 630.739
+          }
+        ],
+        "quota_epoch_id": "119fad13085e8d3ba5b84194c50cbc50ca1a864ea54dd922c5873c7d242b4bb8",
+        "overflow": false,
+        "cpu_user_us": 391169,
+        "cpu_system_us": 24570,
+        "rss_after_bytes": 81514496
+      },
+      "control_delivered": true,
+      "cached_retry": {
+        "accepted": true,
+        "status": 200,
+        "identical_response": true,
+        "reason": null,
+        "duration_ms": 30.96
+      },
+      "issuer_operations": [
+        28,
+        29,
+        30
+      ]
+    },
+    {
+      "round": 3,
+      "client": "A",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 421.392,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 19.398,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 13.788,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 14.825,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 13.821,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 14.489,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 17.551,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 113.561,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 0.609
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 26.519
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 57.722
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 58.486
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 79.571
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 105.865
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 106.473
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 125.872
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 150.989
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 151.504
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 170.94
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 200.689
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 201.166
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 220.077
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 248.256
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 272.156
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 393.016
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 421.387
+          }
+        ],
+        "quota_epoch_id": "dc1c02237e2cbf2d388585ea4c7442ab675556ceda3a32c0b1b190368865922e",
+        "overflow": false,
+        "cpu_user_us": 246912,
+        "cpu_system_us": 25294,
+        "rss_after_bytes": 82849792
+      },
+      "control_delivered": true,
+      "cached_retry": {
+        "accepted": true,
+        "status": 200,
+        "identical_response": true,
+        "reason": null,
+        "duration_ms": 21.724
+      },
+      "issuer_operations": [
+        31,
+        32,
+        33
+      ]
+    },
+    {
+      "round": 3,
+      "client": "B",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 356.963,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 10.375,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 13.779,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.955,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.884,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.516,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 14.514,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 104.993,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 0.383
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 16.645
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 46.157
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 47.023
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 66.942
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 90.455
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 90.918
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 105.408
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 127.824
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 128.174
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 141.481
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 163.431
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 163.95
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 176.834
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 199.967
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 219.077
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 330.467
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 356.956
+          }
+        ],
+        "quota_epoch_id": "dc1c02237e2cbf2d388585ea4c7442ab675556ceda3a32c0b1b190368865922e",
+        "overflow": false,
+        "cpu_user_us": 205423,
+        "cpu_system_us": 18177,
+        "rss_after_bytes": 81424384
+      },
+      "control_delivered": true,
+      "cached_retry": {
+        "accepted": true,
+        "status": 200,
+        "identical_response": true,
+        "reason": null,
+        "duration_ms": 18.354
+      },
+      "issuer_operations": [
+        34,
+        35,
+        36
+      ]
+    },
+    {
+      "round": 3,
+      "client": "C",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 352.378,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 10.828,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 11.118,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.941,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.556,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 12.078,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 14.188,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 103.259,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 0.352
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 16.099
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 39.822
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 40.177
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 54.74
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 78.655
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 79.042
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 93.144
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 118.101
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 119.127
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 132.99
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 157.664
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 158.266
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 173.811
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 196.25
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 216.305
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 325.415
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 352.373
+          }
+        ],
+        "quota_epoch_id": "dc1c02237e2cbf2d388585ea4c7442ab675556ceda3a32c0b1b190368865922e",
+        "overflow": false,
+        "cpu_user_us": 197213,
+        "cpu_system_us": 22424,
+        "rss_after_bytes": 81469440
+      },
+      "control_delivered": true,
+      "cached_retry": {
+        "accepted": true,
+        "status": 200,
+        "identical_response": true,
+        "reason": null,
+        "duration_ms": 21.651
+      },
+      "issuer_operations": [
+        37,
+        38,
+        39
+      ]
+    },
+    {
+      "round": 3,
+      "client": "D",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 333.765,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 10.322,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.773,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.314,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.81,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.924,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 14.173,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 102.764,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 0.523
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 14.329
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 37.592
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 38.357
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 51.462
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 73.697
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 74.127
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 87.499
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 109.963
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 110.251
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 123.214
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 146.037
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 146.333
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 158.98
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 180.831
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 199.991
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 308.393
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 333.759
+          }
+        ],
+        "quota_epoch_id": "dc1c02237e2cbf2d388585ea4c7442ab675556ceda3a32c0b1b190368865922e",
+        "overflow": false,
+        "cpu_user_us": 201060,
+        "cpu_system_us": 8313,
+        "rss_after_bytes": 82014208
+      },
+      "control_delivered": true,
+      "cached_retry": {
+        "accepted": true,
+        "status": 200,
+        "identical_response": true,
+        "reason": null,
+        "duration_ms": 17.783
+      },
+      "issuer_operations": [
+        40,
+        41,
+        42
+      ]
+    },
+    {
+      "round": 3,
+      "client": "E",
+      "measurement": {
+        "accepted": true,
+        "count": 5,
+        "reason": null,
+        "duration_ms": 361.561,
+        "http": [
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 10.107,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.855,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.965,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 9.184,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/prepare",
+            "status": 200,
+            "duration_ms": 8.516,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/app/admit",
+            "status": 200,
+            "duration_ms": 15.018,
+            "outcome": "response-ok"
+          },
+          {
+            "route": "/v2/holder/issue",
+            "status": 200,
+            "duration_ms": 126.314,
+            "outcome": "response-ok"
+          }
+        ],
+        "milestones": [
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 0.247
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 13.23
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 34.4
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 34.785
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 46.489
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 68.442
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 68.918
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 81.097
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 102.205
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 102.493
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 114.831
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 136.226
+          },
+          {
+            "stage": "holder_key_prepared",
+            "elapsed_ms": 136.605
+          },
+          {
+            "stage": "challenge_received",
+            "elapsed_ms": 148.185
+          },
+          {
+            "stage": "request_blinded",
+            "elapsed_ms": 169.748
+          },
+          {
+            "stage": "allowance_registered",
+            "elapsed_ms": 189.064
+          },
+          {
+            "stage": "issuance_response_received",
+            "elapsed_ms": 323.231
+          },
+          {
+            "stage": "tokens_finalized",
+            "elapsed_ms": 361.551
+          }
+        ],
+        "quota_epoch_id": "dc1c02237e2cbf2d388585ea4c7442ab675556ceda3a32c0b1b190368865922e",
+        "overflow": false,
+        "cpu_user_us": 202899,
+        "cpu_system_us": 9006,
+        "rss_after_bytes": 83218432
+      },
+      "control_delivered": true,
+      "cached_retry": {
+        "accepted": true,
+        "status": 200,
+        "identical_response": true,
+        "reason": null,
+        "duration_ms": 25.192
+      },
+      "issuer_operations": [
+        43,
+        44,
+        45
+      ]
+    }
+  ],
+  "rounds": [
+    {
+      "round": 1,
+      "start_ms": 1797175860000,
+      "end_ms": 1797175920000,
+      "before": {
+        "origin_arrivals": 0,
+        "origin_served": 0,
+        "origin_active": 0,
+        "spends": 0
+      },
+      "after": {
+        "origin_arrivals": 5,
+        "origin_served": 5,
+        "origin_active": 0,
+        "spends": 5
+      },
+      "authority": "ACTIVE"
+    },
+    {
+      "round": 2,
+      "start_ms": 1797175920000,
+      "end_ms": 1797175980000,
+      "before": {
+        "origin_arrivals": 5,
+        "origin_served": 5,
+        "origin_active": 0,
+        "spends": 5
+      },
+      "after": {
+        "origin_arrivals": 10,
+        "origin_served": 10,
+        "origin_active": 0,
+        "spends": 10
+      },
+      "authority": "ACTIVE"
+    },
+    {
+      "round": 3,
+      "start_ms": 1797175980000,
+      "end_ms": 1797176040000,
+      "before": {
+        "origin_arrivals": 10,
+        "origin_served": 10,
+        "origin_active": 0,
+        "spends": 10
+      },
+      "after": {
+        "origin_arrivals": 15,
+        "origin_served": 15,
+        "origin_active": 0,
+        "spends": 15
+      },
+      "authority": "ACTIVE"
+    }
+  ],
+  "unmeasured": [
+    "full_http_handler_time",
+    "isolated_fsync_time",
+    "saturated_throughput",
+    "power_loss_durability"
+  ],
+  "source": {
+    "commit": "f9cb344f6246dc4a1dc33c91d84f93d158dcbcfe",
+    "dirty": false,
+    "sha256": "8873bb5e777cc0d0b888aefbe0ea064499c83c5311e289c703133523413209aa"
+  },
+  "machine": {
+    "docker_version": "29.10.1",
+    "docker_os": "linux",
+    "docker_arch": "x86_64",
+    "docker_cpus": 12,
+    "docker_memory_bytes": 8156631040,
+    "docker_kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "driver_node": "v24.22.1",
+    "driver_cpu_model": "12th Gen Intel(R) Core(TM) i5-1235U",
+    "driver_logical_cpus": 12,
+    "driver_total_memory_bytes": 16832090112,
+    "driver_os_release": "10.0.26300",
+    "power_and_thermal_state": "not-collected"
+  },
+  "binary_sha256": {
+    "admin": "89bbb7d61cc37cdc9cdf7e604390bd8745baaae35aca0d0dcbee6c584b415ca3",
+    "issuer": "beaf4584c0c6f6c3424f3f572331bf449812eb325b5360d0eee5bccfac9c3925",
+    "gateway": "28c0c59da9ffd65c5018980b15f99525e45b4b22c0dc7521e37a034c013d7fa6",
+    "example-app": "0f00be2dfb504fa70c9b23efcac201259f209a91653735f2118bc904d706db1f"
+  },
+  "instrumentation": {
+    "schema": "tf-issuer-storage-attribution-1",
+    "feature": "storage-measurement",
+    "binary_sha256": "4913555317b2d1b5fca75a19bea6c0e521fa2d145ded745a0f6ca450898d2e18",
+    "build": {
+      "schema": "tf-storage-attribution-build-1",
+      "rust_source_sha256": "3a7f5bbda7f91d92c6fced2f18b7a3955c9e41a2f7bfbaab3e6bf084028dbdbe",
+      "binary_sha256": "4913555317b2d1b5fca75a19bea6c0e521fa2d145ded745a0f6ca450898d2e18",
+      "toolchain_image": "sha256:513f2e6bd64d1fe580ca1826c98f883a9939aae4eb11f8fef9e678f6a5c9ce3e",
+      "profile": "dev unoptimized; optional storage-measurement feature",
+      "normal_binary_sha256": {
+        "admin": "89bbb7d61cc37cdc9cdf7e604390bd8745baaae35aca0d0dcbee6c584b415ca3",
+        "issuer": "beaf4584c0c6f6c3424f3f572331bf449812eb325b5360d0eee5bccfac9c3925",
+        "gateway": "28c0c59da9ffd65c5018980b15f99525e45b4b22c0dc7521e37a034c013d7fa6",
+        "example-app": "0f00be2dfb504fa70c9b23efcac201259f209a91653735f2118bc904d706db1f"
+      }
+    },
+    "records": [
+      {
+        "dropped": 0,
+        "elapsed_us": 6786,
+        "operation": 1,
+        "outcome": "ok",
+        "phase": "register",
+        "queue_us": 1303,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 5589,
+            "outcome": "ok",
+            "stage": "registration_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 148717,
+        "operation": 2,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 73,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 4006,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 62,
+            "outcome": "empty",
+            "stage": "completed_lookup"
+          },
+          {
+            "elapsed_us": 120868,
+            "outcome": "ok",
+            "stage": "rsa_signing"
+          },
+          {
+            "elapsed_us": 10013,
+            "outcome": "ok",
+            "stage": "completion_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 13958,
+        "operation": 3,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 82,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 5745,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 3437,
+            "outcome": "hit",
+            "stage": "completed_lookup"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 6553,
+        "operation": 4,
+        "outcome": "ok",
+        "phase": "register",
+        "queue_us": 131,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 4857,
+            "outcome": "ok",
+            "stage": "registration_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 140342,
+        "operation": 5,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 95,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 6487,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 145,
+            "outcome": "empty",
+            "stage": "completed_lookup"
+          },
+          {
+            "elapsed_us": 118359,
+            "outcome": "ok",
+            "stage": "rsa_signing"
+          },
+          {
+            "elapsed_us": 3552,
+            "outcome": "ok",
+            "stage": "completion_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 13008,
+        "operation": 6,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 91,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 4257,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 3508,
+            "outcome": "hit",
+            "stage": "completed_lookup"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 7406,
+        "operation": 7,
+        "outcome": "ok",
+        "phase": "register",
+        "queue_us": 51,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 6364,
+            "outcome": "ok",
+            "stage": "registration_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 146856,
+        "operation": 8,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 139,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 5220,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 68,
+            "outcome": "empty",
+            "stage": "completed_lookup"
+          },
+          {
+            "elapsed_us": 125407,
+            "outcome": "ok",
+            "stage": "rsa_signing"
+          },
+          {
+            "elapsed_us": 5527,
+            "outcome": "ok",
+            "stage": "completion_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 14490,
+        "operation": 9,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 59,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 6379,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 3385,
+            "outcome": "hit",
+            "stage": "completed_lookup"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 5138,
+        "operation": 10,
+        "outcome": "ok",
+        "phase": "register",
+        "queue_us": 156,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 3923,
+            "outcome": "ok",
+            "stage": "registration_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 137407,
+        "operation": 11,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 82,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 4633,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 72,
+            "outcome": "empty",
+            "stage": "completed_lookup"
+          },
+          {
+            "elapsed_us": 118119,
+            "outcome": "ok",
+            "stage": "rsa_signing"
+          },
+          {
+            "elapsed_us": 4315,
+            "outcome": "ok",
+            "stage": "completion_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 15822,
+        "operation": 12,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 97,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 7896,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 3384,
+            "outcome": "hit",
+            "stage": "completed_lookup"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 9100,
+        "operation": 13,
+        "outcome": "ok",
+        "phase": "register",
+        "queue_us": 124,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 7190,
+            "outcome": "ok",
+            "stage": "registration_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 159982,
+        "operation": 14,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 87,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 5024,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 78,
+            "outcome": "empty",
+            "stage": "completed_lookup"
+          },
+          {
+            "elapsed_us": 136807,
+            "outcome": "ok",
+            "stage": "rsa_signing"
+          },
+          {
+            "elapsed_us": 3724,
+            "outcome": "ok",
+            "stage": "completion_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 13822,
+        "operation": 15,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 74,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 4759,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 3754,
+            "outcome": "hit",
+            "stage": "completed_lookup"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 11016,
+        "operation": 16,
+        "outcome": "ok",
+        "phase": "register",
+        "queue_us": 880,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 8499,
+            "outcome": "ok",
+            "stage": "registration_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 289204,
+        "operation": 17,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 141,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 7438,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 338,
+            "outcome": "empty",
+            "stage": "completed_lookup"
+          },
+          {
+            "elapsed_us": 256372,
+            "outcome": "ok",
+            "stage": "rsa_signing"
+          },
+          {
+            "elapsed_us": 5079,
+            "outcome": "ok",
+            "stage": "completion_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 43476,
+        "operation": 18,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 179,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 23723,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 8131,
+            "outcome": "hit",
+            "stage": "completed_lookup"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 9336,
+        "operation": 19,
+        "outcome": "ok",
+        "phase": "register",
+        "queue_us": 99,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 7955,
+            "outcome": "ok",
+            "stage": "registration_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 251475,
+        "operation": 20,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 109,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 8517,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 117,
+            "outcome": "empty",
+            "stage": "completed_lookup"
+          },
+          {
+            "elapsed_us": 199698,
+            "outcome": "ok",
+            "stage": "rsa_signing"
+          },
+          {
+            "elapsed_us": 5960,
+            "outcome": "ok",
+            "stage": "completion_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 25195,
+        "operation": 21,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 93,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 7184,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 8238,
+            "outcome": "hit",
+            "stage": "completed_lookup"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 6023,
+        "operation": 22,
+        "outcome": "ok",
+        "phase": "register",
+        "queue_us": 86,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 4689,
+            "outcome": "ok",
+            "stage": "registration_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 291525,
+        "operation": 23,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 118,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 6845,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 119,
+            "outcome": "empty",
+            "stage": "completed_lookup"
+          },
+          {
+            "elapsed_us": 253070,
+            "outcome": "ok",
+            "stage": "rsa_signing"
+          },
+          {
+            "elapsed_us": 6848,
+            "outcome": "ok",
+            "stage": "completion_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 21495,
+        "operation": 24,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 100,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 7540,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 6307,
+            "outcome": "hit",
+            "stage": "completed_lookup"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 6192,
+        "operation": 25,
+        "outcome": "ok",
+        "phase": "register",
+        "queue_us": 103,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 4500,
+            "outcome": "ok",
+            "stage": "registration_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 138614,
+        "operation": 26,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 68,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 7584,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 81,
+            "outcome": "empty",
+            "stage": "completed_lookup"
+          },
+          {
+            "elapsed_us": 115198,
+            "outcome": "ok",
+            "stage": "rsa_signing"
+          },
+          {
+            "elapsed_us": 5174,
+            "outcome": "ok",
+            "stage": "completion_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 14479,
+        "operation": 27,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 71,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 5928,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 3558,
+            "outcome": "hit",
+            "stage": "completed_lookup"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 8345,
+        "operation": 28,
+        "outcome": "ok",
+        "phase": "register",
+        "queue_us": 103,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 6660,
+            "outcome": "ok",
+            "stage": "registration_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 161111,
+        "operation": 29,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 75,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 9005,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 92,
+            "outcome": "empty",
+            "stage": "completed_lookup"
+          },
+          {
+            "elapsed_us": 127377,
+            "outcome": "ok",
+            "stage": "rsa_signing"
+          },
+          {
+            "elapsed_us": 6094,
+            "outcome": "ok",
+            "stage": "completion_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 15845,
+        "operation": 30,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 48,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 7293,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 3521,
+            "outcome": "hit",
+            "stage": "completed_lookup"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 5116,
+        "operation": 31,
+        "outcome": "ok",
+        "phase": "register",
+        "queue_us": 290,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 4258,
+            "outcome": "ok",
+            "stage": "registration_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 101786,
+        "operation": 32,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 50,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 3349,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 52,
+            "outcome": "empty",
+            "stage": "completed_lookup"
+          },
+          {
+            "elapsed_us": 85974,
+            "outcome": "ok",
+            "stage": "rsa_signing"
+          },
+          {
+            "elapsed_us": 4525,
+            "outcome": "ok",
+            "stage": "completion_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 10065,
+        "operation": 33,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 70,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 3867,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 2853,
+            "outcome": "hit",
+            "stage": "completed_lookup"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 4764,
+        "operation": 34,
+        "outcome": "ok",
+        "phase": "register",
+        "queue_us": 43,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 3875,
+            "outcome": "ok",
+            "stage": "registration_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 96034,
+        "operation": 35,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 35,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 3744,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 100,
+            "outcome": "empty",
+            "stage": "completed_lookup"
+          },
+          {
+            "elapsed_us": 80855,
+            "outcome": "ok",
+            "stage": "rsa_signing"
+          },
+          {
+            "elapsed_us": 4102,
+            "outcome": "ok",
+            "stage": "completion_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 9397,
+        "operation": 36,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 37,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 3216,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 2638,
+            "outcome": "hit",
+            "stage": "completed_lookup"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 4569,
+        "operation": 37,
+        "outcome": "ok",
+        "phase": "register",
+        "queue_us": 52,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 3819,
+            "outcome": "ok",
+            "stage": "registration_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 94255,
+        "operation": 38,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 39,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 3527,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 42,
+            "outcome": "empty",
+            "stage": "completed_lookup"
+          },
+          {
+            "elapsed_us": 79808,
+            "outcome": "ok",
+            "stage": "rsa_signing"
+          },
+          {
+            "elapsed_us": 3631,
+            "outcome": "ok",
+            "stage": "completion_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 11480,
+        "operation": 39,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 39,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 4806,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 3157,
+            "outcome": "hit",
+            "stage": "completed_lookup"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 4500,
+        "operation": 40,
+        "outcome": "ok",
+        "phase": "register",
+        "queue_us": 40,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 3776,
+            "outcome": "ok",
+            "stage": "registration_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 92867,
+        "operation": 41,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 53,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 3035,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 43,
+            "outcome": "empty",
+            "stage": "completed_lookup"
+          },
+          {
+            "elapsed_us": 78347,
+            "outcome": "ok",
+            "stage": "rsa_signing"
+          },
+          {
+            "elapsed_us": 3239,
+            "outcome": "ok",
+            "stage": "completion_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 8686,
+        "operation": 42,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 38,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 2703,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 2753,
+            "outcome": "hit",
+            "stage": "completed_lookup"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 5252,
+        "operation": 43,
+        "outcome": "ok",
+        "phase": "register",
+        "queue_us": 54,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 4476,
+            "outcome": "ok",
+            "stage": "registration_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 113572,
+        "operation": 44,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 67,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 3547,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 43,
+            "outcome": "empty",
+            "stage": "completed_lookup"
+          },
+          {
+            "elapsed_us": 99803,
+            "outcome": "ok",
+            "stage": "rsa_signing"
+          },
+          {
+            "elapsed_us": 2763,
+            "outcome": "ok",
+            "stage": "completion_transaction"
+          }
+        ]
+      },
+      {
+        "dropped": 0,
+        "elapsed_us": 14125,
+        "operation": 45,
+        "outcome": "ok",
+        "phase": "issue",
+        "queue_us": 81,
+        "schema": "tf-issuer-stage-1",
+        "stages": [
+          {
+            "elapsed_us": 4955,
+            "outcome": "ok",
+            "stage": "reservation_transaction"
+          },
+          {
+            "elapsed_us": 2657,
+            "outcome": "hit",
+            "stage": "completed_lookup"
+          }
+        ]
+      }
+    ],
+    "invalid": false,
+    "overflow": false,
+    "normal_binary_unchanged": true,
+    "summary": {
+      "registration_transaction": {
+        "count": 15,
+        "min_ms": 3.776,
+        "p50_ms": 4.689,
+        "p95_ms": 8.499,
+        "p99_ms": null,
+        "max_ms": 8.499,
+        "histogram": {
+          "upper_bounds_ms": [
+            0.1,
+            0.25,
+            0.5,
+            1,
+            2,
+            5,
+            10,
+            20,
+            50,
+            100,
+            200,
+            500,
+            1000,
+            2000,
+            5000,
+            10000
+          ],
+          "counts": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            9,
+            6,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "quantile_method": "exact nearest rank; p99 suppressed below 10000 successes"
+      },
+      "reservation_transaction": {
+        "count": 30,
+        "min_ms": 2.703,
+        "p50_ms": 5.024,
+        "p95_ms": 9.005,
+        "p99_ms": null,
+        "max_ms": 23.723,
+        "histogram": {
+          "upper_bounds_ms": [
+            0.1,
+            0.25,
+            0.5,
+            1,
+            2,
+            5,
+            10,
+            20,
+            50,
+            100,
+            200,
+            500,
+            1000,
+            2000,
+            5000,
+            10000
+          ],
+          "counts": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            14,
+            15,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "quantile_method": "exact nearest rank; p99 suppressed below 10000 successes"
+      },
+      "completion_transaction": {
+        "count": 15,
+        "min_ms": 2.763,
+        "p50_ms": 4.525,
+        "p95_ms": 10.013,
+        "p99_ms": null,
+        "max_ms": 10.013,
+        "histogram": {
+          "upper_bounds_ms": [
+            0.1,
+            0.25,
+            0.5,
+            1,
+            2,
+            5,
+            10,
+            20,
+            50,
+            100,
+            200,
+            500,
+            1000,
+            2000,
+            5000,
+            10000
+          ],
+          "counts": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            8,
+            6,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "quantile_method": "exact nearest rank; p99 suppressed below 10000 successes"
+      },
+      "completed_lookup": {
+        "count": 30,
+        "min_ms": 0.042,
+        "p50_ms": 0.338,
+        "p95_ms": 8.131,
+        "p99_ms": null,
+        "max_ms": 8.238,
+        "histogram": {
+          "upper_bounds_ms": [
+            0.1,
+            0.25,
+            0.5,
+            1,
+            2,
+            5,
+            10,
+            20,
+            50,
+            100,
+            200,
+            500,
+            1000,
+            2000,
+            5000,
+            10000
+          ],
+          "counts": [
+            11,
+            3,
+            1,
+            0,
+            0,
+            12,
+            3,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "quantile_method": "exact nearest rank; p99 suppressed below 10000 successes"
+      },
+      "rsa_signing": {
+        "count": 15,
+        "min_ms": 78.347,
+        "p50_ms": 118.359,
+        "p95_ms": 256.372,
+        "p99_ms": null,
+        "max_ms": 256.372,
+        "histogram": {
+          "upper_bounds_ms": [
+            0.1,
+            0.25,
+            0.5,
+            1,
+            2,
+            5,
+            10,
+            20,
+            50,
+            100,
+            200,
+            500,
+            1000,
+            2000,
+            5000,
+            10000
+          ],
+          "counts": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            5,
+            8,
+            2,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "quantile_method": "exact nearest rank; p99 suppressed below 10000 successes"
+      },
+      "register_core": {
+        "count": 15,
+        "min_ms": 4.5,
+        "p50_ms": 6.192,
+        "p95_ms": 11.016,
+        "p99_ms": null,
+        "max_ms": 11.016,
+        "histogram": {
+          "upper_bounds_ms": [
+            0.1,
+            0.25,
+            0.5,
+            1,
+            2,
+            5,
+            10,
+            20,
+            50,
+            100,
+            200,
+            500,
+            1000,
+            2000,
+            5000,
+            10000
+          ],
+          "counts": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            3,
+            11,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "quantile_method": "exact nearest rank; p99 suppressed below 10000 successes"
+      },
+      "fresh_issue_core": {
+        "count": 15,
+        "min_ms": 92.867,
+        "p50_ms": 140.342,
+        "p95_ms": 291.525,
+        "p99_ms": null,
+        "max_ms": 291.525,
+        "histogram": {
+          "upper_bounds_ms": [
+            0.1,
+            0.25,
+            0.5,
+            1,
+            2,
+            5,
+            10,
+            20,
+            50,
+            100,
+            200,
+            500,
+            1000,
+            2000,
+            5000,
+            10000
+          ],
+          "counts": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            3,
+            9,
+            3,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "quantile_method": "exact nearest rank; p99 suppressed below 10000 successes"
+      },
+      "cached_issue_core": {
+        "count": 15,
+        "min_ms": 8.686,
+        "p50_ms": 14.125,
+        "p95_ms": 43.476,
+        "p99_ms": null,
+        "max_ms": 43.476,
+        "histogram": {
+          "upper_bounds_ms": [
+            0.1,
+            0.25,
+            0.5,
+            1,
+            2,
+            5,
+            10,
+            20,
+            50,
+            100,
+            200,
+            500,
+            1000,
+            2000,
+            5000,
+            10000
+          ],
+          "counts": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2,
+            10,
+            3,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "quantile_method": "exact nearest rank; p99 suppressed below 10000 successes"
+      },
+      "queue_wait": {
+        "count": 45,
+        "min_ms": 0.035,
+        "p50_ms": 0.082,
+        "p95_ms": 0.29,
+        "p99_ms": null,
+        "max_ms": 1.303,
+        "histogram": {
+          "upper_bounds_ms": [
+            0.1,
+            0.25,
+            0.5,
+            1,
+            2,
+            5,
+            10,
+            20,
+            50,
+            100,
+            200,
+            500,
+            1000,
+            2000,
+            5000,
+            10000
+          ],
+          "counts": [
+            32,
+            10,
+            1,
+            1,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "quantile_method": "exact nearest rank; p99 suppressed below 10000 successes"
+      },
+      "fresh_sql_transactions": {
+        "count": 15,
+        "min_ms": 6.274,
+        "p50_ms": 10.039,
+        "p95_ms": 15.099,
+        "p99_ms": null,
+        "max_ms": 15.099,
+        "histogram": {
+          "upper_bounds_ms": [
+            0.1,
+            0.25,
+            0.5,
+            1,
+            2,
+            5,
+            10,
+            20,
+            50,
+            100,
+            200,
+            500,
+            1000,
+            2000,
+            5000,
+            10000
+          ],
+          "counts": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            7,
+            8,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "quantile_method": "exact nearest rank; p99 suppressed below 10000 successes"
+      },
+      "cached_retry_http": {
+        "count": 15,
+        "min_ms": 17.783,
+        "p50_ms": 30.96,
+        "p95_ms": 72.207,
+        "p99_ms": null,
+        "max_ms": 72.207,
+        "histogram": {
+          "upper_bounds_ms": [
+            0.1,
+            0.25,
+            0.5,
+            1,
+            2,
+            5,
+            10,
+            20,
+            50,
+            100,
+            200,
+            500,
+            1000,
+            2000,
+            5000,
+            10000
+          ],
+          "counts": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2,
+            11,
+            2,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "quantile_method": "exact nearest rank; p99 suppressed below 10000 successes"
+      }
+    }
+  },
+  "images": {
+    "tokenforge-product-toolchain:rust-1.89.0": "sha256:513f2e6bd64d1fe580ca1826c98f883a9939aae4eb11f8fef9e678f6a5c9ce3e",
+    "tokenforge-product:finals": "sha256:3bee9615b856be40fd15fcb7f1a3a7d1b5063066ba05c6861e3e2245b0c6d863",
+    "tokenforge-product-tls:finals": "sha256:1b853c6b0664504e084ac2b1bd403ec70bb85c166b3affb61caae7cfe5db4b54",
+    "node:24.22.1-bookworm-slim": "sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205",
+    "redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe": "sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"
+  },
+  "actor_bundle_sha256": "434a3899e67100ce1828165af8e444b2dfd3efe072060968d55222d11acfdf12",
+  "policy": {
+    "service_id": "separated-18e9850d77dc8c71a8eee51bc07a6988",
+    "policy_digest": "5bd4504526b0e8bd1dce6e78c671bc6f51b607c5e0dc9db756197e69eaffd8ed",
+    "generation_id": "18e9850d77dc8c71a8eee51bc07a6988"
+  },
+  "clocks": {
+    "quota_period_ms": 60000,
+    "voucher_ttl_ms": 30000,
+    "token_ttl_ms": 120000,
+    "generation_ms": 3600000
+  },
+  "issuer_limits": {
+    "memory_bytes": 536870912,
+    "pids_limit": 128,
+    "cgroup_namespace": "private"
+  },
+  "issuer_cgroup_before": {
+    "cpu": {
+      "usage_usec": 490955,
+      "user_usec": 235498,
+      "system_usec": 255456,
+      "nr_periods": 0,
+      "nr_throttled": 0,
+      "throttled_usec": 0
+    },
+    "lifetime_peak_memory_bytes": 16502784
+  },
+  "driver_cpu": {
+    "user": 562000,
+    "system": 1031000
+  },
+  "measured_span_ms": 107456.1356,
+  "issuer_cgroup_after": {
+    "cpu": {
+      "usage_usec": 5175465,
+      "user_usec": 3848946,
+      "system_usec": 1326519,
+      "nr_periods": 0,
+      "nr_throttled": 0,
+      "throttled_usec": 0
+    },
+    "lifetime_peak_memory_bytes": 19218432
+  },
+  "identities_unchanged": true,
+  "common_egress": true,
+  "ledger": {
+    "journal_mode": "wal",
+    "writer_synchronous_policy": "FULL (2)",
+    "writer_policy_evidence": "frozen-source-storage-rs-enforced",
+    "grants": 15,
+    "allocated_tokens": 75,
+    "grant_tokens": 75,
+    "completed_operations": 15,
+    "reserved_operations": 0,
+    "allocation_rows": 15,
+    "generation_rows": 1
+  },
+  "source_unchanged": true,
+  "summary": {
+    "sdk_acquisition": {
+      "count": 15,
+      "min_ms": 333.765,
+      "p50_ms": 586.876,
+      "p95_ms": 1258.108,
+      "p99_ms": null,
+      "max_ms": 1258.108,
+      "histogram": {
+        "upper_bounds_ms": [
+          0.1,
+          0.25,
+          0.5,
+          1,
+          2,
+          5,
+          10,
+          20,
+          50,
+          100,
+          200,
+          500,
+          1000,
+          2000,
+          5000,
+          10000
+        ],
+        "counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          5,
+          8,
+          2,
+          0,
+          0,
+          0
+        ]
+      },
+      "quantile_method": "exact nearest rank; p99 suppressed below 10000 successes"
+    },
+    "prepare_http": {
+      "count": 75,
+      "min_ms": 8.516,
+      "p50_ms": 17.169,
+      "p95_ms": 42.279,
+      "p99_ms": null,
+      "max_ms": 57.839,
+      "histogram": {
+        "upper_bounds_ms": [
+          0.1,
+          0.25,
+          0.5,
+          1,
+          2,
+          5,
+          10,
+          20,
+          50,
+          100,
+          200,
+          500,
+          1000,
+          2000,
+          5000,
+          10000
+        ],
+        "counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          13,
+          40,
+          20,
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "quantile_method": "exact nearest rank; p99 suppressed below 10000 successes"
+    },
+    "admission_http": {
+      "count": 15,
+      "min_ms": 14.173,
+      "p50_ms": 25.048,
+      "p95_ms": 47.542,
+      "p99_ms": null,
+      "max_ms": 47.542,
+      "histogram": {
+        "upper_bounds_ms": [
+          0.1,
+          0.25,
+          0.5,
+          1,
+          2,
+          5,
+          10,
+          20,
+          50,
+          100,
+          200,
+          500,
+          1000,
+          2000,
+          5000,
+          10000
+        ],
+        "counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          5,
+          10,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "quantile_method": "exact nearest rank; p99 suppressed below 10000 successes"
+    },
+    "issuance_http": {
+      "count": 15,
+      "min_ms": 102.764,
+      "p50_ms": 160.071,
+      "p95_ms": 318.018,
+      "p99_ms": null,
+      "max_ms": 318.018,
+      "histogram": {
+        "upper_bounds_ms": [
+          0.1,
+          0.25,
+          0.5,
+          1,
+          2,
+          5,
+          10,
+          20,
+          50,
+          100,
+          200,
+          500,
+          1000,
+          2000,
+          5000,
+          10000
+        ],
+        "counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          12,
+          3,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "quantile_method": "exact nearest rank; p99 suppressed below 10000 successes"
+    }
+  },
+  "cleanup": {
+    "fence": true,
+    "removed": true
+  },
+  "elapsed_ms": 145833.4681
+}

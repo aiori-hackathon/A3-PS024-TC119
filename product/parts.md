@@ -2153,3 +2153,24 @@ issuer tests passed with feature enabled (26 passed, 1 ignored helper) and with
 default features (25 passed, 1 ignored helper). The 11 original and 15 attribution
 synthetic verifier checks passed. The accepted original receipt still verifies.
 All four normal debug binary hashes were unchanged after both builds/test modes.
+
+### T07.2 real attribution acceptance
+
+PASS at clean source f9cb344f6246dc4a1dc33c91d84f93d158dcbcfe. One finite real
+run produced 15 successful acquisitions, 15 byte-identical cached responses and
+45 complete ordered timing records with zero drops. Cached calls had no signing
+or completion stage. Settled ledger still had 75 allocated tokens and 15 completed
+operations; 15 actual fresh-batch reads reconciled to origin deliveries/spends.
+Identity/common-egress/authority checks, fence and cleanup all passed.
+
+Median timings: registration transaction 4.689 ms; paired fresh reservation plus
+completion 10.039 ms; signing-method batch 118.359 ms; issuer fresh core 140.342 ms;
+cached-retry HTTP 30.960 ms; full SDK acquisition 586.876 ms. The three SQL calls
+paired per acquisition had median 15.938 ms. These scopes include application
+checks and must not be called isolated fsync or pure RSA instruction timings.
+The previous uninstrumented pilot is not a controlled comparator for this run.
+
+Exact public receipt/checksum: docs/t07-sqlite-attribution-receipt.json and
+.sha256; interpretation in docs/T07_SQLITE_ATTRIBUTION_RESULTS.md. Receipt
+--require-pass verified. Default debug binaries remained intact; no bundle/video
+was regenerated. T07.2 is complete; T07.3 remains conditional on its adoption gate.

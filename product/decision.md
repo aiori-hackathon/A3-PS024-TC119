@@ -674,3 +674,13 @@ audit progress remains independent.
 No Redis adapter, default backend change or media/offline regeneration follows
 from these fixtures alone. Assess the measured opportunity before setting an
 absolute candidate adoption target.
+
+T07.2 acceptance: the real 15-acquisition run reconciled all 45 method records,
+15 exact cached responses, 75 allocations and 15 origin deliveries. The paired
+registration/reservation/completion wall-time sum had median 15.938 ms versus
+118.359 ms for five-token signing and 586.876 ms for SDK acquisition. These are
+scoped, instrumented dev-build observations with uncontrolled host conditions.
+They do not show SQLite as the main bottleneck or establish a Redis speedup.
+Retain SQLite as the baseline. A Redis candidate remains conditional on a useful
+measurable benefit or explicit shared-state requirement with its store-loss
+contract; freeze the absolute target before scoring any future candidate.
