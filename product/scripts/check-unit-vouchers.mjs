@@ -88,7 +88,7 @@ try{
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);assert.deepEqual(errors,[]);
       await page.screenshot({path:new URL(issuerStorage+'.png',dir).pathname.replace(/^\/([A-Za-z]:)/,'$1'),fullPage:true});
       await click('#stop');assert.equal(ctrl.phase,'STOPPED');assert.equal(ctrl.cleanup.removed,true);
-      report.modes.push({backend:issuerStorage,state:'PASS',voucher_counts:[5,4,2],token_counts:[0,1,3],token_ttl_ms:600000,holder:'PASS',race:'PASS',cleanup:true});
+      report.modes.push({backend:issuerStorage,state:'PASS',voucher_counts:[5,4,2],token_counts:[0,1,3],token_ttl_ms:600000,holder:'PASS',holder_attacker:'D',holder_owner:'E',race:'PASS',race_nonce_kind:'redemption',cleanup:true});
     }catch(error){
       console.error(JSON.stringify({test_backend:issuerStorage,phase:ctrl.phase,last:ctrl.last,recovery_error:ctrl.recoveryState?.recovery_error??null,test_error:error instanceof assert.AssertionError?{expected:error.expected,actual:error.actual}:error.name}));
       throw error;
