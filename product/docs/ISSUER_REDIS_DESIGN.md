@@ -1,9 +1,7 @@
 # Issuer shared Redis backend — Step 1 design and state contract
 
-**Status:** Step 1 design and contract freeze (`13 December 2026`, revision `1.1.0`); **Step 2 Rust backend** implemented in [ISSUER_REDIS_IMPLEMENTATION.md](./ISSUER_REDIS_IMPLEMENTATION.md), **Step 3 opt-in 15-container integration** in [ISSUER_REDIS_DEPLOYMENT.md](./ISSUER_REDIS_DEPLOYMENT.md), **Step 4 `RED-01..RED-16` correctness campaign (`16/16 PASS`)** in [ISSUER_REDIS_CORRECTNESS_RESULTS.md](./ISSUER_REDIS_CORRECTNESS_RESULTS.md), and **Step 5 matched `--release` benchmarks (`PASS`, `target_met: false`)** in [ISSUER_REDIS_BENCHMARK_RESULTS.md](./ISSUER_REDIS_BENCHMARK_RESULTS.md).
-SQLite WAL/FULL (`product/rust/issuer/src/ledger.rs`, `storage.rs`) remains the
-working default backend (`14` containers); `runtime_migration_implemented: false`,
-and Step 6 backend selection plus multi-issuer/worker parallelism remain unstarted.
+**Status:** Steps 1–6 complete (`14 December 2026`, revision `1.1.0`): design/contract ([1.1.0](../contracts/issuer-redis-store-1.json)), [Step 2 Rust backend](./ISSUER_REDIS_IMPLEMENTATION.md), [Step 3 15-container integration](./ISSUER_REDIS_DEPLOYMENT.md), [Step 4 `RED-01..RED-16` correctness (`16/16 PASS`)](./ISSUER_REDIS_CORRECTNESS_RESULTS.md), [Step 5 matched `--release` benchmarks (`PASS`, `target_met: false`)](./ISSUER_REDIS_BENCHMARK_RESULTS.md), and **Step 6 final checkout selection** in [ISSUER_STORAGE_FINAL_DECISION.md](./ISSUER_STORAGE_FINAL_DECISION.md) ([acceptance PASS at `b908846`](./ISSUER_REDIS_FINAL_ACCEPTANCE.md)).
+The current checkout presenter defaults to **Profile R** (`15` roles, separate `issuer-redis`) with explicit `--issuer-storage sqlite` (`14` roles, Profile S), while historical offline kits remain SQLite-only; `runtime_migration_implemented: false`, multi-issuer, and HA remain unimplemented.
 This document defines the architecture, state map, atomic
 script contracts, crash-consistency and bounded cross-record rules, retention policy,
 store-loss recovery and fault-retirement boundaries, multi-issuer/concurrency gates,

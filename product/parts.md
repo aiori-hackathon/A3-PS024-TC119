@@ -2472,3 +2472,36 @@ and unstarted Step 4 (`RED-01..RED-16`) / Step 5 (`--release` benchmarks).
   `verify-issuer-redis-step5.mjs` (`PASS` on unchanged `39ff4cd` receipt and Baseline S receipt),
   `esbuild` bundle test on `step5-lane-a-driver.mjs`, Step 3 & Step 4 verifiers, Control/Compose checks,
   and `git diff --check` all passed with no Docker/Rust rerun required.
+## 2026-12-14 — Issuer Redis Step 6 Final Checkout Integration & Acceptance
+
+- **Unified release presenter & UI labels (`0f081e8`, `b908846`):**
+  - Updated `product/scripts/serve-five-clients.mjs`, `product/control/index.html`, `product/control/control.js`,
+    `product/contracts/issuer-redis-store-1.json`, and `product/scripts/check-five-control.mjs` so `!packaged`
+    checkout launches default to `redis` (`15` roles) + `product/rust/target/step5-storage/release` (failing
+    closed on missing/stale `issuer-redis-step5-build.json`, missing executables, invalid flags, or path
+    traversal), explicit `--issuer-storage sqlite` (`14` roles) runs the same-source release build, and immutable
+    `packaged` T06 kits remain strictly `sqlite`-only. Updated operator UI `#backend-mode` and `#topology-summary`
+    labels accurately for both backends.
+  - Added [verify-issuer-redis-step6.mjs](scripts/verify-issuer-redis-step6.mjs),
+    [check-issuer-redis-verifier-step6.mjs](scripts/check-issuer-redis-verifier-step6.mjs), and
+    [check-issuer-redis-step6.mjs](scripts/check-issuer-redis-step6.mjs).
+- **Documentation & presenter guide:**
+  Added [ISSUER_STORAGE_FINAL_DECISION.md](docs/ISSUER_STORAGE_FINAL_DECISION.md),
+  [FINALS_CURRENT_DEMO.md](docs/FINALS_CURRENT_DEMO.md) (one-command build + one-command start, 6-minute live
+  flow, judge Q&A, offline fault-fixture appendix), [ISSUER_REDIS_FINAL_ACCEPTANCE.md](docs/ISSUER_REDIS_FINAL_ACCEPTANCE.md),
+  tracked receipt [step6-issuer-redis-acceptance-receipt.json](docs/step6-issuer-redis-acceptance-receipt.json)
+  ([SHA-256](docs/step6-issuer-redis-acceptance-receipt.sha256):
+  `5cd720d00397326e44dfa8f9b48914c2489a8e2bd551213071a1798592778113`), and synchronized links in `README.md`,
+  `FINALS_TOPOLOGY_RUNBOOK.md`, `FIVE_CLIENT_CONTROL.md`, `ISSUER_REDIS_DESIGN.md`, and `ISSUER_REDIS_DEPLOYMENT.md`.
+- **Clean frozen Step 6 acceptance (`b908846`, `128.4s`, `state: PASS`):**
+  - Verified all `8` CLI selection/provenance checks (`default R`, `explicit R`, `explicit S`, invalid mode/flag,
+    path traversal, empty-dir missing-build refusal, packaged sqlite-only).
+  - Verified **Primary Release R (`15` Compose roles)** in live headless Chrome (`0` page errors): A `5`
+    delivered + `6th` `NO_TOKEN` (`5/5/5`), A exhaustion + alias `ALLOWANCE_REFUSED`, B independent `1` delivery
+    (`6/6/6`), E controlled holder protection `PASS` (`probe REFUSED_WITHOUT_SPEND` `6/6/6` -> `owner DELIVERED`
+    `7/7/7`), `#stop` fenced & cleaned up (`#start` disabled).
+  - Verified **Explicit Release S (`14` Compose roles)** in live headless Chrome on the same `--release` build:
+    A `5` acquired & `1` delivered (`1/1/1`), `0` page errors, `#stop` fenced & cleaned up. Zero Docker leftovers;
+    preserved one earlier pre-PASS inconclusive run (`product/evidence/issuer-redis-step6-1a273afeed7/report.json`).
+- **Remaining manual/deferred work:** Krish's live 6-minute rehearsal (`human_rehearsal_completed: false`),
+  physical network-disconnected laptop verification, `main` merge, offline bundle refresh, and slide/video media.

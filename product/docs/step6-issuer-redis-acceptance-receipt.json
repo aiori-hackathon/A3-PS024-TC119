@@ -1,0 +1,203 @@
+{
+  "schema": "tf-issuer-redis-step6-1",
+  "at": "2026-12-14T08:34:27.581Z",
+  "state": "PASS",
+  "source": {
+    "commit": "b9088466e504896e3476903aec5cbebf131d3091",
+    "dirty": false,
+    "rust_contracts_fixtures_sha256": "0e3401cb47594c55de98287b37fee5b1c44381ca7c0f2218002352b29ae90688",
+    "runtime_scripts_web_control_sha256": "941cfd96548e1d4b1d193ac9846b33b5317befc61a44a404a1ced660956a05a8",
+    "product_source_sha256": "d3d2aaf2ea657e7f7fb64f66aeecf39e79412716b3b1c9c5220b2e75b739331c",
+    "unchanged_at_finish": true,
+    "normal_binaries_unchanged": true
+  },
+  "build": {
+    "schema": "tf-issuer-redis-step5-build-1",
+    "built_at": "2026-12-14T08:34:26.306Z",
+    "profile": "release",
+    "features": [],
+    "cargo_command": "cargo build --release --workspace --bins --example separated-fixture --locked --offline -j 2",
+    "target_dir": "product/rust/target/step5-storage/release",
+    "toolchain_image": "sha256:513f2e6bd64d1fe580ca1826c98f883a9939aae4eb11f8fef9e678f6a5c9ce3e",
+    "source": {
+      "commit": "b9088466e504896e3476903aec5cbebf131d3091",
+      "dirty": false,
+      "rust_contracts_fixtures_sha256": "0e3401cb47594c55de98287b37fee5b1c44381ca7c0f2218002352b29ae90688",
+      "runtime_scripts_web_control_sha256": "941cfd96548e1d4b1d193ac9846b33b5317befc61a44a404a1ced660956a05a8",
+      "product_source_sha256": "d3d2aaf2ea657e7f7fb64f66aeecf39e79412716b3b1c9c5220b2e75b739331c"
+    },
+    "step5_binaries": {
+      "admin": "21b2127325b1d2263409ab4aa7941653cd263bfb2af82ccefbedc286d4d94292",
+      "issuer": "957cd3d18b08130441338425497557ac14920441711194dda6d8e5e124e2ce0a",
+      "gateway": "c328296db861b83826646411ed1da59e7736a848e2e5422ffeb28daf30cda16c",
+      "example-app": "fb2b4b366d067891bfd672a2be4f7de4b3b427826e5ad338283caef7544622aa",
+      "fixture": "6af316d60784889d9ea27f45689a31770837a2001543aade564a8fe142ebddc5",
+      "operator": "5590f747b9833453fa57a569547bedc4938e4edd151dd497ade846a7a67ef1a0"
+    },
+    "untouched_debug_binaries": {
+      "admin": "89bbb7d61cc37cdc9cdf7e604390bd8745baaae35aca0d0dcbee6c584b415ca3",
+      "issuer": "beaf4584c0c6f6c3424f3f572331bf449812eb325b5360d0eee5bccfac9c3925",
+      "gateway": "28c0c59da9ffd65c5018980b15f99525e45b4b22c0dc7521e37a034c013d7fa6",
+      "example-app": "0f00be2dfb504fa70c9b23efcac201259f209a91653735f2118bc904d706db1f",
+      "operator": "8f201392ab4089dcb68954afad453abf05434261c6649aa0b5c16d6628d9809b"
+    },
+    "source_unchanged": true,
+    "normal_binaries_unchanged": true
+  },
+  "images": {
+    "tokenforge-product-toolchain:rust-1.89.0": "sha256:513f2e6bd64d1fe580ca1826c98f883a9939aae4eb11f8fef9e678f6a5c9ce3e",
+    "tokenforge-product:finals": "sha256:3bee9615b856be40fd15fcb7f1a3a7d1b5063066ba05c6861e3e2245b0c6d863",
+    "tokenforge-product-tls:finals": "sha256:1b853c6b0664504e084ac2b1bd403ec70bb85c166b3affb61caae7cfe5db4b54",
+    "node:24.22.1-bookworm-slim": "sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205",
+    "redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe": "sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"
+  },
+  "browser": {
+    "engine": "chromium",
+    "executable_present": true,
+    "headless": true,
+    "human_rehearsal_completed": false
+  },
+  "cli_checks": {
+    "default_r_uses_release_dir": true,
+    "explicit_r_accepted": true,
+    "explicit_s_uses_release_dir": true,
+    "invalid_storage_refused": true,
+    "invalid_flag_refused": true,
+    "path_traversal_refused": true,
+    "missing_build_refused_without_fallback": true,
+    "packaged_sqlite_only_enforced": true
+  },
+  "primary_redis_15": {
+    "backend": "redis",
+    "binaries_dir": "product/rust/target/step5-storage/release",
+    "compose_roles": [
+      "a",
+      "app",
+      "b",
+      "client-a",
+      "client-b",
+      "client-c",
+      "client-d",
+      "client-e",
+      "coordinator",
+      "issuer",
+      "issuer-redis",
+      "origin",
+      "proxy",
+      "redis",
+      "tls"
+    ],
+    "role_count": 15,
+    "authority": "ACTIVE",
+    "issuer_available": true,
+    "common_egress": true,
+    "ui_backend_label_matched": true,
+    "ui_page_errors": 0,
+    "ui_checks": {
+      "start_running": true,
+      "a_acquired_5": true,
+      "a_delivered_5_refused_1_local": true,
+      "a_exhausted_refused": true,
+      "a_alias_refused": true,
+      "b_acquired_and_delivered_1": true,
+      "e_holder_check_pass": true,
+      "stop_fenced_and_removed": true,
+      "start_remains_disabled": true
+    },
+    "observations": {
+      "after_a_5": {
+        "origin_arrivals": 5,
+        "origin_served": 5,
+        "spends": 5
+      },
+      "after_b_1": {
+        "origin_arrivals": 6,
+        "origin_served": 6,
+        "spends": 6
+      },
+      "after_holder_probe": {
+        "origin_arrivals": 6,
+        "origin_served": 6,
+        "spends": 6
+      },
+      "after_holder_owner": {
+        "origin_arrivals": 7,
+        "origin_served": 7,
+        "spends": 7
+      }
+    },
+    "holder_check": {
+      "state": "PASS",
+      "probe": "REFUSED_WITHOUT_SPEND",
+      "owner": "DELIVERED"
+    },
+    "identities_unchanged": true,
+    "cleanup": {
+      "fence": true,
+      "removed": true
+    },
+    "elapsed_ms": 48249.525200000004
+  },
+  "alternative_sqlite_14": {
+    "backend": "sqlite",
+    "binaries_dir": "product/rust/target/step5-storage/release",
+    "compose_roles": [
+      "a",
+      "app",
+      "b",
+      "client-a",
+      "client-b",
+      "client-c",
+      "client-d",
+      "client-e",
+      "coordinator",
+      "issuer",
+      "origin",
+      "proxy",
+      "redis",
+      "tls"
+    ],
+    "role_count": 14,
+    "authority": "ACTIVE",
+    "issuer_available": true,
+    "common_egress": true,
+    "ui_backend_label_matched": true,
+    "ui_page_errors": 0,
+    "ui_checks": {
+      "start_running": true,
+      "a_acquired_5": true,
+      "a_delivered_1": true,
+      "stop_fenced_and_removed": true
+    },
+    "observations": {
+      "after_a_1": {
+        "origin_arrivals": 1,
+        "origin_served": 1,
+        "spends": 1
+      }
+    },
+    "identities_unchanged": true,
+    "cleanup": {
+      "fence": true,
+      "removed": true
+    },
+    "elapsed_ms": 32479.049199999994
+  },
+  "cleanup": {
+    "all_removed": true,
+    "owned_leftovers": {
+      "tokenforge-t04-0c04701a50": {
+        "containers": 0,
+        "volumes": 0,
+        "networks": 0
+      },
+      "tokenforge-t04-7edbda615e": {
+        "containers": 0,
+        "volumes": 0,
+        "networks": 0
+      }
+    }
+  },
+  "elapsed_ms": 128416.3736,
+  "failure": null
+}

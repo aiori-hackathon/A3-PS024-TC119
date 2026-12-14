@@ -995,3 +995,22 @@ unimplemented design and contract before Step 2 implementation:
   (`offered === expectedScheduledArrivals(spec)`), and `step5-lane-a-driver.mjs` enforces an explicit
   `incomplete drain` error (`pending.size === 0` / settled workers) for future runs while preserving
   compatibility with the immutable `39ff4cd` receipt.
+## 2026-12-14 — Issuer Redis Step 6 Current Checkout Presenter Selection & Boundaries
+
+- **Dated current-checkout selection ([ISSUER_STORAGE_FINAL_DECISION.md](docs/ISSUER_STORAGE_FINAL_DECISION.md)):**
+  Selected **Profile R (`redis`, `15` Compose roles with dedicated memory-only `noeviction` `issuer-redis`)**
+  as the default primary mode of the current repository checkout presenter (`node product/scripts/serve-five-clients.mjs`),
+  bound cleanly to verified offline `--release` binaries (`product/rust/target/step5-storage/release`,
+  no `fault-injection` / `storage-measurement`, prepared separately by `build-issuer-redis-step5.mjs`), while
+  retaining **Profile S (`--issuer-storage sqlite`, `14` roles)** on the same release artifacts.
+- **Architectural choice kept distinct from Step 5 performance gate:**
+  Selected R for Krish's shared-state architectural direction and lower non-RSA / `c=5` `503 BUSY` contention
+  under its accepted terminal `history-lost` closure policy — explicitly **not** claiming that the Step 5
+  pre-scoring performance gate passed (`target_met: false` retained; `5/6` gates met; Lane B descriptive
+  slices showed no end-to-end Redis speedup), that multi-issuer/parallel-signing/HA are implemented, or
+  that store-loss guarantees match SQLite WAL/FULL.
+- **Scope separation preserved:** Historical T07 SQLite decisions/receipts, Step 3/4/5 receipts, lower-level
+  test fixture defaults (`SeparatedRuntime`/`FiveClientRuntime` `'sqlite'`), immutable T06 SQLite-only offline kits
+  (`packaged` refuses `--issuer-storage redis` and `--binaries-dir`), and `runtime_migration_implemented: false`
+  remain preserved intact. Missing or stale build provenance under `step5-storage/release` refuses startup
+  without silent fallback or auto-compilation.

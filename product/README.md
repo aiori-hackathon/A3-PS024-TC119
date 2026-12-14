@@ -44,33 +44,38 @@ single active issuer and Redis for gateway replay protection. No issuer Redis
 adapter or SQLite-versus-Redis performance comparison was implemented at that
 baseline (`816b3d2`).
 
-Update (`14 December 2026`, Steps 3–5 complete; Step 6 selection pending): SQLite WAL/FULL
-(`14` containers) **remains the working default** across normal runs and offline
-kits. An opt-in **15-container** Redis-backed issuer deployment
-(`--issuer-storage redis`, adding a dedicated memory-only `issuer-redis`
-Unix-socket container with coordinator continuity supervision) is wired and
-verified in [ISSUER_REDIS_DEPLOYMENT.md](docs/ISSUER_REDIS_DEPLOYMENT.md)
-([Step 3 receipt](docs/step3-issuer-redis-acceptance-receipt.json)),
-alongside the [Step 1 design](docs/ISSUER_REDIS_DESIGN.md),
-[Step 2 backend guide](docs/ISSUER_REDIS_IMPLEMENTATION.md), the **Step 4**
-[correctness and recovery results](docs/ISSUER_REDIS_CORRECTNESS_RESULTS.md)
-([`RED-01..RED-16` receipt](docs/step4-issuer-redis-correctness-receipt.json),
-`16/16 PASS` at `271e9d3`), the **Step 5** matched `--release` benchmark
-[plan](docs/ISSUER_REDIS_BENCHMARK_PLAN.md) &
-[results](docs/ISSUER_REDIS_BENCHMARK_RESULTS.md)
-([Step 5 receipt](docs/step5-issuer-redis-benchmark-receipt.json), campaign `PASS`
-at `39ff4cd`, frozen performance gate `target_met: false`), and contract
-[issuer-redis-store-1.json](contracts/issuer-redis-store-1.json). Step 6 final
-backend selection remains unstarted (`runtime_migration_implemented: false`).
+Update (`14 December 2026`, Steps 3–6 complete for the current checkout): The
+**current repository checkout presenter** now selects **separate issuer Redis
+(`Profile R`, `15` Compose roles)** as its primary demonstration mode using
+locked offline `--release` binaries (`product/rust/target/step5-storage/release`),
+while retaining explicit **SQLite WAL/FULL (`Profile S`, `14` roles)** via
+`--issuer-storage sqlite`. Immutable historical T06 fixed-window offline kits
+remain **SQLite-only (`14` roles)**; compact single-screen references remain
+separate historical docs (`runtime_migration_implemented: false`, HA and
+multi-issuer unimplemented).
+
+See [ISSUER_STORAGE_FINAL_DECISION.md](docs/ISSUER_STORAGE_FINAL_DECISION.md)
+(architectural rationale & tradeoffs with Step 5 performance gate
+`target_met: false` preserved),
+[FINALS_CURRENT_DEMO.md](docs/FINALS_CURRENT_DEMO.md) (current checkout
+6-minute demo flow & Q&A),
+[ISSUER_REDIS_FINAL_ACCEPTANCE.md](docs/ISSUER_REDIS_FINAL_ACCEPTANCE.md)
+([Step 6 acceptance receipt](docs/step6-issuer-redis-acceptance-receipt.json),
+`PASS` at `b908846`), [Step 4 correctness](docs/ISSUER_REDIS_CORRECTNESS_RESULTS.md),
+[Step 5 benchmarks](docs/ISSUER_REDIS_BENCHMARK_RESULTS.md), and contract
+[issuer-redis-store-1.json](contracts/issuer-redis-store-1.json).
 
 From the prepared checkout, with Docker Linux running:
 
 ```powershell
-# Default 14-container SQLite deployment
+# Prepare / verify release binaries once (zero runtime compilation on launch):
+node product/scripts/build-issuer-redis-step5.mjs
+
+# Primary 15-role Issuer Redis presenter (current checkout default):
 node product/scripts/serve-five-clients.mjs
 
-# Opt-in 15-container Issuer Redis deployment (requires isolated step3-redis build or --binaries-dir)
-node product/scripts/serve-five-clients.mjs --issuer-storage redis
+# Explicit 14-role SQLite WAL/FULL alternative (same-source release binaries):
+node product/scripts/serve-five-clients.mjs --issuer-storage sqlite
 ```
 
 The trusted offline kit instead contains copied scripts, prebuilt binaries and

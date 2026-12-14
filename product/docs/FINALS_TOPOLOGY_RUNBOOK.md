@@ -1,5 +1,7 @@
 # Finals topology: startup and six-minute runbook
 
+> **Scope note (`14 December 2026`, Step 6):** For the **current repository checkout** (separate 15-role `Profile R` primary Redis demo + explicit 14-role `--issuer-storage sqlite` option using `--release` artifacts), follow [FINALS_CURRENT_DEMO.md](FINALS_CURRENT_DEMO.md) and [ISSUER_STORAGE_FINAL_DECISION.md](ISSUER_STORAGE_FINAL_DECISION.md). The commands and 14-container SQLite kit instructions below remain accurate for the immutable historical T06 fixed-window offline bundle.
+
 This is the T06 replacement journey: five SDK client containers, one shared
 CONNECT proxy, TLS ingress, separate Rust issuer, gateways A/B, app/admission,
 resource, shared replay Redis and private coordinator. Fourteen containers reuse

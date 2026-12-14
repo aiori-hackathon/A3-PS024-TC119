@@ -1,14 +1,15 @@
 # Issuer shared Redis deployment — Step 3 operational guide
 
-**Status:** Step 3 integrated 15-container coordinator, Compose runtime, and
-five-client controller support implemented and verified (`13 December 2026`,
-`TF-ISSUER-REDIS-STORE-1.1.0`). **SQLite WAL/FULL (`14` containers) remains the
-default deployment.** Bounded Step 4 correctness/recovery verification
-(`RED-01..RED-16`, `16/16 PASS` on `271e9d3`) is recorded in
-[ISSUER_REDIS_CORRECTNESS_RESULTS.md](ISSUER_REDIS_CORRECTNESS_RESULTS.md), and
-Step 5 matched `--release` benchmarks (`PASS` on `39ff4cd`, `target_met: false`)
-are recorded in [ISSUER_REDIS_BENCHMARK_RESULTS.md](ISSUER_REDIS_BENCHMARK_RESULTS.md).
-Step 6 final backend selection remains unstarted.
+**Status (`14 December 2026`, `TF-ISSUER-REDIS-STORE-1.1.0`):** Steps 3–6 complete. The
+current repository checkout presenter (`serve-five-clients.mjs`) now uses **Profile R
+(`redis`, `15` roles)** by default with prepared `--release` binaries
+(`product/rust/target/step5-storage/release`), retaining explicit `--issuer-storage sqlite`
+(`14` roles); immutable T06 offline kits remain SQLite-only. See
+[ISSUER_STORAGE_FINAL_DECISION.md](ISSUER_STORAGE_FINAL_DECISION.md),
+[FINALS_CURRENT_DEMO.md](FINALS_CURRENT_DEMO.md),
+[ISSUER_REDIS_CORRECTNESS_RESULTS.md](ISSUER_REDIS_CORRECTNESS_RESULTS.md) (`16/16 PASS`),
+[ISSUER_REDIS_BENCHMARK_RESULTS.md](ISSUER_REDIS_BENCHMARK_RESULTS.md) (`target_met: false`),
+and [ISSUER_REDIS_FINAL_ACCEPTANCE.md](ISSUER_REDIS_FINAL_ACCEPTANCE.md) (`PASS` at `b908846`).
 
 Related specifications and prior steps:
 

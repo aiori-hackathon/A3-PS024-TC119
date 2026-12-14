@@ -9,11 +9,17 @@ application sessions and retained issuance envelopes stay inside those actors.
 ## Start on this laptop
 
 Have Docker Desktop running with its Linux engine. Use Node 24 from the repository
-root, with the existing cached images, Rust debug binaries, built web assets and
-`product/web/node_modules` used by T04. No image is pulled by this controller.
+root, with the existing cached images, prepared checkout `--release` binaries
+(`node product/scripts/build-issuer-redis-step5.mjs` -> `product/rust/target/step5-storage/release`),
+built web assets and `product/web/node_modules`. No image is pulled or compiled
+at demo launch.
 
 ```powershell
+# Current checkout primary mode: 15 roles (separate memory-only issuer-redis)
 node product/scripts/serve-five-clients.mjs
+
+# Explicit 14-role SQLite WAL/FULL mode (same-source release binaries; also the only mode in historical T06 offline kits)
+node product/scripts/serve-five-clients.mjs --issuer-storage sqlite
 ```
 
 Open the **private local URL** printed in that terminal. Its fragment bootstraps
