@@ -342,6 +342,7 @@ async function runWorkload(spec, opts) {
       }
     };
 
+    const workers = Array.from({ length: spec.concurrency }, () => worker());
     const workersPromise = Promise.all(workers);
     const offerWaitMs = Math.max(0, offerDeadline - performance.now());
     let offerTimer;

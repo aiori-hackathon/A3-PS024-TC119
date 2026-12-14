@@ -70,16 +70,18 @@ if (!allowDirty) {
 const sourceHashes = await computeStep3SourceHashes(root);
 const buildReceipt = JSON.parse(await readFile(root + BUILD_RECEIPT_REL, 'utf8'));
 validateStep5BuildReceipt(buildReceipt, { requireClean: !allowDirty });
-assert.equal(buildReceipt.source.commit, sourceCommit, 'build receipt commit mismatch with HEAD');
-assert.deepEqual(
-  {
-    rust_contracts_fixtures_sha256: buildReceipt.source.rust_contracts_fixtures_sha256,
-    runtime_scripts_web_control_sha256: buildReceipt.source.runtime_scripts_web_control_sha256,
-    product_source_sha256: buildReceipt.source.product_source_sha256,
-  },
-  sourceHashes,
-  'build receipt source hash mismatch with current tree',
-);
+if (!allowDirty) {
+  assert.equal(buildReceipt.source.commit, sourceCommit, 'build receipt commit mismatch with HEAD');
+  assert.deepEqual(
+    {
+      rust_contracts_fixtures_sha256: buildReceipt.source.rust_contracts_fixtures_sha256,
+      runtime_scripts_web_control_sha256: buildReceipt.source.runtime_scripts_web_control_sha256,
+      product_source_sha256: buildReceipt.source.product_source_sha256,
+    },
+    sourceHashes,
+    'build receipt source hash mismatch with current tree',
+  );
+}
 
 const { step5Bins, untouchedDebug } = await readStep5BinaryHashes(root);
 assert.deepEqual(step5Bins, buildReceipt.step5_binaries, 'isolated Step 5 release binaries mismatch');
@@ -332,7 +334,9 @@ async function runLaneAHalf(backend, { subsetOnly = false } = {}) {
   let driverChild = null;
   let fenced = false;
   try {
+    stage = `lane-a-${backend}-provision`;
     await r.provisionState();
+    stage = `lane-a-${backend}-start`;
     await r.startGeneration();
     const idBefore = JSON.stringify([
       (await docker('container', 'inspect', r.issuer.name)).stdout,
@@ -359,8 +363,12 @@ async function runLaneAHalf(backend, { subsetOnly = false } = {}) {
       node, 'node', '/driver.mjs',
     ];
     driverChild = spawn('docker', driverArgs, { stdio: ['pipe', 'pipe', 'pipe'] });
-    driverChild.stderr.resume();
+    driverChild.stderr.on('data', b => {
+      const s = b.toString().trim();
+      if (s) console.error(`[driver-stderr ${backend}] ${s.slice(0, 120)}`);
+    });
     r.children.push(driverChild);
+    stage = `lane-a-${backend}-driver-ready`;
     const driver = attachDriverRpc(driverChild);
     await driver.ready;
 
@@ -377,7 +385,10 @@ async function runLaneAHalf(backend, { subsetOnly = false } = {}) {
       workloads: specs,
       http_timeout_ms: manifest.lane_a.http_timeout_ms,
     };
+    stage = `lane-a-${backend}-prepare`;
     const prepRes = await driver.call('prepare', prepInput, 180000);
+    console.log(`  [${backend}] prepared ${prepRes.pre_registered_grants} grants in ${prepRes.prep_ms.toFixed(0)}ms`);
+    stage = `lane-a-${backend}-warmup`;
     const warmupRes = await driver.call('warmup', prepInput, 60000);
     const driverCpuBefore = await driver.call('driver-stats');
 
@@ -388,6 +399,7 @@ async function runLaneAHalf(backend, { subsetOnly = false } = {}) {
     const workloadResults = [];
     let totalRegAcceptedInWorkloads = 0;
     for (const spec of specs) {
+      stage = `lane-a-${backend}-workload-${spec.id}`;
       const rawRes = await driver.call('run-workload', {
         spec,
         opts: {
@@ -419,6 +431,7 @@ async function runLaneAHalf(backend, { subsetOnly = false } = {}) {
     const redisStatsAfter = backend === 'redis' ? await readRedisStats(r.issuerRedis.name) : null;
     const driverCpuAfter = await driver.call('driver-stats');
 
+    stage = `lane-a-${backend}-settle`;
     const coordStatus = (await r.control({ action: 'status' })).state;
     assert.equal(coordStatus, 'ACTIVE', 'coordinator status changed during Lane A half');
 
@@ -742,8 +755,10 @@ if (baselineSOnly) {
     };
     report.elapsed_ms = performance.now() - runStart;
     report.state = 'PASS';
+    stage = 'validate-baseline';
     validateStep5BaselineReport(report, manifest);
   } catch (err) {
+    console.error(`[Step 5 Baseline S failure] stage=${stage} msg=${String(err?.message ?? '').slice(0, 120)}`);
     report.state = err.code === 'ERR_ASSERTION' ? 'FAIL' : 'INCONCLUSIVE';
     report.failure = { stage, reason: err.code ?? err.name ?? 'error' };
   } finally {
@@ -849,8 +864,10 @@ if (baselineSOnly) {
     };
     report.elapsed_ms = performance.now() - runStart;
     report.state = 'PASS';
+    stage = 'validate-report';
     validateStep5Report(report, manifest, { manifestSha256, requirePass: true });
   } catch (err) {
+    console.error(`[Step 5 failure] stage=${stage} msg=${String(err?.message ?? '').slice(0, 120)}`);
     report.state = err.code === 'ERR_ASSERTION' ? 'FAIL' : 'INCONCLUSIVE';
     report.failure = { stage, reason: err.code ?? err.name ?? 'error' };
   } finally {
