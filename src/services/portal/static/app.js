@@ -8,7 +8,7 @@ let connected = false;
 let loadingStatus = false;
 let lastRevision;
 
-function setText(id, value) { $(id).textContent = value ?? '—'; }
+function setText(id, value) { const el = $(id); if (el) el.textContent = value ?? '—'; }
 function count(value) { return Number.isSafeInteger(value) && value >= 0 ? String(value) : '—'; }
 function time(value) {
   if (!value) return '—';
@@ -29,29 +29,17 @@ function updateControls() {
   const ready = live && !busy;
   const active = ready && status?.state === 'active' && (!status.window?.endsAt || Date.now() < Date.parse(status.window.endsAt));
   const ip = status?.profile === 'ip';
-  const theftPrepared = !!status?.theftDemo;
-  const acquired = status?.clients?.find(item => item.clientId === $('client').value)?.allowanceAcquired === true;
-  $('ip-limit').disabled = !ready || !['idle', 'expired'].includes(status?.state);
-  $('client-limit').disabled = $('ip-limit').disabled;
-  $('profiles').disabled = !ready || status?.state !== 'idle';
-  $('start').disabled = !ready || !['idle', 'expired'].includes(status?.state);
-  $('start').textContent = status?.state === 'expired' ? 'Start new window' : 'Start demo';
-  $('reset').disabled = !ready || !['active', 'expired', 'error', 'uncertain'].includes(status?.state);
-  $('client').disabled = !active || theftPrepared;
-  $('acquire').disabled = !active || ip || acquired || theftPrepared;
-  $('acquire').textContent = ip ? 'No tokens needed (IP)' : acquired ? 'Allowance acquired' : 'Acquire allowance';
-  $('access').disabled = !active || (!ip && !acquired) || theftPrepared;
-  $('request-count').disabled = !ready;
-  $('send-requests').disabled = $('access').disabled;
-  setText('acquire-help', ip ? 'IP needs no acquisition. Every client spends the same shared IP budget.'
-    : acquired ? 'Existing credentials are ready. Acquisition cannot refill this window.' : 'Acquire allowance once for this client before sending requests.');
-  $('compare').disabled = !ready || !['idle', 'active', 'expired'].includes(status?.state);
-  $('prepare-theft').disabled = !ready || !['idle', 'expired'].includes(status?.state);
-  $('theft').disabled = !active || !theftPrepared || status.theftDemo.attemptsRemaining < 1;
-  $('theft').textContent = theftPrepared && status.theftDemo.attemptsUsed > 0 ? 'Run theft test again' : 'Run theft test';
-  setText('theft-session', theftPrepared
-    ? `${status.theftDemo.attemptsRemaining}/5 tests remaining in this window.`
-    : 'Five tests per five-minute session. Fresh tokens for each test.');
+  const nonIpSession = Boolean(status?.profile && status.profile !== 'ip' && status?.state && status.state !== 'idle');
+  if ($('ip-limit')) $('ip-limit').disabled = !ready || nonIpSession || !['idle', 'expired'].includes(status?.state);
+  if ($('start')) {
+    $('start').disabled = !ready || nonIpSession || !['idle', 'expired'].includes(status?.state);
+    $('start').textContent = status?.state === 'expired' ? 'Start new window' : 'Start demo';
+  }
+  if ($('reset')) $('reset').disabled = !ready || !['active', 'expired', 'error', 'uncertain'].includes(status?.state);
+  if ($('client')) $('client').disabled = !active || !ip;
+  if ($('access')) $('access').disabled = !active || !ip;
+  if ($('request-count')) $('request-count').disabled = !ready;
+  if ($('send-requests')) $('send-requests').disabled = !active || !ip;
 }
 function renderWindow() {
   const end = Date.parse(status?.window?.endsAt ?? '');
@@ -88,14 +76,16 @@ function render(next) {
   setText('mode', next.mode === 'live' ? 'Supervised laboratory' : 'Layout preview');
   setText('connection', next.mode === 'live' ? 'Connected to the local controller' : 'Live client controls require a connected backend');
   setText('server-state', ({ expired: 'Allowance expired', expiring: 'Closing expired allowance' })[next.state] ?? next.state ?? 'Unknown');
-  setText('active-profile', names[next.profile] ?? '—');
+  setText('active-profile', names[next.profile] ?? next.profile ?? '—');
   setText('window', next.window?.endsAt ? `${next.window.label} · ends ${time(next.window.endsAt)}` : '—');
   setText('updated', time(next.observedAt));
   const body = $('clients-body');
-  body.replaceChildren();
-  for (const clientId of clients) {
-    const client = next.clients?.find(item => item.clientId === clientId);
-    appendRow(body, [`Client ${clientId}`, count(client?.estimatedUsesLeft), client?.state ?? 'Awaiting run'], true);
+  if (body) {
+    body.replaceChildren();
+    for (const clientId of clients) {
+      const client = next.clients?.find(item => item.clientId === clientId);
+      appendRow(body, [`Client ${clientId}`, count(client?.estimatedUsesLeft), client?.state ?? 'Awaiting run'], true);
+    }
   }
   renderClient();
   const evidence = next.evidence;
@@ -111,32 +101,22 @@ function render(next) {
   setText('gateway-evidence', Array.isArray(workers)
     ? `Gateway claims ${count(evidence.gatewayClaims)} · ${source} · Workers observed ${workers.filter(attempts => attempts > 0).length}/${workers.length}`
     : 'Awaiting an authenticated gateway observation.');
-  const comparison = Array.isArray(next.comparison) ? next.comparison : [];
-  $('comparison-body').replaceChildren();
-  for (const profile of ['ip', 'type2-bearer', 'arc']) {
-    const item = comparison.find(row => row.profile === profile);
-    appendRow($('comparison-body'), [names[profile], item?.state ?? 'Unobserved', count(item?.accepted), count(item?.denied), count(item?.honestDelivered), count(item?.originArrivals), count(item?.issuanceBytes), count(item?.issuanceInteractions), typeof item?.latencyMs === 'number' && item.latencyMs >= 0 ? item.latencyMs.toFixed(1) : '—'], true);
+  const nonIpSession = Boolean(next.profile && next.profile !== 'ip' && next.state && next.state !== 'idle');
+  if (nonIpSession) {
+    const label = names[next.profile] ?? next.profile;
+    const warning = `Active non-IP regional session (${label}). Stop that regional session before starting IP baseline.`;
+    setText('active-limit', warning);
+    if ($('result')?.textContent === 'Start an IP-baseline run to begin.') setText('result', warning);
+  } else {
+    setText('active-limit', next.rateLimit ? `Enforced limit: ${next.rateLimit.limit} accepted requests per ${next.rateLimit.scope} in this window. Changing a field applies only to a new window.` : 'No active rate limit.');
   }
-  setText('comparison-state', comparison.length ? 'Latest observed comparison' : '');
-  $('comparison-state').hidden = comparison.length === 0;
-  const notes = comparison.flatMap(row => (row.evidenceNotes ?? []).map(note => `${names[row.profile]}: ${note}`));
-  setText('comparison-notes', notes.join(' '));
-  $('comparison-notes').hidden = notes.length === 0;
-  const theft = next.theftScene;
-  setText('active-limit', next.rateLimit ? `Enforced limit: ${next.rateLimit.limit} accepted requests per ${next.rateLimit.scope} in this window. Changing a field applies only to a new window.` : 'No active rate limit.');
-  $('request-history').replaceChildren();
-  $('manual-events').replaceChildren();
-  for (const row of next.manualEvents ?? []) appendRow($('manual-events'), [
+  $('request-history')?.replaceChildren();
+  $('manual-events')?.replaceChildren();
+  for (const row of next.manualEvents ?? []) if ($('manual-events')) appendRow($('manual-events'), [
     time(row.at), row.step, row.outcome, count(row.accepted), count(row.refused), count(row.originArrivals), count(row.claims), row.evidence,
   ]);
-  for (const row of next.requestHistory ?? []) appendRow($('request-history'), [
+  for (const row of next.requestHistory ?? []) if ($('request-history')) appendRow($('request-history'), [
     `Client ${row.clientId}`, count(row.attempts), count(row.accepted), count(row.refused), count(row.originArrivals), row.evidenceState,
-  ]);
-  setText('holder-outcome', theft?.holderOutcome ?? 'Awaiting experiment');
-  setText('theft-origin', theft ? `${theft.state ?? 'Observed'} · Attack arrivals ${count(theft.attackOriginArrivals)} · Owner arrivals ${count(theft.ownerOriginArrivals)}` : 'Awaiting experiment');
-  $('theft-events').replaceChildren();
-  for (const row of next.theftEvents ?? []) appendRow($('theft-events'), [
-    time(row.at), row.step, row.outcome, count(row.accepted), count(row.refused), count(row.originArrivals), count(row.claims), row.evidence,
   ]);
   updateControls();
   renderWindow();
@@ -154,19 +134,6 @@ async function loadStatus() {
     setText('server-state', 'Unconfirmed');
     updateControls();
   } finally { loadingStatus = false; }
-}
-async function loadBenchmark() {
-  try {
-    const response = await fetch('/benchmark.json', { cache: 'no-store' });
-    if (!response.ok) throw Error();
-    const data = await response.json();
-    if (data.kind !== 'recorded-benchmark' || !Array.isArray(data.rows) || data.rows.length !== 3) throw Error();
-    setText('benchmark-meta', `RECORDED EVIDENCE · ${data.observedDate} · application ${data.applicationCommit.slice(0, 7)}. This is not the current live run.`);
-    setText('benchmark-conditions', data.conditions);
-    $('benchmark-body').replaceChildren();
-    for (const row of data.rows) appendRow($('benchmark-body'), [names[row.profile], row.state, count(row.accepted),
-      count(row.honestDelivered), count(row.originArrivals), count(row.issuanceBytes), count(row.issuanceInteractions)]);
-  } catch { setText('benchmark-meta', 'Recorded benchmark unavailable. No recorded result is being inferred.'); }
 }
 function delay(milliseconds) { return new Promise(resolve => setTimeout(resolve, milliseconds)); }
 async function execute(command, pendingLabel) {
@@ -213,20 +180,16 @@ async function execute(command, pendingLabel) {
     updateControls();
   }
 }
-$('client').addEventListener('change', renderClient);
-$('start').addEventListener('click', () => {
-  const profile = document.querySelector('input[name="profile"]:checked').value;
-  return execute({ action: 'start_run', profile, limit: Number($(profile === 'ip' ? 'ip-limit' : 'client-limit').value) }, 'Starting a supervised run…');
-});
-$('reset').addEventListener('click', () => execute({ action: 'reset_run', revision: status.revision }, 'Closing and resetting the run…'));
-$('acquire').addEventListener('click', () => execute({ action: 'acquire', clientId: $('client').value, revision: status.revision }, `Acquiring allowance for Client ${$('client').value}…`));
-$('access').addEventListener('click', () => execute({ action: 'access', clientId: $('client').value, revision: status.revision }, `Requesting the resource for Client ${$('client').value}…`));
-$('send-requests').addEventListener('click', () => execute({ action: 'send_requests', clientId: $('client').value,
+$('client')?.addEventListener('change', renderClient);
+$('start')?.addEventListener('click', () => execute({
+  action: 'start_run',
+  profile: 'ip',
+  limit: Number($('ip-limit').value),
+}, 'Starting an IP-baseline run…'));
+$('reset')?.addEventListener('click', () => execute({ action: 'reset_run', revision: status.revision }, 'Closing and resetting the run…'));
+$('access')?.addEventListener('click', () => execute({ action: 'access', clientId: $('client').value, revision: status.revision }, `Requesting the resource for Client ${$('client').value}…`));
+$('send-requests')?.addEventListener('click', () => execute({ action: 'send_requests', clientId: $('client').value,
   count: Number($('request-count').value), revision: status.revision }, `Sending requests from Client ${$('client').value}…`));
-$('compare').addEventListener('click', () => execute({ action: 'run_comparison', revision: status.revision }, 'Running the controlled comparison…'));
-$('prepare-theft').addEventListener('click', () => execute({ action: 'prepare_theft_demo', revision: status.revision }, 'Preparing theft services and issuing fresh tokens…'));
-$('theft').addEventListener('click', () => execute({ action: 'run_theft_demo', revision: status.revision }, 'Testing a fresh token pair on the running services…'));
-await loadBenchmark();
 await loadStatus();
 setInterval(loadStatus, 3000);
 setInterval(() => { renderWindow(); updateControls(); }, 1000);

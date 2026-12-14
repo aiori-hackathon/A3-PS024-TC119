@@ -41,9 +41,10 @@ test('preview serves fixed assets on loopback with honest empty state and disabl
   const page = await fetchPortal(port);
   assert.equal(page.status, 200);
   assert.match(page.body, /Layout preview/);
-  assert.match(page.body, /id="acquire" disabled>Acquire allowance/);
+  assert.match(page.body, /<h1 id="page-title">IP-based baseline<\/h1>/);
+  assert.match(page.body, /id="ip-limit" type="number" min="1" max="50" step="1" value="25" disabled/);
   assert.match(page.body, /id="access" class="primary" disabled>Access resource/);
-  assert.match(page.body, /<fieldset id="profiles" disabled>/);
+  assert.doesNotMatch(page.body, /id="acquire"|id="profiles"|id="client-limit"|id="compare"|id="theft"/);
   assert.equal((page.body.match(/<th scope="row">Client /g) ?? []).length, 5);
   assert.equal(page.headers['cache-control'], 'no-store');
   assert.match(page.headers['content-security-policy'], /script-src 'self'; connect-src 'self'/);
@@ -58,8 +59,8 @@ test('recorded benchmark is separately labelled and backed by the published evid
   const { server, port } = await startPreview(0);
   t.after(() => new Promise(resolve => server.close(resolve)));
   const page = await fetchPortal(port);
-  assert.match(page.body,/Recorded benchmark — previous verified run/);
-  assert.match(page.body,/Shared-egress comparison — live run/);
+  assert.doesNotMatch(page.body, /Recorded benchmark — previous verified run/);
+  assert.doesNotMatch(page.body, /Shared-egress comparison — live run/);
   const data = (await fetchPortal(port,'/benchmark.json')).json();
   const evidence = await fetchPortal(port,'/benchmark-evidence.md');
   assert.equal(data.kind,'recorded-benchmark');

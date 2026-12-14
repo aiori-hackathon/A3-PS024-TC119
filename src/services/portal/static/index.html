@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>TokenForge — Research access</title>
+  <title>TokenForge — IP-based baseline</title>
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
 </head>
@@ -11,27 +11,20 @@
   <div class="environment"><span id="mode">Layout preview</span><span id="connection">Connecting to laboratory status</span></div>
   <header class="masthead">
     <a class="brand" href="/" aria-label="TokenForge home"><span class="brand-mark" aria-hidden="true">T</span>TokenForge</a>
-    <nav aria-label="Page sections"><a href="#resource">Research</a><a href="#setup">Run setup</a><a href="#evidence">Evidence</a></nav>
+    <nav aria-label="Page sections"><a href="#resource">Resource</a><a href="#setup">Run setup</a><a href="#evidence">Evidence</a><a href="#results">Results</a></nav>
     <span class="private-label">Private laboratory</span>
   </header>
   <main>
     <section class="intro" aria-labelledby="page-title">
-      <div><p class="eyebrow">Research access laboratory</p><h1 id="page-title">A shared connection.<br>Each client's own allowance.</h1></div>
+      <div><p class="eyebrow">Shared-egress laboratory</p><h1 id="page-title">IP-based baseline</h1></div>
+      <p class="intro-note">Five separate client containers share one public egress through the proxy. Without per-client credentials, one client's requests exhaust the shared IP budget for everyone else.</p>
     </section>
     <section class="setup" id="setup" aria-labelledby="setup-title">
-      <div class="section-heading"><div><p class="eyebrow">Laboratory configuration</p><h2 id="setup-title">Start a supervised demo</h2></div><p>Manual allowance: five minutes. Expiry preserves the results; Stop demo closes the session.</p></div>
-      <fieldset id="profiles" disabled>
-        <legend class="visually-hidden">Run profile</legend>
-        <label class="profile"><input type="radio" name="profile" value="ip" checked><span><strong>IP baseline</strong><small>Shared-egress allowance</small></span></label>
-        <label class="profile"><input type="radio" name="profile" value="type2-bearer"><span><strong>Ordinary Type 2</strong><small>Blind-issued single-use tokens</small></span></label>
-        <label class="profile"><input type="radio" name="profile" value="arc"><span><strong>ARC</strong><small>Anonymous rate-limited credential</small></span></label>
-        <label class="profile"><input type="radio" name="profile" value="type2-holder"><span><strong>Holder-bound Type 2</strong><small>Separate possession-key scene</small></span></label>
-      </fieldset>
+      <div class="section-heading"><div><p class="eyebrow">Baseline configuration</p><h2 id="setup-title">Start an IP-baseline run</h2></div><p>Five-minute window. Expiry preserves the results; Stop demo closes the session.</p></div>
       <div class="limit-settings">
         <label for="ip-limit">Shared IP limit (1–50 requests per window)<input id="ip-limit" type="number" min="1" max="50" step="1" value="25" disabled></label>
-        <label for="client-limit">Type2 / ARC limit (1–10 uses per client per window)<input id="client-limit" type="number" min="1" max="10" step="1" value="5" disabled></label>
       </div>
-      <p class="control-note">Set limits before starting. IP shares one budget across all five clients; Type2 and ARC give each admitted client its own budget. For equal total budgets, use IP limit = 5 × per-client limit. Automated comparison always uses 25 versus 5 each.</p>
+      <p class="control-note">Profile is locked to IP baseline (no per-client tokens or vouchers). All five clients share one IP budget across the common proxy.</p>
       <p id="active-limit" class="control-note">No active rate limit.</p>
       <div class="setup-bottom"><dl class="run-details"><div><dt>Server state</dt><dd id="server-state">Awaiting status</dd></div><div><dt>Active profile</dt><dd id="active-profile">—</dd></div><div><dt>Accepted window</dt><dd id="window">—</dd></div><div><dt>Updated</dt><dd id="updated">—</dd></div></dl><div class="setup-actions"><button id="reset" disabled>Stop demo</button><button id="start" class="primary" disabled>Start demo <span aria-hidden="true">↗</span></button></div></div>
     </section>
@@ -48,12 +41,12 @@
         <label for="client">Laboratory client</label>
         <select id="client" disabled><option value="A">Client A</option><option value="B">Client B</option><option value="C">Client C</option><option value="D">Client D</option><option value="E">Client E</option></select>
         <dl class="allowance"><div><dt>Estimated uses left</dt><dd id="estimate">—</dd></div><div><dt>Client state</dt><dd id="client-state">Awaiting run</dd></div></dl>
-        <div class="actions"><button id="acquire" disabled>Acquire allowance</button><button id="access" class="primary" disabled>Access resource <span aria-hidden="true">↗</span></button></div>
-        <p id="acquire-help" class="control-note">IP needs no tokens. Type2 and ARC require one allowance acquisition per client.</p>
+        <div class="actions single-action"><button id="access" class="primary" disabled>Access resource <span aria-hidden="true">↗</span></button></div>
+        <p class="control-note">Requests go directly through the shared egress proxy with no token or voucher acquisition.</p>
         <label for="request-count">Requests to send from the selected client (1–51; editable before starting)</label>
         <div class="actions"><input id="request-count" type="number" min="1" max="51" step="1" value="26" disabled><button id="send-requests" disabled>Send requests</button></div>
         <p class="control-note">The server determines allowance and the accepted window. A client estimate may change after the next request.</p>
-        <section class="latest-result" aria-labelledby="result-title"><h3 id="result-title">Latest action</h3><p id="result">Choose a profile and start a run to begin.</p></section>
+        <section class="latest-result" aria-labelledby="result-title"><h3 id="result-title">Latest action</h3><p id="result">Start an IP-baseline run to begin.</p></section>
       </section>
       <section class="clients panel" id="clients" aria-labelledby="clients-title">
         <div class="panel-heading"><h2 id="clients-title">Laboratory clients</h2><span class="eyebrow">A–E</span></div>
@@ -68,31 +61,15 @@
       <p class="control-note">Counts come from the protected origin. An unavailable observation appears as a dash.</p>
       <p class="control-note" id="gateway-evidence">Awaiting an authenticated gateway observation.</p>
     </section>
-    <section class="experiments" aria-labelledby="experiments-title">
-      <h2>Live request results</h2>
+    <section class="experiments" id="results" aria-labelledby="results-title">
+      <h2 id="results-title">Live request results</h2>
       <h3>Manual demo event timeline</h3>
       <div class="table-scroll"><table><thead><tr><th>Time</th><th>Step</th><th>Outcome</th><th>Accepted</th><th>Refused</th><th>Origin arrivals</th><th>Claims</th><th>Evidence</th></tr></thead><tbody id="manual-events"></tbody></table></div>
       <details><summary>Show native server audit logs in a terminal</summary><p>Run from the repository root after starting a new demo. These are actual service-written events, separate from the controller timeline.</p><pre><code>node src/services/lab/src/controller/cli.ts logs --service issuer --tail 5
 node src/services/lab/src/controller/cli.ts logs --service gateway --tail 15
 node src/services/lab/src/controller/cli.ts logs --service origin --tail 5</code></pre><p>Logs are bounded temporary diagnostics and contain no token bytes, private keys, vouchers or addresses. New containers clear them. Raw Docker logging remains disabled.</p></details>
-      <p>Send requests from A, then select B and try access. Refused requests should add no origin arrivals. These are actual gateway requests, including replay attempts after a credential budget is exhausted.</p>
+      <p>Send requests from A, then select B and try access. Refused requests should add no origin arrivals. These are actual gateway requests.</p>
       <div class="table-scroll"><table><thead><tr><th>Client</th><th>Sent</th><th>Accepted</th><th>Refused</th><th>Origin arrivals</th><th>Evidence</th></tr></thead><tbody id="request-history"></tbody></table></div>
-      <div class="section-heading"><div><p class="eyebrow">Controlled experiments</p><h2 id="experiments-title">Compare access, then examine theft</h2></div></div>
-      <section class="recorded-benchmark" aria-labelledby="benchmark-title">
-        <h3 id="benchmark-title">Recorded benchmark — previous verified run</h3>
-        <p id="benchmark-meta">Loading the recorded benchmark. This is separate from the live result below.</p>
-        <p id="benchmark-conditions"></p>
-        <div class="table-scroll"><table><thead><tr><th>Profile</th><th>Recorded state</th><th>Accepted</th><th>Honest delivered</th><th>Origin arrivals</th><th>Issue bytes</th><th>Issue exchanges</th></tr></thead><tbody id="benchmark-body"></tbody></table></div>
-        <p><strong>What it demonstrates:</strong> Type2 and ARC both preserve the other clients' 20 uses. ARC represents five uses with one credential instead of five separate tokens. Recorded ARC issuance application bytes are about 66% lower (6,635 versus 19,505). Both use five issuer HTTP exchanges; Type2 already batches tokens. This does not establish that ARC is faster or universally better.</p>
-        <p><a href="/benchmark-evidence.md" target="_blank" rel="noopener">View recorded evidence and limitations</a> · <a href="/benchmark.json" target="_blank" rel="noopener">View benchmark data and run identifiers</a></p>
-      </section>
-      <div class="experiment-head"><div><h3>Shared-egress comparison — live run</h3><p>Run the same controlled workload across IP baseline, ordinary Type 2 and ARC. Manual limit fields do not change this fixed benchmark workload.</p></div><button id="compare" disabled>Run comparison</button></div>
-      <p id="comparison-notes" class="control-note" hidden></p>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="Comparison results"><table class="comparison"><caption id="comparison-state" hidden></caption><thead><tr><th scope="col">Profile</th><th scope="col">State</th><th scope="col">Accepted</th><th scope="col">Denied</th><th scope="col">Honest delivered</th><th scope="col">Origin arrivals</th><th scope="col">Issue bytes</th><th scope="col">Issue exchanges</th><th scope="col">Latency, ms</th></tr></thead><tbody id="comparison-body"></tbody></table></div>
-      <div class="theft-scene"><div><h3>Holder-bound theft scene</h3><p>Copied token rejected. Owner access preserved.</p><p id="theft-session">Five tests per five-minute session. Fresh tokens for each test.</p></div><div class="setup-actions"><button id="prepare-theft" disabled>Prepare theft demo</button><button id="theft" disabled>Run theft test</button></div></div>
-      <div class="theft-results"><div><h4>Holder-bound token</h4><p id="holder-outcome">Awaiting experiment</p></div><div><h4>Origin observation</h4><p id="theft-origin">Awaiting experiment</p></div></div>
-      <h3>Live theft-scene event timeline</h3>
-      <div class="table-scroll"><table><thead><tr><th>Time</th><th>Step</th><th>Outcome</th><th>Accepted</th><th>Refused</th><th>Origin arrivals</th><th>Claims</th><th>Evidence</th></tr></thead><tbody id="theft-events"></tbody></table></div>
     </section>
     <p id="announcement" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></p>
   </main>

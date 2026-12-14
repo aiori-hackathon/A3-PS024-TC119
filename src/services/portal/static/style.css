@@ -60,6 +60,7 @@ select { width:100%; min-height:44px; border:1px solid var(--line); padding:10px
 .allowance { margin:18px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:14px 0; font-size:12px; display:grid; gap:9px; }
 .allowance dd { font-weight:650; }
 .actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.actions.single-action { grid-template-columns:1fr; }
 .control-note { margin:14px 0 0; color:var(--muted); font-size:11px; }
 .latest-result { border-top:1px solid var(--line); padding-top:16px; margin-top:22px; }
 .latest-result h3 { font-size:11px; text-transform:uppercase; letter-spacing:.07em; }
