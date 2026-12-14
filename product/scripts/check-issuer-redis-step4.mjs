@@ -573,12 +573,20 @@ try {
       assert.equal(badJsonRes.status, 400);
       assert.equal(badShapeReg.status, 400);
 
-      // 403 unknown grant / wrong voucher
+      // 400 mismatched voucher vs self-descriptor
+      const badVoucherSelf = structuredClone(request);
+      badVoucherSelf.voucher_b64url = c.b64(Uint8Array.from(randomBytes(32)));
+      const resBadVSelf = await callH({ op: 'issuer-http', private: false, path: '/v2/holder/issue', body: td.decode(c.encode('IssueRequest', badVoucherSelf)) });
+      assert.equal(resBadVSelf.status, 400);
+
+      // 403 unknown grant & wrong voucher matching self-descriptor against registered grant
       const unknownGrant = structuredClone(request);
       unknownGrant.grant_id = idHex();
       const resUnknown = await callH({ op: 'issuer-http', private: false, path: '/v2/holder/issue', body: td.decode(c.encode('IssueRequest', unknownGrant)) });
+      const badVoucherBytes = Uint8Array.from(randomBytes(32));
       const badVoucher = structuredClone(request);
-      badVoucher.voucher_b64url = c.b64(Uint8Array.from(randomBytes(32)));
+      badVoucher.voucher_b64url = c.b64(badVoucherBytes);
+      badVoucher.descriptor.voucher_commitment = await c.hash(badVoucherBytes);
       const resBadV = await callH({ op: 'issuer-http', private: false, path: '/v2/holder/issue', body: td.decode(c.encode('IssueRequest', badVoucher)) });
       assert.equal(resUnknown.status, 403);
       assert.equal(resBadV.status, 403);
