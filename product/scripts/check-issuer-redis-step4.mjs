@@ -1024,10 +1024,11 @@ try {
     await rt9Param.stop(rt9Param.b);
     await rt9Param.stop(rt9Param.origin);
     await rt9Param.offline('retire-separated-after-stop');
-    const seqBeforeTamper = (await docker(
-      'exec', rt9Param.issuerRedis.name, 'redis-cli', '-s', '/issuer-redis/redis.sock',
-      'HGET', `tf:issuer:v1:${rt9Param.seed.policy.service_id}:meta`, 'write_seq',
-    )).stdout.trim();
+    const metaBeforeTamper = (await docker(
+      'exec', rt9Param.issuerRedis.name, 'redis-cli', '-s', '/issuer-redis/redis.sock', '--raw',
+      'HMGET', `tf:issuer:v1:${rt9Param.seed.policy.service_id}:meta`, 'generations_count', 'current_generation',
+    )).stdout.trim().split(/\r?\n/);
+    assert.deepEqual(metaBeforeTamper, ['1', rt9Param.seed.policy.generation_id]);
     await rt9Param.helper('prepare-successor', ['--mount', `type=volume,source=${rt9Param.volume},target=/fixture`]);
     await docker(
       'run', '--rm', ...common(), ...rt9Param.sub('next-config', '/next-config', false),
@@ -1041,18 +1042,19 @@ try {
       paramTamperExit = e.code;
     }
     assert.equal(paramTamperExit, 78);
-    const seqAfterTamper = (await docker(
-      'exec', rt9Param.issuerRedis.name, 'redis-cli', '-s', '/issuer-redis/redis.sock',
-      'HGET', `tf:issuer:v1:${rt9Param.seed.policy.service_id}:meta`, 'write_seq',
-    )).stdout.trim();
-    assert.equal(seqAfterTamper, seqBeforeTamper);
+    const metaAfterTamper = (await docker(
+      'exec', rt9Param.issuerRedis.name, 'redis-cli', '-s', '/issuer-redis/redis.sock', '--raw',
+      'HMGET', `tf:issuer:v1:${rt9Param.seed.policy.service_id}:meta`, 'generations_count', 'current_generation',
+    )).stdout.trim().split(/\r?\n/);
+    assert.deepEqual(metaAfterTamper, metaBeforeTamper);
 
     recordSubcase('RED-09', 'dual-loss-history-seal-pre-horizon-param-tamper-and-cross-backend-refusals', 'docker-separated-offline-cli', true, {
       dual_loss_issuer_startup_exit: roleExit,
       anchor_terminal_reason: anchorLost.terminal_reason,
+      sealed_restart_refused_exit: sealedRoleExit,
       pre_horizon_refused_exit: preHorizonExit,
       param_tamper_quota_refused_exit: paramTamperExit,
-      tamper_preserves_write_seq: seqAfterTamper === seqBeforeTamper,
+      tamper_preserves_generation: metaAfterTamper[1] === metaBeforeTamper[1] && metaAfterTamper[0] === '1',
       sqlite_cross_backend_refused_exit: sqliteRetireExit,
     });
     finalizeRow('RED-09', 'dual loss seals history-lost and refuses empty recovery, horizon bypass, parameter tampering, and SQLite cross-backend open');
