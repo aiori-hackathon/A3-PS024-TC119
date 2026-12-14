@@ -1253,6 +1253,32 @@ impl RedisLedger {
         request: &BindIssueRequest,
         now: u64,
     ) -> Result<(ReserveOutcome, Option<String>)> {
+        protocol::validate_shape(request)?;
+        if request.descriptor.service_id != self.policy.service_id {
+            return Err(LedgerError::InvalidInput);
+        }
+        if request.descriptor.generation_id != self.policy.generation_id {
+            self.check_ready(now)?;
+            let items = self.query("generation_policy", &[&request.descriptor.generation_id])?;
+            let (state, policy_json) = self.map_fatal((|| -> Result<(String, String)> {
+                let tag = value_string(items.first().ok_or(LedgerError::Storage)?)?;
+                if tag != "OK_GEN_POLICY" || items.len() != 3 {
+                    return Err(LedgerError::Storage);
+                }
+                Ok((
+                    value_string(items.get(1).ok_or(LedgerError::Storage)?)?,
+                    value_string(items.get(2).ok_or(LedgerError::Storage)?)?,
+                ))
+            })())?;
+            if state == "RETIRED"
+                && !policy_json.is_empty()
+                && let Ok(retired_policy) = protocol::decode::<Policy>(policy_json.as_bytes())
+                && protocol::validate_bind_issue(request, &retired_policy).is_ok()
+            {
+                return Err(LedgerError::Retired);
+            }
+            return Err(LedgerError::InvalidInput);
+        }
         protocol::validate_bind_issue(request, &self.policy)?;
         self.check_ready(now)?;
         let desc_json = String::from_utf8(protocol::encode(&request.descriptor)?)

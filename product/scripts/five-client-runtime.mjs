@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {readFile,mkdir,unlink} from 'node:fs/promises';
-import {SeparatedRuntime,docker,context,root,node,common,bind} from './separated-runtime.mjs';
+import {setTimeout as sleep} from 'node:timers/promises';
+import {SeparatedRuntime,docker,context,root,node,rust,redis,common,bind} from './separated-runtime.mjs';
 import {attachJsonLineRpc} from './actor-rpc.mjs';
 import {packaged} from './five-package-config.mjs';
 import {FiveCompose} from './five-compose.mjs';
@@ -16,7 +17,7 @@ export class FiveClientRuntime extends SeparatedRuntime {
     this.nativeBrowserProbe=options.nativeBrowserProbe===true;this.beforeActivate=options.beforeActivate;
     this.prefix=this.prefix.replace('t03','t04');this.volume=this.prefix+'-state';
     if(options.compose!==false)this.compose=new FiveCompose({prefix:this.prefix,root,docker});
-    this.networks=[];this.clients=[];this.bundle='product/.runtime/'+this.prefix+'-client.mjs';
+    this.replayLost=false;this.recovered=false;this.generationIndex=0;this.issuerRestartCount=0;this.replayLossCount=0;this.activeCandidateDir=null;this.generationHistory=[ ];
     if(packaged)this.bundle='product/control/client-bundle.mjs';
   }
   async network(label,{internal=true}={}) {
@@ -97,7 +98,202 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
     if(this.nativeBrowserProbe){const port=(await this.inspect(this.proxy.name)).NetworkSettings.Ports['8080/tcp'];assert.equal(port.length,1);assert.equal(port[0].HostIp,'127.0.0.1');this.nativeProxyPort=Number(port[0].HostPort);}
     if(this.beforeActivate)await this.beforeActivate(this);
     this.stage='activation';await this.startCoordinator();
-    this.identity=await this.serviceIdentity();this.coreIdentity=await this.coreServiceIdentity();this.stage=null;
+    this.identity=await this.serviceIdentity();this.coreIdentity=await this.coreServiceIdentity();this.generationHistory.push(this.seed.policy.generation_id);this.stage=null;
+  }
+  async redisRunId(containerName, sock) {
+    return (await docker('exec', containerName, 'redis-cli', '-s', sock, '--raw', 'INFO', 'server')).stdout.match(/run_id:([a-f0-9]+)/)?.[1] ?? null;
+  }
+  async runtimeIdentity() {
+    const idOf = async item => item ? (await this.inspect(item.name)).Id : null;
+    return {
+      generation_id: this.seed.policy.generation_id,
+      service_id: this.seed.policy.service_id,
+      issuer_id: await idOf(this.issuer),
+      issuer_redis_id: await idOf(this.issuerRedis),
+      issuer_redis_run_id: this.issuerRedis ? await this.redisRunId(this.issuerRedis.name, '/issuer-redis/redis.sock') : null,
+      replay_redis_id: await idOf(this.redis),
+      replay_redis_run_id: this.redis ? await this.redisRunId(this.redis.name, '/redis/redis.sock') : null,
+      a_id: await idOf(this.a),
+      b_id: await idOf(this.b),
+      origin_id: await idOf(this.origin),
+      coordinator_id: await idOf(this.coordinator),
+    };
+  }
+  async killIssuer() {
+    const before = await this.runtimeIdentity();
+    await this.stop(this.issuer);
+    const deadline = Date.now() + 10000;
+    let status = await this.control({ action: 'status' });
+    while (status.issuer_available && Date.now() < deadline) {
+      await sleep(150);
+      status = await this.control({ action: 'status' });
+    }
+    assert.equal(status.issuer_available, false, 'coordinator must observe issuer outage');
+    return { before, status };
+  }
+  async restartIssuer() {
+    await this.removeSockets([...this.sub('issuer-public', '/issuer-public'), ...this.sub('admission', '/admission'), ...this.sub('issuer-control', '/issuer-control')],
+      'rm -f /issuer-public/issuer.sock /admission/admission.sock /issuer-control/control.sock');
+    const suffix = `-r${++this.issuerRestartCount}`;
+    this.issuer = await this.start('issuer', rust, this.issuerMounts(),
+      ['/binaries/tokenforge-admin', 'serve-separated-role', '--role', 'issuer', ...this.storageArgs()],
+      'issuer-managed-started', false, { suffix });
+    const deadline = Date.now() + 12000;
+    let status = await this.control({ action: 'status' });
+    while (!status.issuer_available && !status.issuer_store_faulted && status.state === 'ACTIVE' && Date.now() < deadline) {
+      await sleep(150);
+      status = await this.control({ action: 'status' });
+    }
+    if (status.issuer_available && status.state === 'ACTIVE') {
+      this.identity = await this.serviceIdentity();
+    }
+    return { status, identity: await this.runtimeIdentity() };
+  }
+  async loseReplayRedis() {
+    const beforeId = (await this.inspect(this.redis.name)).Id;
+    const beforeRunId = await this.redisRunId(this.redis.name, '/redis/redis.sock');
+    await docker('stop', '--time', '2', this.redis.name).catch(() => {});
+    await docker('rm', '-f', this.redis.name).catch(() => {});
+    await this.removeSockets(this.sub('redis', '/redis'), 'rm -f /redis/redis.sock');
+    this.redis = await this.start('redis', redis, [...this.sub('redis', '/redis'), '--tmpfs', '/data:rw,size=1m,uid=10001,gid=10001'],
+      ['redis-server', '--port', '0', '--unixsocket', '/redis/redis.sock', '--unixsocketperm', '600', '--save', '', '--appendonly', 'no',
+        '--maxmemory', '33554432', '--maxmemory-policy', 'noeviction', '--loglevel', 'notice'],
+      'Ready to accept connections', false, { suffix: `-lost${++this.replayLossCount}` });
+    const afterId = (await this.inspect(this.redis.name)).Id;
+    const afterRunId = await this.redisRunId(this.redis.name, '/redis/redis.sock');
+    assert.notEqual(afterId, beforeId, 'replay Redis container must be replaced');
+    assert.notEqual(afterRunId, beforeRunId, 'replay Redis run_id must change');
+    this.replayLost = true;
+    const deadline = Date.now() + 10000;
+    let status = await this.control({ action: 'status' });
+    while (status.state === 'ACTIVE' && Date.now() < deadline) {
+      await sleep(150);
+      status = await this.control({ action: 'status' });
+    }
+    assert.notEqual(status.state, 'ACTIVE', 'authority must close on replay Redis loss');
+    let onlineFenceComplete = false;
+    try {
+      const f = await this.fence();
+      onlineFenceComplete = f?.fence_complete === true;
+    } catch {
+      onlineFenceComplete = false;
+      this.fenceResult = { fence_complete: false, reason: 'replay-lost' };
+    }
+    return { before_id: beforeId, before_run_id: beforeRunId, after_id: afterId, after_run_id: afterRunId, status, online_fence_complete: onlineFenceComplete };
+  }
+  async recoverGeneration({ faultInject = null } = {}) {
+    // 1. Stop all old authority-serving processes (keep issuer-redis running in R).
+    this.supervising = false;
+    await this.heartbeat?.catch(() => {});
+    for (const item of [this.coordinator, this.a, this.b, this.issuer, this.origin, this.app, this.tls]) {
+      if (!item) continue;
+      const running = (await docker('inspect', '--format', '{{.State.Running}}', item.name)).stdout.trim() === 'true';
+      if (running) await this.stop(item);
+    }
+    // 2. Acquire kernel locks & offline-retire old generation in intact ledger.
+    await this.offline('retire-separated-after-stop');
+
+    // 3. Read/reuse or prepare resumable candidate in candidates/<candidate_generation_id>/
+    const readMarker = async () => {
+      const raw = (await docker('run', '--rm', ...common(), '--mount', `type=volume,source=${this.volume},target=/fixture,readonly`,
+        '--entrypoint', 'sh', rust, '-euc', 'if [ -f /fixture/recovery-candidate.json ]; then cat /fixture/recovery-candidate.json; fi')).stdout.trim();
+      return raw ? JSON.parse(raw) : null;
+    };
+    const writeMarker = async obj => {
+      const b64 = Buffer.from(JSON.stringify(obj), 'utf8').toString('base64');
+      await docker('run', '--rm', ...common(), '--mount', `type=volume,source=${this.volume},target=/fixture`,
+        '--entrypoint', 'node', node, '-e',
+        `const fs=require('fs');const d=Buffer.from(${JSON.stringify(b64)},'base64');const tmp='/fixture/recovery-candidate.json.tmp';const fd=fs.openSync(tmp,'w',0o600);fs.writeSync(fd,d);fs.fsyncSync(fd);fs.closeSync(fd);fs.renameSync(tmp,'/fixture/recovery-candidate.json');const dfd=fs.openSync('/fixture','r');fs.fsyncSync(dfd);fs.closeSync(dfd);`);
+    };
+
+    let marker = await readMarker();
+    const oldGen = this.seed.policy.generation_id;
+    let candDir, nextPolicy;
+    if (marker && marker.old_generation_id === oldGen && ['PREPARED', 'STAGED'].includes(marker.phase)) {
+      candDir = `candidates/${marker.candidate_generation_id}`;
+      nextPolicy = JSON.parse((await docker('run', '--rm', ...common(), ...this.sub(`${candDir}/config`, '/cfg', true),
+        '--entrypoint', 'cat', rust, '/cfg/policy.json')).stdout);
+    } else {
+      const remHorizon = this.seed.policy.window_end_ms - Date.now();
+      if (remHorizon < 120000) throw Error('HORIZON_EXHAUSTED');
+      await docker('run', '--rm', ...common(), '--mount', `type=volume,source=${this.volume},target=/fixture`,
+        '--entrypoint', 'sh', rust, '-euc', 'rm -rf /fixture/next-config /fixture/next-issuer-key /fixture/next-holder');
+      await this.helper('prepare-successor', ['--mount', `type=volume,source=${this.volume},target=/fixture`]);
+      nextPolicy = JSON.parse((await docker('run', '--rm', ...common(), ...this.sub('next-config', '/cfg', true),
+        '--entrypoint', 'cat', rust, '/cfg/policy.json')).stdout);
+      const candId = nextPolicy.generation_id;
+      candDir = `candidates/${candId}`;
+      await docker('run', '--rm', ...common(), '--mount', `type=volume,source=${this.volume},target=/fixture`,
+        '--entrypoint', 'sh', rust, '-euc',
+        `mkdir -m 700 -p /fixture/candidates /fixture/${candDir} && mv /fixture/next-config /fixture/${candDir}/config && mv /fixture/next-issuer-key /fixture/${candDir}/issuer-key && mv /fixture/next-holder /fixture/${candDir}/holder`);
+      marker = { schema: 'tf-recovery-candidate-1', old_generation_id: oldGen, candidate_generation_id: candId, phase: 'PREPARED', created_at_ms: Date.now() };
+      await writeMarker(marker);
+    }
+
+    if (faultInject === 'after-prepare') throw Error('INJECTED_INTERRUPTION_AFTER_PREPARE');
+
+    if (marker.phase === 'PREPARED') {
+      // Check ledger current_generation before staging in case interrupted right after ledger commit.
+      const stOut = await docker('run', '--rm', ...common(), ...this.bin(), ...this.sub(`${candDir}/config`, '/cfg', true),
+        ...this.sub('state', '/state', true), ...(this.issuerStorage === 'redis' ? this.sub('issuer-redis', '/issuer-redis') : []),
+        rust, '/binaries/examples/separated-fixture', 'allocation', ...this.storageArgs()).catch(() => null);
+      let alreadyStaged = false;
+      try {
+        await this.offline('stage-separated-successor-after-stop', [
+          ...this.sub(`${candDir}/config`, '/next-config', true),
+          ...this.sub(`${candDir}/issuer-key`, '/next-issuer-key', true),
+          ...this.sub(`${candDir}/holder`, '/next-holder', true),
+        ]);
+      } catch (e) {
+        // Reconcile if already staged on candidate policy
+        const checkAlready = await docker('run', '--rm', ...common(), ...this.bin(), ...this.sub(`${candDir}/config`, '/config', true),
+          ...this.sub('state', '/state', true), ...(this.issuerStorage === 'redis' ? this.sub('issuer-redis', '/issuer-redis') : []),
+          rust, '/binaries/examples/separated-fixture', 'allocation', ...this.storageArgs()).then(() => true, () => false);
+        if (!checkAlready) throw e;
+        alreadyStaged = true;
+      }
+      if (faultInject === 'after-ledger-stage') throw Error('INJECTED_INTERRUPTION_AFTER_LEDGER_STAGE');
+      marker = { ...marker, phase: 'STAGED', staged_at_ms: Date.now(), reconciled: alreadyStaged };
+      await writeMarker(marker);
+    }
+
+    // 4. Remove stale sockets ONLY and start successor generation services.
+    await this.removeSockets(
+      [...this.sub('app', '/app'), ...this.sub('gateway', '/gateway'), ...this.sub('gateway-b', '/gateway-b'),
+        ...this.sub('issuer-public', '/issuer-public'), ...this.sub('admission', '/admission'),
+        ...this.sub('issuer-control', '/issuer-control'), ...this.sub('a-control', '/a-control'), ...this.sub('b-control', '/b-control'),
+        ...this.sub('coordinator', '/coordinator'), ...this.sub('origin', '/origin'), ...this.sub('origin-observer', '/origin-observer')],
+      'rm -f /app/app.sock /gateway/gateway.sock /gateway-b/gateway.sock /issuer-public/issuer.sock /admission/admission.sock /issuer-control/control.sock /a-control/control.sock /b-control/control.sock /coordinator/control.sock /origin/origin.sock /origin-observer/observer.sock',
+    );
+    this.activeCandidateDir = candDir;
+    this.generationIndex++;
+    this.seed.policy = nextPolicy;
+    this.replayLost = false;
+    this.fenceResult = null;
+    await this.startGeneration();
+    const tlsMounts = [...this.sub('tls', '/tls', true), ...this.sub('app', '/app', true),
+      ...this.sub('gateway', '/gateway-a', true), ...this.sub('gateway-b', '/gateway-b', true), ...bind('product/deploy/nginx-separated.conf', '/etc/nginx/nginx.conf')];
+    this.tls = await this.createNetworkService(`tls-g${this.generationIndex}`, this.egress, tlsImage, tlsMounts, [], { alias: 'tls' });
+    await docker('exec', this.tls.name, 'nginx', '-t');
+    await this.startCoordinator();
+    marker = { ...marker, phase: 'ACTIVATED', activated_at_ms: Date.now() };
+    await writeMarker(marker);
+
+    this.recovered = true;
+    this.identity = await this.serviceIdentity();
+    this.coreIdentity = await this.coreServiceIdentity();
+    this.generationHistory.push(nextPolicy.generation_id);
+    for (const [i, client] of this.clients.entries()) {
+      await client.call('adopt-successor', { ca: this.ca, policy: nextPolicy, code: this.seed.codes[i] });
+    }
+    return {
+      old_generation_id: oldGen,
+      new_generation_id: nextPolicy.generation_id,
+      candidate_dir: candDir,
+      marker_phase: marker.phase,
+      generation_history: [...this.generationHistory],
+      identity: await this.runtimeIdentity(),
+    };
   }
   async coreServiceIdentity() {
     const roles=[this.a,this.b,this.origin,this.redis,this.coordinator];const values=[];
@@ -114,8 +310,10 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
     return JSON.stringify(values);
   }
   async observeNetwork({allowIssuerOutage=false}={}) {
-    if(allowIssuerOutage)assert.equal(await this.coreServiceIdentity(),this.coreIdentity,'core service continuity');
-    else assert.equal(await this.serviceIdentity(),this.identity,'service continuity');
+    if(!this.replayLost){
+      if(allowIssuerOutage)assert.equal(await this.coreServiceIdentity(),this.coreIdentity,'core service continuity');
+      else assert.equal(await this.serviceIdentity(),this.identity,'service continuity');
+    }
     const origin=await this.observe();
     const prefix=`tf:holder:separated:${this.seed.policy.service_id}:${this.seed.policy.generation_id}:spent:*`;
     const value=(await docker('exec',this.redis.name,'redis-cli','-s','/redis/redis.sock','--raw','EVAL',
@@ -129,7 +327,13 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
   }
   async finish() {
     let failed;
-    if(this.control&&!this.fenceResult){try{await this.fence();}catch(e){failed=e;}}
+    if(this.control&&!this.fenceResult){
+      try{await this.fence();}
+      catch(e){
+        if(this.replayLost&&!this.recovered){this.fenceResult={fence_complete:false,reason:'replay-lost'};}
+        else{failed=e;}
+      }
+    }
     try{await super.finish();}catch(e){console.error(JSON.stringify({cleanup_error:this.cleanupErrors??[String(e.message).slice(0,120)]}));failed??=e;}
     for(const name of [...this.networks].reverse()){
       try{const info=JSON.parse((await docker('network','inspect',name)).stdout)[0];

@@ -65,6 +65,7 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
     {name:'RSA-PSS',hash:'SHA-384'},false,['verify']);
   const digest=await c.policyDigest(policy);
   let state:ClientState='ready',wallet:Entry[]=[],pending:Pending|undefined,busy=false,disposed=false,holderProbeEntry:Entry|undefined;
+  let lastSpentRedeemWire:Uint8Array<ArrayBuffer>|null=null;
   let pendingVoucher:PendingVoucherAdmission|undefined;
   const vouchers:RetainedVoucher[]=[];
   let expiredRetainedVoucher:RetainedVoucher|undefined;
@@ -321,7 +322,7 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
       const entry=wallet[0],token=entry.token!;
       testedEntry=entry;
       const {wire}=await prepareSignedRedeem(entry,token,probe);
-      live();if(wallet[0]!==entry)throw new TokenForgeError('EXPIRED');if(!probe)wallet.shift();attempted=true; // No automatic redemption retry.
+      live();if(wallet[0]!==entry)throw new TokenForgeError('EXPIRED');if(!probe){wallet.shift();lastSpentRedeemWire=wire;}attempted=true; // No automatic redemption retry.
       const bytes=await request(policy.gateway_origin+c.spec.routes.redeem,wire);
       event('resource_response_received');
       if(probe)throw new TokenForgeError('PROOF_CHECK_UNEXPECTED_ACCEPTANCE');
@@ -390,12 +391,59 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
       throw error;
     }finally{busy=false;}
   }
+  function captureRetiredProbe(){
+    const savedSpentWire=lastSpentRedeemWire;
+    const savedEntry=wallet[0]??null;
+    const savedVoucher=vouchers.find(v=>!v.used)??expiredRetainedVoucher??null;
+    const probeFetch=async(url:string,wire:Uint8Array<ArrayBuffer>)=>{
+      try{
+        const res=await requestRaw(url,wire);
+        return {status:res.status,code:'UNEXPECTED_OK',delivered:true};
+      }catch(error){
+        if(error instanceof TokenForgeError){
+          const status=error.code==='GENERATION_RETIRED'||error.code==='EXPIRED'?410:error.code==='ACCESS_DENIED'||error.code==='ALREADY_SPENT'||error.code==='ADMISSION_DENIED'?403:error.code==='INVALID_REQUEST'?400:error.code==='ISSUANCE_CONFLICT'?409:503;
+          return {status,code:error.code,delivered:false};
+        }
+        return {status:503,code:'TRANSPORT_UNCERTAIN',delivered:false};
+      }
+    };
+    return Object.freeze({
+      hasSpentToken:!!savedSpentWire,
+      hasUnspentToken:!!savedEntry,
+      hasVoucher:!!savedVoucher,
+      async testOldSpentToken(targetPolicy:Policy){
+        if(!savedSpentWire)return null;
+        return probeFetch(targetPolicy.gateway_origin+c.spec.routes.redeem,savedSpentWire);
+      },
+      async testOldUnspentToken(targetPolicy:Policy){
+        if(!savedEntry?.token)return null;
+        const input={profile:PROFILE,policy_digest:digest,token_hash:await c.hash(savedEntry.token),holder_key_spki_b64url:savedEntry.holder,...(savedEntry.context?{token_context:savedEntry.context}:{})};
+        const r=await probeFetch(targetPolicy.gateway_origin+c.spec.routes.nonce,c.encode('NonceRequest',input));
+        return {stage:'nonce' as const,...r};
+      },
+      async testOldVoucherBind(targetPolicy:Policy){
+        if(!savedVoucher)return null;
+        const count=savedVoucher.ack.authorized_count;
+        const spki=c.unb64(policy.issuer_key_spki_b64url,342);
+        const batch:string[]=[];
+        for(let i=0;i<count;i++){
+          const ch=await c.challengeWithContext(policy,crypto.getRandomValues(new Uint8Array(32)));
+          const cl=new publicVerif.Client(publicVerif.BlindRSAMode.PSS);
+          batch.push(c.b64((await cl.createTokenRequest(TokenChallenge.deserialize(ch),spki)).serialize()));
+        }
+        const req:BindIssueRequest={profile:PROFILE,grant_id:savedVoucher.ack.grant_id,operation_id:randomId(),
+          descriptor:savedVoucher.descriptor,voucher_b64url:savedVoucher.voucher,
+          batch_digest:await c.batchDigest(policy,batch),blinded_requests_b64url:batch};
+        return probeFetch(targetPolicy.issuer_origin+c.spec.routes_voucher_extension.bind_issue,c.encode('BindIssueRequest',req));
+      },
+    });
+  }
   const readResource=()=>resourceAttempt(false);
   // Controlled negative check of this wallet's own credential. Nothing exports
   // token bytes or holder keys; the unrelated signer is fresh and nonextractable.
   const checkHolderProof=()=>resourceAttempt(true);
   publish('ready');
-  return Object.freeze({get status(){return snapshot();},acquire,getVoucher,getTokens,readResource,checkHolderProof,raceSameToken,
-    dispose(){disposed=true;wallet=[];pending=undefined;pendingVoucher=undefined;vouchers.length=0;expiredRetainedVoucher=undefined;holderProbeEntry=undefined;publish('disposed');}});
+  return Object.freeze({get status(){return snapshot();},acquire,getVoucher,getTokens,readResource,checkHolderProof,raceSameToken,captureRetiredProbe,
+    dispose(){disposed=true;wallet=[];pending=undefined;pendingVoucher=undefined;vouchers.length=0;expiredRetainedVoucher=undefined;holderProbeEntry=undefined;lastSpentRedeemWire=null;publish('disposed');}});
 }
 export type TokenForgeClient=Awaited<ReturnType<typeof createClient>>;

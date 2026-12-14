@@ -11,6 +11,7 @@ import * as c from '../web/src/protocol.ts';
 
 const allowed=new Set(['app.localhost:8443','issuer.localhost:8443','gateway.localhost:8443']);
 let ca,policy,client,cookie='',csrf='',configured=false,busy=false,anonymousCredentials=0,tlsVerified=0,testSni,lastAdmissionStatus=null;
+const retiredProbes=[];
 let progressId=0;const onEvent=stage=>{if(progressId)console.log(JSON.stringify({id:progressId,event:stage}));};
 const egressPeers=new Set(),gatewayPeers=new Set();
 const gatewayDeliveries={a:0,b:0};let nonceGateway,crossGatewayReads=0;
@@ -178,6 +179,20 @@ async function command(op,input){
   }
   if(op==='read'){
     const data=await client.readResource();return {delivered:data==='TokenForge protected research brief',remaining:client.status.available};
+  }
+  if(op==='adopt-successor'){
+    if(!input||Object.keys(input).sort().join(',')!=='ca,code,policy')throw Error('invalid adopt-successor');
+    if(client){retiredProbes.push(client.captureRetiredProbe());if(retiredProbes.length>4)retiredProbes.shift();client.dispose();}
+    ca=input.ca;policy=input.policy;await login(input.code);client=await createClient({policy,onEvent});configured=true;
+    return {adopted:true,generation_id:policy.generation_id};
+  }
+  if(op==='test-retired'){
+    const probe=retiredProbes.at(-1);
+    if(!probe)return {tested:false,reason:'NO_RETIRED_MATERIAL'};
+    const spent_token=await probe.testOldSpentToken(policy);
+    const unspent_token=await probe.testOldUnspentToken(policy);
+    const old_voucher=await probe.testOldVoucherBind(policy);
+    return {tested:true,has_spent:probe.hasSpentToken,has_unspent:probe.hasUnspentToken,has_voucher:probe.hasVoucher,spent_token,unspent_token,old_voucher};
   }
   if(op==='stats')return {anonymous_credentials:anonymousCredentials,tls_verified:tlsVerified,available:client.status.available};
   throw Error('unknown command');

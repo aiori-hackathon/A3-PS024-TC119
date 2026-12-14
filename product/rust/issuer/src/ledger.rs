@@ -801,6 +801,28 @@ impl SqliteLedger {
         request: &BindIssueRequest,
         now: u64,
     ) -> Result<ReserveOutcome> {
+        protocol::validate_shape(request)?;
+        if request.descriptor.service_id != self.policy.service_id {
+            return Err(LedgerError::InvalidInput);
+        }
+        if request.descriptor.generation_id != self.policy.generation_id {
+            let row: Option<(String, Vec<u8>)> = self
+                .conn
+                .query_row(
+                    "SELECT state,policy_json FROM generations WHERE generation_id=?1 AND service_id=?2",
+                    [&request.descriptor.generation_id, &self.policy.service_id],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            if let Some((state, policy_bytes)) = row
+                && state == "RETIRED"
+                && let Ok(retired_policy) = protocol::decode::<Policy>(&policy_bytes)
+                && protocol::validate_bind_issue(request, &retired_policy).is_ok()
+            {
+                return Err(LedgerError::Retired);
+            }
+            return Err(LedgerError::InvalidInput);
+        }
         protocol::validate_bind_issue(request, &self.policy)?;
         let descriptor = protocol::encode(&request.descriptor)?;
         let digest = protocol::bind_operation_digest(request, &self.policy)?;

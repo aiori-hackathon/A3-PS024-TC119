@@ -89,6 +89,17 @@ elseif mode == 'authority' then
   end
   local av = redis.call('HMGET', akey, 'fenced', 'coordinator_boot', 'members_digest', 'context_hash', 'nonce_hash', 'issuer_key_id')
   return { 'OK_AUTHORITY', '1', av[1] or '0', av[2] or '', av[3] or '', av[4] or '', av[5] or '', av[6] or '' }
+elseif mode == 'generation_policy' then
+  local target_gen = ARGV[7]
+  if not target_gen or target_gen == '' then
+    return { 'OK_GEN_POLICY', '', '' }
+  end
+  local tgkey = k(pfx, 'generation:' .. target_gen)
+  if rtype(tgkey) ~= 'hash' then
+    return { 'OK_GEN_POLICY', '', '' }
+  end
+  local gv = redis.call('HMGET', tgkey, 'state', 'policy_json')
+  return { 'OK_GEN_POLICY', gv[1] or '', gv[2] or '' }
 else
   return err('ERR_STORAGE', 'unknown-query-mode')
 end

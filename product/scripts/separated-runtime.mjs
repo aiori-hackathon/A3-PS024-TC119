@@ -24,12 +24,13 @@ export class SeparatedRuntime {
     this.names=[];this.children=[];this.supervising=false;this.cleanup=false;}
   bin(){return bin(this.binariesDir);}
   storageArgs(){return this.issuerStorage==='redis'?['--storage-backend','redis','--redis-socket','/issuer-redis/redis.sock']:[];}
-  sub(name,target,ro=false){if(this.nextGeneration)name=({config:'next-config','issuer-key':'next-issuer-key',holder:'next-holder'})[name]??name;return ['--mount',`type=volume,source=${this.volume},target=${target},volume-subpath=${name}${ro?',readonly':''}`];}
+  sub(name,target,ro=false){if(this.activeCandidateDir)name=({config:`${this.activeCandidateDir}/config`,'issuer-key':`${this.activeCandidateDir}/issuer-key`,holder:`${this.activeCandidateDir}/holder`})[name]??name;else if(this.nextGeneration)name=({config:'next-config','issuer-key':'next-issuer-key',holder:'next-holder'})[name]??name;return ['--mount',`type=volume,source=${this.volume},target=${target},volume-subpath=${name}${ro?',readonly':''}`];}
   async helper(action,mounts,args=[]){return docker('run','--rm',...common(),...this.bin(),...mounts,packaged?.images.operator.reference??rust,'/binaries/examples/separated-fixture',action,...args);}
-  async start(role,image,mounts,command,marker,interactive=false){
-    const name=this.prefix+'-'+role+(this.nextGeneration?'-next':'');this.names.push(name);
+  async start(role,image,mounts,command,marker,interactive=false,{alias=null,suffix=''}={}){
+    const genTag=this.generationIndex?`-g${this.generationIndex}`:'';
+    const name=this.prefix+'-'+role+(this.nextGeneration?'-next':'')+genTag+suffix;this.names.push(name);
     const demo=this.demoEvents&&['a','b','issuer','origin'].includes(role)?['--env','TF_DEMO_SERVICE='+role]:[];
-    const options=['--stop-signal=SIGINT',...(interactive?['-i']:[]),...common(!interactive),...demo,...mounts];
+    const options=['--stop-signal=SIGINT',...(interactive?['-i']:[]),...common(!interactive),...(alias?['--network-alias',alias]:[]),...demo,...mounts];
     if(this.compose)await this.compose.create(name,options,image,command);
     const child=spawn('docker',[...context,...(this.compose?['start','--attach',...(interactive?['--interactive']:[]),name]:['run','--name',name,'--label','tokenforge.owner='+this.prefix,...options,image,...command])],{stdio:[interactive?'pipe':'ignore','pipe','pipe']});
     if(demo.length)createInterface({input:child.stderr}).on('line',line=>{const event=parseServiceEvent(line,role);if(event)try{this.onServiceEvent?.(event);}catch{/* Telemetry is optional. */}});

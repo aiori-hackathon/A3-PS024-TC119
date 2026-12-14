@@ -24,7 +24,14 @@ const explain={
   RACE_SINGLE_CLAIM:'Same-token race verified: 1 claim delivered, 1 ALREADY_SPENT refused.',
   RACE_DUPLICATE_CLAIM:'Same-token race FAILED: duplicate claim or arrival observed.',
   CLAIM_ONCE_ORIGIN_UNCERTAIN:'Claim succeeded once in Redis, but origin delivery was uncertain.',
-  RACE_INCONCLUSIVE:'Same-token race inconclusive; inspect gateway and observation counters.'
+  RACE_INCONCLUSIVE:'Same-token race inconclusive; inspect gateway and observation counters.',
+  ISSUER_OUTAGE:'Issuer process stopped; existing valid wallet tokens remain redeemable while acquisition is unavailable.',
+  ISSUER_REATTACHED:'Issuer restarted and reattached cleanly with preserved store and authority.',
+  ISSUER_FAULTED_TERMINAL:'Issuer restart refused: terminal store fault or continuity mismatch (ISSUER_FAULTED_TERMINAL).',
+  REPLAY_LOST:'Replay Redis history lost; old generation closed. Run Recover generation to stage a fresh successor.',
+  GENERATION_RECOVERED:'Successor generation staged and activated with preserved quota accounting.',
+  RETIRED_CREDENTIALS_REFUSED:'Old-generation credentials refused under new generation (zero spend/origin effect).',
+  RETIRED_CREDENTIALS_FAILED:'Retired-credential check failed; inspect observations.'
 };
 function text(tag,value,className){const el=document.createElement(tag);el.textContent=value;if(className)el.className=className;return el;}
 async function api(path,options={}){const r=await fetch(path,{...options,cache:'no-store',credentials:'same-origin'});const data=await r.json();if(!r.ok)throw Error(data.error??'CONTROL_UNAVAILABLE');return data;}
@@ -77,6 +84,11 @@ function syncSelectedControls(){
   $('access').disabled=!live||c?.state==='unavailable';
   $('same-token-race').disabled=!live||c?.state==='unavailable';
   $('race-scope').textContent='Client '+sel+': concurrent redeem of one valid token across Gateway A (:8444) and Gateway B (:8445) with distinct nonces and proofs.';
+  const canRecover=streamHealthy&&['RUNNING','FENCED','REPLAY_LOST'].includes(s.phase)&&!s.busy;
+  $('restart-issuer').disabled=!live;
+  $('lose-replay-redis').disabled=!live;
+  $('recover-generation').disabled=!canRecover;
+  $('test-retired').disabled=!live||!(s.recovery_state?.recovery);
 }
 function render(s){if(snapshot&&s.revision<snapshot.revision)return;snapshot=s;csrf=s.csrf;delta=s.server_now-Date.now();$('phase').textContent=s.phase+(s.busy?' · working':'');
   $('start').disabled=!streamHealthy||s.phase!=='IDLE'||s.busy;$('stop').disabled=!streamHealthy||['IDLE','STOPPED'].includes(s.phase)||s.busy||s.cleanup.removed;
@@ -97,6 +109,15 @@ function render(s){if(snapshot&&s.revision<snapshot.revision)return;snapshot=s;c
   $('race-gw-a').textContent=rr?fmtSlot(rr.a):'Not run';
   $('race-gw-b').textContent=rr?fmtSlot(rr.b):'Not run';
   $('race-result').textContent=rr?(rr.state+(rr.client?' (Client '+rr.client+')':'')+(rr.deltas?'\nDeltas: spends +' +rr.deltas.spends+' · arrivals +'+rr.deltas.origin_arrivals+' · handled +'+rr.deltas.origin_served:rr.reason?'\nReason: '+rr.reason:'')):'Ready when services are running.';
+  const rec=s.recovery_state;
+  if(rec&&rec.phase!=='IDLE'){
+    const lines=['Phase: '+rec.phase+' · Authority: '+(s.members?.authority??s.phase)+' · Issuer: '+(s.members?.issuer_available?'available':'unavailable')];
+    if(rec.issuer_restart)lines.push('Issuer restart: '+(rec.issuer_restart.issuer_store_faulted?'ISSUER_FAULTED_TERMINAL':rec.issuer_restart.issuer_available?'REATTACHED (store & authority preserved)':'UNAVAILABLE'));
+    if(rec.replay_loss)lines.push('Replay Redis: replaced ('+(rec.replay_loss.online_fence_complete?'fenced':'online fence incomplete — guard lost')+')');
+    if(rec.recovery)lines.push('Recovery: '+rec.recovery.marker_phase+' · generations '+rec.recovery.generation_history.length);
+    if(rec.retired_test){const rt=rec.retired_test;lines.push('Retired check ('+rt.client+'): '+rt.state+(rt.old_voucher?' · old voucher HTTP '+rt.old_voucher.status+' '+rt.old_voucher.code:'')+(rt.deltas?' · deltas '+rt.deltas.spends+'/'+rt.deltas.origin_arrivals+'/'+rt.deltas.origin_served:''));}
+    $('recovery-result').textContent=lines.join('\n');
+  }else{$('recovery-result').textContent='Ready when services are running.';}
   for(const [id,key]of [['arrivals','origin_arrivals'],['served','origin_served'],['spends','spends']])$(id).textContent=s.observation?.[key]??'—';
   $('egress').textContent=s.observation?(s.observation.common_egress?'Same for A–E':'Unconfirmed'):'—';
   $('observation-age').textContent=s.observed_at?'Observed '+new Date(s.observed_at).toLocaleTimeString()+'. Counters show the last independent observation.':'Independent observations unavailable';
@@ -136,9 +157,9 @@ function tick(){
   });
   syncSelectedControls();
   if(r&&streamHealthy&&snapshot.phase==='RUNNING'&&!snapshot.busy&&snapshot.last==='ALLOWANCE_REFUSED'&&Date.parse(snapshot.events.at(-1)?.at??'')<boundary-r.quota_period_ms)$('notice').textContent='New quota period active. Click 1. Get voucher to continue.';
-  if(!horizonLeft){$('access').disabled=true;$('alias').disabled=true;$('holder-check').disabled=true;$('same-token-race').disabled=true;$('get-voucher').disabled=true;$('get-tokens').disabled=true;}
+  if(!horizonLeft){$('access').disabled=true;$('alias').disabled=true;$('holder-check').disabled=true;$('same-token-race').disabled=true;$('get-voucher').disabled=true;$('get-tokens').disabled=true;$('restart-issuer').disabled=true;$('lose-replay-redis').disabled=true;$('recover-generation').disabled=true;$('test-retired').disabled=true;}
 }
-async function refresh(){try{render(await api('/api/state'));}catch(error){$('notice').textContent=error.message;for(const id of ['start','stop','observe','get-voucher','get-tokens','access','alias','holder-check','same-token-race'])$(id).disabled=true;}}
+async function refresh(){try{render(await api('/api/state'));}catch(error){$('notice').textContent=error.message;for(const id of ['start','stop','observe','get-voucher','get-tokens','access','alias','holder-check','same-token-race','restart-issuer','lose-replay-redis','recover-generation','test-retired'])$(id).disabled=true;}}
 $('selected').addEventListener('change',syncSelectedControls);
 $('start').addEventListener('click',()=>action({action:'start'}));$('stop').addEventListener('click',()=>action({action:'stop'}));$('observe').addEventListener('click',()=>action({action:'observe'}));
 $('get-voucher').addEventListener('click',()=>action({action:'get-voucher',client:selectedClient()}));
@@ -146,11 +167,15 @@ $('get-tokens').addEventListener('click',()=>action({action:'get-tokens',client:
 $('alias').addEventListener('click',()=>action({action:'alias',client:'A'}));$('access').addEventListener('click',()=>{if(!$('count').reportValidity())return;action({action:'access',client:selectedClient(),count:Number($('count').value)});});
 $('holder-check').addEventListener('click',()=>action({action:'holder-check'}));
 $('same-token-race').addEventListener('click',()=>action({action:'same-token-race',client:selectedClient()}));
+$('restart-issuer').addEventListener('click',()=>action({action:'restart-issuer'}));
+$('lose-replay-redis').addEventListener('click',()=>action({action:'lose-replay-redis'}));
+$('recover-generation').addEventListener('click',()=>action({action:'recover-generation'}));
+$('test-retired').addEventListener('click',()=>action({action:'test-retired',client:selectedClient()}));
 $('receipt').addEventListener('click',async()=>{try{const r=await api('/api/receipt');$('receipt-result').hidden=false;$('receipt-result').textContent=r.recorded?'RECORDED · '+r.at+'\nSource '+r.source.commit+' (development receipt)\nFive clients / one proxy / two gateways\nGateway A: '+r.routing.a+' · B: '+r.routing.b+' delivered\nFinal origin / handled / spends: '+[r.events.at(-1).origin_arrivals,r.events.at(-1).origin_served,r.events.at(-1).spends].join(' / '):'No verified complete topology receipt available.';}catch(error){$('notice').textContent=error.message;}});
 $('security').addEventListener('click',async()=>{try{const r=await api('/api/security');$('security-result').hidden=false;$('security-result').textContent=r.recorded?'RECORDED COMPONENT VALIDATION\n'+r.at+' · source '+r.source_commit+'\n'+r.scope+'\n\n'+r.checks.map(n=>'PASS · '+n).join('\n'):'No complete, checksum-verified component receipt available.';}catch(error){$('notice').textContent=error.message;}});
 try{const key=location.hash.slice(1);if(key){history.replaceState(null,'','/');await api('/api/session',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key})});}await refresh();}catch{$('notice').textContent='Open the private operator link printed by the controller.';}
 const updates=new EventSource('/api/events');
 updates.addEventListener('state',event=>{try{streamHealthy=true;render(JSON.parse(event.data));}catch{updates.onerror();}});
-updates.onerror=()=>{streamHealthy=false;$('notice').textContent='Live updates reconnecting…';for(const id of ['start','stop','observe','get-voucher','get-tokens','access','alias','holder-check','same-token-race'])$(id).disabled=true;};
+updates.onerror=()=>{streamHealthy=false;$('notice').textContent='Live updates reconnecting…';for(const id of ['start','stop','observe','get-voucher','get-tokens','access','alias','holder-check','same-token-race','restart-issuer','lose-replay-redis','recover-generation','test-retired'])$(id).disabled=true;};
 window.addEventListener('pagehide',()=>updates.close(),{once:true});
 setInterval(tick,1000);
