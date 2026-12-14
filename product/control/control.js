@@ -40,7 +40,7 @@ const explain={
 };
 function text(tag,value,className){const el=document.createElement(tag);el.textContent=value;if(className)el.className=className;return el;}
 async function api(path,options={}){const r=await fetch(path,{...options,cache:'no-store',credentials:'same-origin'});const data=await r.json();if(!r.ok)throw Error(data.error??'CONTROL_UNAVAILABLE');return data;}
-async function action(value){if(busy)return;busy=true;try{await api('/api/action',{method:'POST',headers:{'content-type':'application/json','x-tokenforge-csrf':csrf},body:JSON.stringify(value)});await refresh();}catch(error){$('notice').textContent=error.message;}finally{busy=false;}}
+async function action(value){if(busy)return;busy=true;try{await api('/api/action',{method:'POST',headers:{'content-type':'application/json','x-tokenforge-csrf':csrf},body:JSON.stringify(value)});}catch(error){$('notice').textContent=error.message;return;}finally{busy=false;}await refresh();}
 function selectedClient(){return $('selected')?.value||'A';}
 function voucherBadge(v,now){
   if(!v||v.state==='NONE')return 'Voucher: NONE';
