@@ -60,6 +60,7 @@ mod local {
         worker: Option<Worker>,
         runtime: Option<tokio::runtime::Runtime>,
         origin_count: Arc<AtomicU64>,
+        oom_hold: Option<redis::Connection>,
     }
 
     struct HttpResult {
@@ -427,6 +428,7 @@ mod local {
                 worker: None,
                 runtime: Some(runtime),
                 origin_count,
+                oom_hold: None,
             };
             assert!(env.start_worker(managed), "initial redis worker startup");
             env
@@ -904,32 +906,33 @@ mod local {
                             .unwrap()
                             .get_connection()
                             .unwrap();
-                    let chunk = "z".repeat(4096);
                     let mut padded = 0usize;
-                    for i in 0..2048 {
-                        let res: redis::RedisResult<String> = redis::cmd("SET")
-                            .arg(format!("step4:http:oom:{i}"))
-                            .arg(&chunk)
-                            .query(&mut conn);
-                        if res.is_err() {
-                            break;
+                    for (tag, len, limit) in [
+                        ("big", 4096usize, 2048usize),
+                        ("mid", 512, 1024),
+                        ("tiny", 64, 1024),
+                        ("min", 8, 1024),
+                    ] {
+                        let val = "z".repeat(len);
+                        for i in 0..limit {
+                            let res: redis::RedisResult<String> = redis::cmd("SET")
+                                .arg(format!("step4:http:oom:{tag}:{i}"))
+                                .arg(&val)
+                                .query(&mut conn);
+                            if res.is_err() {
+                                break;
+                            }
+                            if tag == "big" {
+                                padded += 1;
+                            }
                         }
-                        padded += 1;
                     }
-                    let tiny = "w".repeat(256);
-                    for j in 0..256 {
-                        if redis::cmd("SET")
-                            .arg(format!("step4:http:oom:tiny:{j}"))
-                            .arg(&tiny)
-                            .query::<String>(&mut conn)
-                            .is_err()
-                        {
-                            break;
-                        }
-                    }
+                    // Keep padding connection open until oom-free so client-buffer teardown cannot dip used_memory below maxmemory.
+                    self.oom_hold = Some(conn);
                     json!({"padded_chunks": padded})
                 }
                 "oom-free" => {
+                    drop(self.oom_hold.take());
                     let mut conn =
                         redis::Client::open(ConnectionAddr::Unix(self.issuer_redis.clone()))
                             .unwrap()
