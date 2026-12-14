@@ -44,20 +44,24 @@ single active issuer and Redis for gateway replay protection. No issuer Redis
 adapter or SQLite-versus-Redis performance comparison was implemented at that
 baseline (`816b3d2`).
 
-Update (`13 December 2026`, Step 3 opt-in integration complete): SQLite WAL/FULL
+Update (`14 December 2026`, Steps 3–5 complete; Step 6 selection pending): SQLite WAL/FULL
 (`14` containers) **remains the working default** across normal runs and offline
 kits. An opt-in **15-container** Redis-backed issuer deployment
 (`--issuer-storage redis`, adding a dedicated memory-only `issuer-redis`
-Unix-socket container with coordinator continuity supervision) is now wired and
+Unix-socket container with coordinator continuity supervision) is wired and
 verified in [ISSUER_REDIS_DEPLOYMENT.md](docs/ISSUER_REDIS_DEPLOYMENT.md)
-([accepted clean-source receipt](docs/step3-issuer-redis-acceptance-receipt.json))
+([Step 3 receipt](docs/step3-issuer-redis-acceptance-receipt.json)),
 alongside the [Step 1 design](docs/ISSUER_REDIS_DESIGN.md),
 [Step 2 backend guide](docs/ISSUER_REDIS_IMPLEMENTATION.md), the **Step 4**
-[correctness and recovery campaign results](docs/ISSUER_REDIS_CORRECTNESS_RESULTS.md)
-([verified `RED-01..RED-16` receipt](docs/step4-issuer-redis-correctness-receipt.json),
-`16/16 PASS` on clean commit `271e9d3`), and contract
-[issuer-redis-store-1.json](contracts/issuer-redis-store-1.json). Matched `--release`
-benchmarks (Step 5) remain unstarted (`runtime_migration_implemented: false`).
+[correctness and recovery results](docs/ISSUER_REDIS_CORRECTNESS_RESULTS.md)
+([`RED-01..RED-16` receipt](docs/step4-issuer-redis-correctness-receipt.json),
+`16/16 PASS` at `271e9d3`), the **Step 5** matched `--release` benchmark
+[plan](docs/ISSUER_REDIS_BENCHMARK_PLAN.md) &
+[results](docs/ISSUER_REDIS_BENCHMARK_RESULTS.md)
+([Step 5 receipt](docs/step5-issuer-redis-benchmark-receipt.json), campaign `PASS`
+at `39ff4cd`, frozen performance gate `target_met: false`), and contract
+[issuer-redis-store-1.json](contracts/issuer-redis-store-1.json). Step 6 final
+backend selection remains unstarted (`runtime_migration_implemented: false`).
 
 From the prepared checkout, with Docker Linux running:
 

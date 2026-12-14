@@ -1,7 +1,7 @@
 # TokenForge Issuer Redis — Step 4 Correctness & Recovery Results (`RED-01`..`RED-16`)
 
 **Status (`14 December 2026`, `TF-ISSUER-REDIS-STORE-1.1.0`):** Bounded finite Step 4 verification campaign **PASS (`16/16` matrix IDs)** on clean frozen commit `271e9d34d56f9ea07fb1c8f76130fbbc2f238f38` (`dirty: false`, `unchanged_at_finish: true`, `normal_binaries_unchanged: true`, elapsed `243534ms`).
-**SQLite WAL/FULL (`14` containers) remains the default deployment** across normal demos and offline bundles; `runtime_migration_implemented` stays `false`, and matched `--release` benchmarks (`Step 5`) remain unstarted.
+**SQLite WAL/FULL (`14` containers) remains the default deployment** across normal demos and offline bundles; `runtime_migration_implemented` stays `false`. Step 5 matched `--release` benchmarks are now recorded separately in [ISSUER_REDIS_BENCHMARK_RESULTS.md](ISSUER_REDIS_BENCHMARK_RESULTS.md) (`PASS` on `39ff4cd`, `target_met: false`); Step 6 remains unstarted.
 
 - **Test & campaign plan:** [ISSUER_REDIS_CORRECTNESS_PLAN.md](ISSUER_REDIS_CORRECTNESS_PLAN.md)
 - **Public tracked receipt:** [step4-issuer-redis-correctness-receipt.json](step4-issuer-redis-correctness-receipt.json) · [step4-issuer-redis-correctness-receipt.sha256](step4-issuer-redis-correctness-receipt.sha256) (`f876ed4ebd6f06c031b1182e79dede47b17c71dc5be972dc8b0c6bcf374c1a66`)

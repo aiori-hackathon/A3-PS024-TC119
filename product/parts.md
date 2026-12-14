@@ -2410,3 +2410,40 @@ and unstarted Step 4 (`RED-01..RED-16`) / Step 5 (`--release` benchmarks).
   and [ISSUER_REDIS_CORRECTNESS_RESULTS.md](docs/ISSUER_REDIS_CORRECTNESS_RESULTS.md) to reflect
   stronger manifest/Step-3 binding checks, `RED-12` gateway-`b`-only pause scope, `RED-09` CLI vs
   Rust component coverage, offline verifier limits, and untouched `271e9d3` campaign provenance.
+## 2026-12-14 — Issuer Redis Step 5 Matched Release Benchmarks
+
+- **Added benchmark manifest, isolated release build tool, driver, orchestrator & strict verifier:**
+  [issuer-redis-benchmark-1.json](contracts/issuer-redis-benchmark-1.json),
+  [ISSUER_REDIS_BENCHMARK_PLAN.md](docs/ISSUER_REDIS_BENCHMARK_PLAN.md),
+  [ISSUER_REDIS_BENCHMARK_RESULTS.md](docs/ISSUER_REDIS_BENCHMARK_RESULTS.md),
+  `product/scripts/build-issuer-redis-step5.mjs`, `product/scripts/step5-lane-a-driver.mjs`,
+  `product/scripts/benchmark-issuer-redis-step5.mjs`, `product/scripts/verify-issuer-redis-step5.mjs`,
+  `product/scripts/check-issuer-redis-verifier-step5.mjs`, and sanitized receipt
+  [step5-issuer-redis-benchmark-receipt.json](docs/step5-issuer-redis-benchmark-receipt.json)
+  ([SHA-256](docs/step5-issuer-redis-benchmark-receipt.sha256):
+  `be000d0e5cdd4c799aa7b6fe2d931912588864d444f59a61255d7f7343920134`).
+- **Pre-scoring freeze & Baseline S:** Clean release SQLite baseline (`2f0b32b`, receipt
+  `product/evidence/issuer-redis-step5-baseline-s-1a2737f5118/report.json`, SHA-256
+  `43d15057b8397b31185bb31a8d0e24ea2ef8f88a303e206c3cfb9e8317e947cd`) informed `c=5` rates
+  (`180`/`80`/`40 req/s`) and concrete adoption gates committed cleanly in `39ff4cd` before scoring `R`.
+  Three earlier non-PASS baseline diagnostic runs (`1a273709476`, `1a273799a1e`, `1a2737ce964`) are preserved
+  in `product/evidence/`.
+- **Scored `S` vs `R` campaign (`39ff4cd`, `1064.94s`, `state: PASS`, `target_met: false`):**
+  - **Lane A (5 alternating pairs, equal `--release`, `Semaphore(1)`):**
+    `register_c1`: S `5.198 ms` / `127.77 req/s` vs R `1.367 ms` / `290.21 req/s` (`3.33x` p50);
+    `register_c5` (`180 req/s`): S `102 BUSY` (`500` offered) vs R `2 BUSY`;
+    `issue_b1_c1`: S `11.954 ms` / `49.39 b/s` vs R `4.445 ms` / `104.03 b/s` (`2.71x` p50);
+    `issue_b1_c5` (`80 req/s`): S `131 BUSY` vs R `17 BUSY`;
+    `issue_b5_c1`: S `18.763 ms` / `39.05 b/s` vs R `12.331 ms` / `44.01 b/s` (`1.52x` p50, `+12.70%` tp < `20%` gate);
+    `issue_b5_c5` (`40 req/s`): S `75 BUSY` vs R `11 BUSY`;
+    `cached_retry_b1_c1` / `b5_c1` (`125` each): R `1.393 ms` / `1.443 ms` (`3.52x` / `3.23x` vs S `4.501 ms` / `4.775 ms`).
+  - **Lane B (separate 3-epoch 15-container E2E slice):** Both S and R delivered `15/15` acquisitions (`75` tokens),
+    `15/15` cached retries, and `15/15` origin deliveries/spends (`SDK p50`: `352.23 ms` S vs `486.61 ms` R).
+  - **Resources & cleanup:** `issuer` cgroup peak `20.92–22.32 MiB` (S) vs `11.49–12.00 MiB` (R) plus `issuer-redis`
+    `14.43–22.09 MiB` cgroup peak (`used_memory_peak` `5.63–5.69 MiB`, `32 MiB noeviction`, `0` evictions); all `12`
+    owned prefixes cleaned (`0` containers/volumes/networks).
+- **Offline verification:** `check-issuer-redis-verifier-step5.mjs` (`22` checks PASS),
+  `verify-issuer-redis-step5.mjs` (`PASS` on both Step 5 receipt and Baseline S receipt), preserved Step 3 & Step 4
+  verifiers (`PASS`), `check-five-control.mjs`, `check-five-compose.mjs`, untouched `target/debug/` hashes, links/JSON/`git diff --check`/secret scan.
+- **Unchanged default & limits:** Default remains 14-container SQLite (`runtime_migration_implemented: false`, Step 6
+  not started). Single laptop measurements without host power telemetry are not production SLO/capacity or cross-host HA proof.

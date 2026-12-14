@@ -950,3 +950,25 @@ unimplemented design and contract before Step 2 implementation:
   `register_c1` >= `2.0 ms` and `1.5x` `p50` improvement; `issue_b5_c1` >= `5.0 ms` and `>= 20%` `p50` improvement
   with `>= 20%` throughput gain; `issue_b5_c1` `p95 <= 1.05x S`; `issue_b5_c5` `BUSY <= S + 5` across 5 pairs;
   and full `Lane B` 3-period end-to-end `PASS` parity. Shared-state architectural suitability remains a separate Step 6 criterion.
+## 2026-12-14 — Issuer Redis Step 5 Matched Release Benchmark Results & Recommendation
+
+- **Equal-binary, equal-concurrency release evaluation (`39ff4cde30a8d27850d6b5c0fc1549d9d6bbfdf3`):**
+  Both Profile S (`sqlite` WAL/FULL, `14` containers) and Profile R (memory-only `noeviction`
+  `issuer-redis`, `15` containers) ran identical offline `--release` binaries without `fault-injection`
+  or `storage-measurement`, keeping `worker = Semaphore(1)` and `Mutex<Issuer>` equal. Campaign
+  completed in `1064.94s` (`state: PASS`, `target/debug/` untouched, zero Docker leftovers).
+- **Separated storage latency vs end-to-end reality:**
+  In direct AF_UNIX issuer-adapter Lane A (`5` alternating pairs), Redis substantially accelerated
+  SQLite-bound operations without RSA (`register_c1`: `5.198 -> 1.367 ms` p50, `3.33x`; `cached_retry_b5_c1`:
+  `4.775 -> 1.443 ms`, `3.23x`), cut `issue_b5_c1` p50 (`18.763 -> 12.331 ms`, `-34.28%`), and sharply
+  reduced `503 BUSY`/`ISSUANCE_BUSY` refusals at fixed `c=5` rates (`102 -> 2`, `131 -> 17`, `75 -> 11`).
+  However, `issue_b5_c1` drained throughput gained only `+12.70%` (`39.05 -> 44.01` batches/s), missing
+  the pre-frozen `>= 20%` gate (`target_met: false`), because 5 RSA-2048 blind signs + long-tail jitter
+  (`p95`: `29.873` vs `30.314 ms`) bound full 5-token throughput. In the descriptive 3-period 15-container
+  Lane B slice (`15` acquisitions / `75` tokens each), end-to-end SDK acquisition took `352.23 ms` (`p50`)
+  on S vs `486.61 ms` on R because client keygen/blinding/finalization, proxy/TLS hops, and laptop host
+  jitter swamp backend storage gains.
+- **Step 6 recommendation:** Retain **Profile S (SQLite WAL/FULL, 14 containers)** as the working default
+  unless a deployment explicitly prioritizes `c=5` admission/issuance `BUSY` headroom, cached retry throughput,
+  or decoupling issuer state from container disk under R's terminal `history-lost` contract; do not claim
+  an end-to-end latency speedup or multi-issuer scaling from Step 5.

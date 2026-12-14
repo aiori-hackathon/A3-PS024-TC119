@@ -5,8 +5,10 @@ five-client controller support implemented and verified (`13 December 2026`,
 `TF-ISSUER-REDIS-STORE-1.1.0`). **SQLite WAL/FULL (`14` containers) remains the
 default deployment.** Bounded Step 4 correctness/recovery verification
 (`RED-01..RED-16`, `16/16 PASS` on `271e9d3`) is recorded in
-[ISSUER_REDIS_CORRECTNESS_RESULTS.md](ISSUER_REDIS_CORRECTNESS_RESULTS.md); matched
-`--release` benchmarks (Step 5) remain unstarted.
+[ISSUER_REDIS_CORRECTNESS_RESULTS.md](ISSUER_REDIS_CORRECTNESS_RESULTS.md), and
+Step 5 matched `--release` benchmarks (`PASS` on `39ff4cd`, `target_met: false`)
+are recorded in [ISSUER_REDIS_BENCHMARK_RESULTS.md](ISSUER_REDIS_BENCHMARK_RESULTS.md).
+Step 6 final backend selection remains unstarted.
 
 Related specifications and prior steps:
 
