@@ -83,7 +83,13 @@ try{
       await page.screenshot({path:new URL(issuerStorage+'.png',dir).pathname.replace(/^\/([A-Za-z]:)/,'$1'),fullPage:true});
       await click('#stop');assert.equal(ctrl.phase,'STOPPED');assert.equal(ctrl.cleanup.removed,true);
       report.modes.push({backend:issuerStorage,state:'PASS',voucher_counts:[5,4,2],token_counts:[0,1,3],token_ttl_ms:600000,holder:'PASS',race:'PASS',cleanup:true});
-    }finally{await page.close();await srv.close();}
+    }catch(error){
+      console.error(JSON.stringify({test_backend:issuerStorage,phase:ctrl.phase,last:ctrl.last,recovery_error:ctrl.recoveryState?.recovery_error??null,test_error:error instanceof assert.AssertionError?{expected:error.expected,actual:error.actual}:error.name}));
+      throw error;
+    }finally{
+      await page.close();
+      await srv.close().catch(error=>console.error(JSON.stringify({cleanup_uncertain:true,error:error.name})));
+    }
   }
   report.state='PASS';
 }catch(e){report.state='FAIL';report.failure=e instanceof assert.AssertionError?'assertion-failed':'execution-failed';throw e;}
