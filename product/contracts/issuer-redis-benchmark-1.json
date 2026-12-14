@@ -1,0 +1,190 @@
+{
+  "schema": "tf-issuer-redis-benchmark-manifest-1",
+  "version": "TF-ISSUER-REDIS-BENCHMARK-1.0.0",
+  "status": "step5-benchmark-manifest; default deployment remains sqlite",
+  "profiles": {
+    "S": {
+      "backend": "sqlite",
+      "durability_contract": "SQLite WAL / synchronous=FULL (2) on retained state volume; authoritative intact-ledger recovery",
+      "containers_in_full_topology": 14
+    },
+    "R": {
+      "backend": "redis",
+      "durability_contract": "separate memory-only noeviction Redis over 0600 unix socket; process-only crash recovery while store continuous; terminal closure on ambiguous or lost store history",
+      "containers_in_full_topology": 15
+    }
+  },
+  "build_policy": {
+    "target_dir": "product/rust/target/step5-storage/release",
+    "profile": "release",
+    "features": [],
+    "locked": true,
+    "offline": true,
+    "fault_injection_allowed": false,
+    "storage_measurement_allowed": false,
+    "equal_worker_permits": 1,
+    "equal_issuer_mutex_spans_signing": true
+  },
+  "lane_a": {
+    "repetitions": 5,
+    "alternating_orders": [
+      ["sqlite", "redis"],
+      ["redis", "sqlite"],
+      ["sqlite", "redis"],
+      ["redis", "sqlite"],
+      ["sqlite", "redis"]
+    ],
+    "warmup": {
+      "register": 5,
+      "issue_b1": 5,
+      "issue_b5": 5,
+      "cached_retry_b1": 5,
+      "cached_retry_b5": 5
+    },
+    "workloads": [
+      {
+        "id": "register_c1",
+        "kind": "new_register",
+        "method": "POST",
+        "route": "/v2/private/register-grant",
+        "batch_size": 1,
+        "concurrency": 1,
+        "mode": "closed_loop",
+        "offer_ms": 3000,
+        "target_rps": null,
+        "max_requests": 150,
+        "fixed_count": null,
+        "drain_ms": 5000
+      },
+      {
+        "id": "register_c5",
+        "kind": "new_register",
+        "method": "POST",
+        "route": "/v2/private/register-grant",
+        "batch_size": 1,
+        "concurrency": 5,
+        "mode": "scheduled",
+        "offer_ms": 3500,
+        "target_rps": null,
+        "max_requests": 100,
+        "fixed_count": null,
+        "drain_ms": 5000
+      },
+      {
+        "id": "issue_b1_c1",
+        "kind": "new_issue",
+        "method": "POST",
+        "route": "/v2/holder/issue",
+        "batch_size": 1,
+        "concurrency": 1,
+        "mode": "closed_loop",
+        "offer_ms": 4000,
+        "target_rps": null,
+        "max_requests": 150,
+        "fixed_count": null,
+        "drain_ms": 5000
+      },
+      {
+        "id": "issue_b1_c5",
+        "kind": "new_issue",
+        "method": "POST",
+        "route": "/v2/holder/issue",
+        "batch_size": 1,
+        "concurrency": 5,
+        "mode": "scheduled",
+        "offer_ms": 4000,
+        "target_rps": null,
+        "max_requests": 100,
+        "fixed_count": null,
+        "drain_ms": 5000
+      },
+      {
+        "id": "issue_b5_c1",
+        "kind": "new_issue",
+        "method": "POST",
+        "route": "/v2/holder/issue",
+        "batch_size": 5,
+        "concurrency": 1,
+        "mode": "closed_loop",
+        "offer_ms": 4000,
+        "target_rps": null,
+        "max_requests": 100,
+        "fixed_count": null,
+        "drain_ms": 5000
+      },
+      {
+        "id": "issue_b5_c5",
+        "kind": "new_issue",
+        "method": "POST",
+        "route": "/v2/holder/issue",
+        "batch_size": 5,
+        "concurrency": 5,
+        "mode": "scheduled",
+        "offer_ms": 4000,
+        "target_rps": null,
+        "max_requests": 80,
+        "fixed_count": null,
+        "drain_ms": 5000
+      },
+      {
+        "id": "cached_retry_b1_c1",
+        "kind": "cached_retry",
+        "method": "POST",
+        "route": "/v2/holder/issue",
+        "batch_size": 1,
+        "concurrency": 1,
+        "mode": "fixed_sequential",
+        "offer_ms": null,
+        "target_rps": null,
+        "max_requests": 25,
+        "fixed_count": 25,
+        "drain_ms": 5000
+      },
+      {
+        "id": "cached_retry_b5_c1",
+        "kind": "cached_retry",
+        "method": "POST",
+        "route": "/v2/holder/issue",
+        "batch_size": 5,
+        "concurrency": 1,
+        "mode": "fixed_sequential",
+        "offer_ms": null,
+        "target_rps": null,
+        "max_requests": 25,
+        "fixed_count": 25,
+        "drain_ms": 5000
+      }
+    ],
+    "grants_per_rep_upper_bound": 1000,
+    "scheduler_max_lag_ms": 250,
+    "http_timeout_ms": 5000
+  },
+  "lane_b": {
+    "profiles": ["sqlite", "redis"],
+    "principals": ["A", "B", "C", "D", "E"],
+    "rounds": 3,
+    "tokens_per_batch": 5,
+    "quota_period_ms": 60000,
+    "voucher_ttl_ms": 30000,
+    "token_ttl_ms": 120000,
+    "generation_ms": 3600000,
+    "minimum_first_period_remaining_ms": 40000,
+    "boundary_guard_ms": 250,
+    "expected_acquisitions_per_backend": 15,
+    "expected_allocated_tokens_per_backend": 75,
+    "expected_cached_retries_per_backend": 15,
+    "expected_origin_deliveries_per_backend": 15,
+    "pooled_with_lane_a": false
+  },
+  "campaign_bounds": {
+    "max_scored_duration_ms": 2700000,
+    "max_sample_p99_suppressed_below": 10000
+  },
+  "adoption_target": {
+    "status": "pending-s-baseline",
+    "frozen_before_r": false,
+    "label": "project engineering choice informed by release Profile S baseline; not an external or organizer SLO",
+    "baseline_s_receipt_sha256": null,
+    "criteria": null
+  }
+}
