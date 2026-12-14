@@ -1008,7 +1008,7 @@ try {
 
     // C2c: Healthy retired store refuses parameter tampering (changed quota) on successor staging
     const rt9Param = new SeparatedRuntime('step4-r09-tamper', {
-      issuerStorage: 'redis', binariesDir: STEP4_BIN_DIR, appOrigin: 'https://app.localhost:8443',
+      issuerStorage: 'redis', binariesDir: STEP4_BIN_DIR,
     });
     ownedPrefixes.push(rt9Param.prefix);
     cleanups.push(async () => { await rt9Param.finish().catch(() => {}); });
