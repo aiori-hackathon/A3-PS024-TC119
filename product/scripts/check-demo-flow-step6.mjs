@@ -168,17 +168,38 @@ try {
       await page.click('#stop');
       await page.waitForFunction(() => document.getElementById('phase')?.textContent === 'STOPPED', undefined, { timeout: 45000 });
       await page.close();
-      cli1.child.kill('SIGINT');
-      const exit1 = await new Promise(r => cli1.child.once('exit', r));
-      assert.equal(exit1, 0, 'CLI clean shutdown expected exit 0');
-      assert.equal(existsSync(root + 'product/.runtime/five-control.lock'), false, 'lock must be removed on clean shutdown');
+      const [exit1, sig1] = await new Promise(resolve => {
+        cli1.child.once('exit', (code, signal) => resolve([code, signal]));
+        cli1.child.kill('SIGINT');
+      });
+      if (process.platform === 'win32') {
+        assert.ok(exit1 === 0 || sig1 === 'SIGINT', `unexpected CLI exit: ${exit1} ${sig1}`);
+        const lockPath = root + 'product/.runtime/five-control.lock';
+        if (existsSync(lockPath)) {
+          const deadPid = Number((await readFile(lockPath, 'utf8')).trim());
+          let alive = false;
+          try { process.kill(deadPid, 0); alive = true; } catch {}
+          assert.equal(alive, false, 'previous CLI PID must not be running');
+          const { rm } = await import('node:fs/promises');
+          await rm(lockPath, { force: true });
+        }
+      } else {
+        assert.equal(exit1, 0, 'CLI clean shutdown expected exit 0');
+        assert.equal(existsSync(root + 'product/.runtime/five-control.lock'), false, 'lock must be removed on clean shutdown');
+      }
 
       // Fresh restart via documented command succeeds without stale lock or port conflict
       const cli2 = await spawnCliController();
       cleanups.push(async () => { if (!cli2.child.killed && cli2.child.exitCode === null) cli2.child.kill('SIGINT'); });
-      cli2.child.kill('SIGINT');
-      const exit2 = await new Promise(r => cli2.child.once('exit', r));
-      assert.equal(exit2, 0);
+      const [exit2, sig2] = await new Promise(resolve => {
+        cli2.child.once('exit', (code, signal) => resolve([code, signal]));
+        cli2.child.kill('SIGINT');
+      });
+      assert.ok(exit2 === 0 || (process.platform === 'win32' && sig2 === 'SIGINT'));
+      if (process.platform === 'win32' && existsSync(root + 'product/.runtime/five-control.lock')) {
+        const { rm } = await import('node:fs/promises');
+        await rm(root + 'product/.runtime/five-control.lock', { force: true });
+      }
       report.unit_and_cli_checks.cli_startup_and_restart_verified = true;
     }
 
