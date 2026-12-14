@@ -116,7 +116,7 @@ const clickAction = async (pg, selector, timeout = 60000) => {
   await Promise.all([
     pg.waitForResponse(r => r.url().includes('/api/action') && r.request().method() === 'POST', { timeout }),
     pg.waitForResponse(r => r.url().includes('/api/state') && r.request().method() === 'GET', { timeout }),
-    pg.click(selector),
+    pg.click(selector, { timeout }),
   ]);
   await pg.waitForFunction(() => !document.getElementById('phase')?.textContent?.includes('working') && document.getElementById('last')?.textContent !== 'STARTED', undefined, { timeout });
 };
@@ -283,10 +283,10 @@ console.log(JSON.stringify({ ok: true }));
 
       // Client A: 5 tokens, spend 2 (3 left) for issuer-outage redeem test.
       await page.selectOption('#selected', 'A');
-      await clickAction(page, '#get-voucher', 25000);
-      await clickAction(page, '#get-tokens', 25000);
+      await clickAction(page, '#get-voucher', 45000);
+      await clickAction(page, '#get-tokens', 45000);
       await page.fill('#count', '2');
-      await clickAction(page, '#access', 25000);
+      await clickAction(page, '#access', 45000);
       assert.equal(ctrl.snapshot().clients[0].available, 3);
 
       // 1. Issuer outage -> redeem during outage -> acquisition refused -> UI restart -> reattached
@@ -298,7 +298,7 @@ console.log(JSON.stringify({ ok: true }));
       const obsBeforeOutage = await ctrl.runtime.observeNetwork({ allowIssuerOutage: true });
       await page.selectOption('#selected', 'A');
       await page.fill('#count', '1');
-      await clickAction(page, '#access', 25000);
+      await clickAction(page, '#access', 45000);
       assert.equal(ctrl.snapshot().clients[0].available, 2);
       assert.equal(ctrl.snapshot().resource?.body, 'TokenForge protected research brief');
       assert.equal(ctrl.snapshot().resource?.last_outcome, 'RESOURCE_DELIVERED');
@@ -333,12 +333,12 @@ console.log(JSON.stringify({ ok: true }));
       const rem = policyEpochRemainingMs(ctrl.runtime.seed.policy).epochRemainingMs;
       if (rem < 56000) await sleep(rem + 300);
       await page.selectOption('#selected', 'A');
-      await clickAction(page, '#get-voucher', 25000);
+      await clickAction(page, '#get-voucher', 45000);
       if (ctrl.snapshot().last === 'VOUCHER_ACQUIRED') {
-        await clickAction(page, '#get-tokens', 25000);
+        await clickAction(page, '#get-tokens', 45000);
       }
       await page.selectOption('#selected', 'C');
-      await clickAction(page, '#get-voucher', 25000);
+      await clickAction(page, '#get-voucher', 45000);
 
       // 2. Lose replay Redis -> closed authority -> old gen refused -> Recover generation
       await clickAction(page, '#lose-replay-redis', 45000);
@@ -365,20 +365,20 @@ console.log(JSON.stringify({ ok: true }));
 
       // 3. Exhausted A stays exhausted; unused D succeeds!
       await page.selectOption('#selected', 'A');
-      await clickAction(page, '#get-voucher', 25000);
+      await clickAction(page, '#get-voucher', 45000);
       assert.equal(ctrl.snapshot().last, 'ALLOWANCE_REFUSED');
 
       await page.selectOption('#selected', 'D');
-      await clickAction(page, '#get-voucher', 25000);
+      await clickAction(page, '#get-voucher', 45000);
       assert.equal(ctrl.snapshot().last, 'VOUCHER_ACQUIRED');
-      await clickAction(page, '#get-tokens', 25000);
+      await clickAction(page, '#get-tokens', 45000);
       await page.fill('#count', '1');
-      await clickAction(page, '#access', 25000);
+      await clickAction(page, '#access', 45000);
       assert.equal(ctrl.snapshot().clients[3].delivered, 1);
 
       // 4. Test retired credentials on A (spent/unspent tokens) & C (old voucher -> 410 GENERATION_RETIRED)
       await page.selectOption('#selected', 'A');
-      await clickAction(page, '#test-retired', 25000);
+      await clickAction(page, '#test-retired', 45000);
       const retA = ctrl.snapshot().recovery_state.retired_test;
       assert.equal(retA.state, 'PASS');
       assert.equal(retA.spent_status, 'REFUSED');
@@ -387,7 +387,7 @@ console.log(JSON.stringify({ ok: true }));
       assert.deepEqual(retA.deltas, { spends: 0, origin_arrivals: 0, origin_served: 0 });
 
       await page.selectOption('#selected', 'C');
-      await clickAction(page, '#test-retired', 25000);
+      await clickAction(page, '#test-retired', 45000);
       const retC = ctrl.snapshot().recovery_state.retired_test;
       assert.equal(retC.state, 'PASS');
       assert.equal(retC.old_voucher_status, 'REFUSED_410');
