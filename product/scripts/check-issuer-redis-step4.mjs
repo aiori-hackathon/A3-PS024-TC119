@@ -952,6 +952,8 @@ try {
     // Dual loss: stop and replace issuer-redis BEFORE running serve-separated-role
     await rt9.stop(rt9.issuer);
     await rt9.stop(rt9.issuerRedis);
+    await docker('rm', '-f', rt9.issuerRedis.name);
+    rt9.names = rt9.names.filter(n => n !== rt9.issuerRedis.name);
     await rt9.removeSockets([...rt9.sub('issuer-redis', '/issuer-redis')], 'rm -f /issuer-redis/redis.sock');
     await rt9.startIssuerRedis();
 
@@ -979,7 +981,7 @@ try {
     }
     assert.equal(preHorizonExit, 78);
 
-    // Also prove cross-backend SQLite open against redis anchor fails with exit 78
+    // Cross-backend SQLite open against redis anchor fails with exit 78
     let sqliteRetireExit = null;
     try {
       await docker('run', '--rm', ...common(), ...rt9.maintenanceMounts(), rust, '/binaries/tokenforge-admin', 'retire-separated-after-stop');
@@ -988,9 +990,20 @@ try {
     }
     assert.equal(sqliteRetireExit, 78);
 
+    // Faulted offline retire seals the local anchor with retired-history-lost
+    const sealOut = await rt9.offline('retire-faulted-separated-after-stop');
+    assert.ok(sealOut.stdout.includes('local-anchor-sealed-history-lost'));
     const anchorLost = JSON.parse((await docker('run', '--rm', ...common(), ...rt9.sub('state', '/state', true), '--entrypoint', 'cat', rust, '/state/issuer-redis-anchor.json')).stdout);
     assert.equal(anchorLost.terminal_faulted, true);
-    assert.equal(anchorLost.terminal_reason, 'history-lost');
+    assert.equal(anchorLost.terminal_reason, 'retired-history-lost');
+
+    let sealedRoleExit = null;
+    try {
+      await docker('run', '--rm', ...common(), ...rt9.issuerMounts(), rust, '/binaries/tokenforge-admin', 'serve-separated-role', '--role', 'issuer', ...rt9.storageArgs());
+    } catch (e) {
+      sealedRoleExit = e.code;
+    }
+    assert.equal(sealedRoleExit, 78);
     await (cleanups.pop())();
 
     // C2c: Healthy retired store refuses parameter tampering (changed quota) on successor staging
