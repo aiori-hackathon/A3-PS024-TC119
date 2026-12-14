@@ -4,12 +4,12 @@ This log records choices in the standalone holder product, with their reasons
 and limits. It supplements the versioned protocol and technical documentation.
 Dates refer to the work record, not a claimed production release.
 
-Parts 1–4 were added retrospectively from their commits and recorded checks on
+Parts 1â€“4 were added retrospectively from their commits and recorded checks on
 7 December 2026. Their boundaries describe what existed at each part's end;
 later implementation does not turn an earlier feasibility check into product
 acceptance evidence.
 
-## Part 1 — isolated Rust workspace — `f89ee4c`
+## Part 1 â€” isolated Rust workspace â€” `f89ee4c`
 
 | Decision | Why | Tradeoff or boundary |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ acceptance evidence.
 | Run later workspace checks offline and ignore generated artifacts | Separate reproducible source/lockfiles from disposable build cache and runtime data | A fresh cache still needs an explicit dependency download |
 | Reuse one finals branch with Krish as sole developer | Keep implementation history reviewable and avoid altering the accepted `main` baseline during development | Integration into `main` remains a separate authorized step |
 
-## Part 2 — cryptographic and browser feasibility — `89218f5`
+## Part 2 â€” cryptographic and browser feasibility â€” `89218f5`
 
 | Decision | Why | Tradeoff or boundary |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ acceptance evidence.
 | Use the installed browser and locked build dependencies | Verify actual secure-context/WebCrypto behavior without another browser download | Loopback Chrome success does not establish Firefox, deployed TLS, CORS or persistent-wallet support |
 | Treat audit and deterministic-repeat results as bounded evidence | Known-advisory scans and repeated blind-sign outputs answer specific feasibility questions | They do not prove an attack-free system, crash recovery or a Rust latency improvement |
 
-## Part 3 — frozen holder-v2 contracts — `521c036`
+## Part 3 â€” frozen holder-v2 contracts â€” `521c036`
 
 | Decision | Why | Tradeoff or boundary |
 | --- | --- | --- |
@@ -52,7 +52,7 @@ acceptance evidence.
 | Keep application session credentials out of issuer/gateway SDK fetches | Avoid adding stable admission identity to anonymous redemption requests | Authenticated admission remains a separate application callback; transport IP visibility remains |
 | Bind admin requests/replies with operation and expected generation/policy | Specify correlation and compare-and-swap behavior before lifecycle code | Message validation cannot establish worker fencing, readiness or authority |
 
-## Part 4 — durable admission and quota ledger — `4139410`
+## Part 4 â€” durable admission and quota ledger â€” `4139410`
 
 | Decision | Why | Tradeoff or boundary |
 | --- | --- | --- |
@@ -70,7 +70,7 @@ acceptance evidence.
 | Bound grants and database pages, refusing capacity exhaustion | Avoid unbounded application state while retaining anti-reissue history | The page cap does not cap total WAL/filesystem use; pruning and deployment disk limits remain later work |
 | Test reopening across two containers on a synthetic named volume | Demonstrate persistence beyond one process and stable ACK/reservation/quota | Normal close/reopen does not test kill-at-every-commit, real power loss or signed-result recovery |
 
-## Part 5 — Rust issuer and signing service — 7 December 2026
+## Part 5 â€” Rust issuer and signing service â€” 7 December 2026
 
 | Decision | Why | Tradeoff or boundary |
 | --- | --- | --- |
@@ -90,7 +90,7 @@ acceptance evidence.
 | Isolate test process creation from unrelated live test ledgers | Linux fork temporarily inherits file-lock descriptions until exec; a diagnostic reproduced transient `AlreadyOpen` errors, while 30 runs excluding process creation passed | Product locks remain nonblocking and fail closed; ordinary ledger tests and the explicit registration race retain concurrency |
 | Keep zeroize at the previously locked 1.9.2 release | Adding an explicit temporary-secret-buffer dependency should not downgrade the workspace's existing crypto support dependency | Version remains exactly pinned and audited with the full lockfile |
 
-## Part 6 — Rust holder verification gateway — 7 December 2026
+## Part 6 â€” Rust holder verification gateway â€” 7 December 2026
 
 | Decision | Why | Tradeoff or boundary |
 | --- | --- | --- |
@@ -109,7 +109,7 @@ acceptance evidence.
 | Verify with actual Rust child processes, real Redis, TS signatures and an independent origin counter | Client success alone cannot establish whether a rejected/replayed request reached the resource | Local integration is not deployed TLS/browser acceptance, a power-loss test or a performance benchmark |
 | Report actual race admission and timeout execution outcomes | Four-worker backpressure and an unexecuted timed-out claim must not be presented as twenty successful claim checks or post-commit ACK loss | Exact ACK-loss injection and complete lifecycle testing remain required later |
 
-## Part 7 — browser SDK and Rust application — 7 December 2026
+## Part 7 â€” browser SDK and Rust application â€” 7 December 2026
 
 | Decision | Why | Tradeoff or boundary |
 | --- | --- | --- |
@@ -127,7 +127,7 @@ acceptance evidence.
 | Test edge preflight responses directly and label browser interception limits | Request fulfillment bypasses native preflight traffic, so absent OPTIONS observations were a harness limitation | Exact backend CORS policy is checked, but native deployed CORS remains a release gate |
 | Bound the SDK's nonce-time estimate to one second of future skew | An actual browser run refused a valid nonce because its local clock lagged the gateway; diagnostic timing delayed the response and initially concealed the issue | Larger skew is refused; the frozen proof bytes and strict gateway/Redis authorization time checks remain unchanged |
 
-## Part 8 — issuer crash recovery — 7 December 2026
+## Part 8 â€” issuer crash recovery â€” 7 December 2026
 
 | Decision | Why | Tradeoff or boundary |
 | --- | --- | --- |
@@ -146,7 +146,7 @@ Implementation and verification summaries for every completed part are in
 [parts.md](parts.md). Versioned contracts and component documents remain the
 technical authority for exact interfaces and security boundaries.
 
-## Part 9 — lifecycle decisions
+## Part 9 â€” lifecycle decisions
 
 | Decision | Why | Boundary / tradeoff |
 | --- | --- | --- |
@@ -166,7 +166,7 @@ technical authority for exact interfaces and security boundaries.
 
 See [LIFECYCLE.md](docs/LIFECYCLE.md) for exact commands and trust boundaries.
 
-## Part 10 — security hardening decisions
+## Part 10 â€” security hardening decisions
 
 | Decision | Why | Boundary / tradeoff |
 | --- | --- | --- |
@@ -184,7 +184,7 @@ See [LIFECYCLE.md](docs/LIFECYCLE.md) for exact commands and trust boundaries.
 | Keep deployed TLS/CA/SNI/native CORS at the deployment gate | Routed local browser checks cannot prove those properties | Do not call full T10 or final release acceptance complete on local HTTP evidence alone |
 | Leave the signer adapter unchanged after inspecting its bounds | Existing pre-reservation batch validation already rejects zero/out-of-range and duplicate blinded requests; the library checks size/range and self-checks private operations | Do not invent another signing-oracle feature or add unnecessary cryptographic state to address an already enforced boundary |
 
-## Part 11 — aggregate observability decisions
+## Part 11 â€” aggregate observability decisions
 
 | Decision | Why | Boundary / tradeoff |
 | --- | --- | --- |
@@ -199,7 +199,7 @@ See [LIFECYCLE.md](docs/LIFECYCLE.md) for exact commands and trust boundaries.
 | Restrict exports to a marked, private, dedicated directory with fixed names | A viewer command must not overwrite issuer state or key files accidentally | Refuse unexpected contents, wrong owners, links and public permissions; do not auto-repair unrelated directories |
 | Enforce a closed snapshot schema and text-only/CSP rendering | Guard against accidental identifier leakage and unsafe rendered data | Explicit schema review is required to add fields; an exported snapshot is not a signed attestation |
 
-## Part 12 — benchmark decisions
+## Part 12 â€” benchmark decisions
 
 | Decision | Why | Boundary / tradeoff |
 | --- | --- | --- |
@@ -217,7 +217,7 @@ See [LIFECYCLE.md](docs/LIFECYCLE.md) for exact commands and trust boundaries.
 | Keep draining the managed child's stderr after test readiness and preserve missing telemetry as unavailable | Dropping that pipe can hide diagnostics or introduce BrokenPipe panics; the earlier snapshot command panicked when the viewer was unavailable | Test-only collection must survive an expected closure; missing telemetry is not zero and cannot become PASS |
 | Add fixed credential-free fault categories with a nonpanicking sink after terminal closure | The initial generic uncertainty could not distinguish clock rollback from Redis guard/transport loss | Close the relevant authority/replay path before diagnostic I/O and release its clock lock; no token/request data or per-principal label; error category never authorizes work |
 
-## Part 13 — deployment packaging decisions
+## Part 13 â€” deployment packaging decisions
 
 | Decision | Why | Boundary / tradeoff |
 | --- | --- | --- |
@@ -366,7 +366,7 @@ See [LIFECYCLE.md](docs/LIFECYCLE.md) for exact commands and trust boundaries.
 | --- | --- | --- |
 | Run only the native Chromium deployment live on `127.0.0.1:8443` (activated pre-timer) and show F02/F03 from verified static receipts and the MP4 fallback | Ordinary app, F02, and F03 all bind port `8443` and run 60-second clock checks on startup; restarting fixtures mid-pitch burns stage time and risks window exhaustion | Assumes a 6-minute slot (target ~5 minutes with ~1 min margin) until Krish confirms organizer rules; never claims F02/F03 ran inside the live browser stage deployment |
 | Record `TokenForge-Finals-Fallback.mp4` from actual Chromium screenshots of the `15eb67d` deployment + `judge-99234b0f25d2` / `egress-747e2afd4ba5` HTML receipts via cached `ffmpeg` | Avoids downloading unapproved Playwright ffmpeg dependencies while delivering a 73.57s offline playable MP4 with zero exposed secrets or access codes | Labelled `RECORDED FALLBACK EXECUTION`; represents agent-operated automated recording rather than human live rehearsal |
-| Freeze clean source (`15eb67d`), rebuild & package replacement 3-image runtime archive (`tokenforge-15eb67db17d3-ea226a`), and preserve `tokenforge-9c8a6f35307d-729691` untouched | Incorporates F01's confirmed logout UI into the packaged runtime while preserving the two-rehearsal `9c8a6f3` bundle and clean 3-image contract | F02–F05 harnesses (`node:24.22.1-bookworm-slim` + `product/web/node_modules`) stay documented as prepared-laptop repository tools rather than inflating the 3-image runtime promise |
+| Freeze clean source (`15eb67d`), rebuild & package replacement 3-image runtime archive (`tokenforge-15eb67db17d3-ea226a`), and preserve `tokenforge-9c8a6f35307d-729691` untouched | Incorporates F01's confirmed logout UI into the packaged runtime while preserving the two-rehearsal `9c8a6f3` bundle and clean 3-image contract | F02â€“F05 harnesses (`node:24.22.1-bookworm-slim` + `product/web/node_modules`) stay documented as prepared-laptop repository tools rather than inflating the 3-image runtime promise |
 | Distinguish automated technical validation from Krish's required human rehearsals and physical offline laptop test | Browser scripts cannot verify human speech pacing, Q&A handling, or true hardware Wi-Fi disconnect | Technical F06 package is complete and verified; human acceptance remains explicitly unchecked until Krish executes the runbook checklist |
 ## F07 optional checks, 12 December 2026
 
@@ -550,7 +550,7 @@ records and media generators remain explicitly historical. No automatic main
 merge, production availability assertion or patent/novel-cryptography claim was
 introduced by this work.
 
-## T08a live operator updates � 13 December 2026
+## T08a live operator updates — 13 December 2026
 
 Use authenticated same-origin SSE for server-to-browser snapshots; keep explicit
 CSRF-protected POST commands. Reconnection returns current state and never
@@ -563,7 +563,7 @@ counts retain observation timestamps and are not claimed as immediate receipts.
 The frozen T06 kit remains unchanged. Clock separation is a separate protocol
 change; SSE alone does not implement rollover.
 
-## T08b independent clocks � 13 December 2026
+## T08b independent clocks — 13 December 2026
 
 | Decision | Reason |
 | --- | --- |
@@ -584,7 +584,7 @@ lifetime. This was design/code review, not an independent cryptographic audit.
 The older frozen T06 kit is not modified; current checkout changes require new
 binaries and a later separately identified package if used as an offline kit.
 
-## T09 presentation controls and orchestration � 13 December 2026
+## T09 presentation controls and orchestration — 13 December 2026
 
 | Decision | Reason |
 | --- | --- |
@@ -603,7 +603,7 @@ received the known unrelated-key refusal. If expiry removes it before the owner
 step, that step stops as expired instead of silently using the next wallet token.
 An inconclusive outcome is preferable to a misleading same-credential claim.
 
-## T07 issuer storage planning � 13 December 2026
+## T07 issuer storage planning — 13 December 2026
 
 Astra 6 reviewed the current issuer/lifecycle code and the final
 [storage plan](docs/T07_ISSUER_STORAGE_PLAN.md) read-only. The plan is accepted as
@@ -624,7 +624,7 @@ a documentation-only next-step design, not as implemented storage support.
 
 Offline bundle and video regeneration remain deferred until finalization.
 
-## T07.1 evaluation contract and first pilot � 13 December 2026
+## T07.1 evaluation contract and first pilot — 13 December 2026
 
 Freeze TF-ISSUER-STORE-EVALUATION-1.0.0 as a private evaluation/state contract,
 not a changed runtime protocol or implemented storage adapter. Preserve every
@@ -767,7 +767,7 @@ unimplemented design and contract before Step 2 implementation:
   Redis WAIT alone does not prove strong failover and replica promotion may keep
   existing run_id, and state memory headroom assumptions explicitly as estimates.
 
-### T07 Step 2 — Profile R Redis backend inside `tokenforge-issuer` (isolated checks only)
+### T07 Step 2 â€” Profile R Redis backend inside `tokenforge-issuer` (isolated checks only)
 
 - Closed backend boundary: Kept all Redis state transitions inside `tokenforge-issuer`
   behind boxed `LedgerBackend::{Sqlite, Redis}` in `product/rust/issuer/src/ledger.rs`,
@@ -792,7 +792,7 @@ unimplemented design and contract before Step 2 implementation:
   over dedicated Unix socket (`/issuer-redis/redis.sock`, 250ms bounded I/O); left
   live 15th-container Compose/admin wiring, `RED-01..RED-16`, and matched release
   benchmarks for Steps 3-5 (`runtime_migration_implemented` stays `false`).
-### T07 Step 2 follow-up — crossed-epoch retry, read-path latch, Redis checkpoints & bounds
+### T07 Step 2 follow-up â€” crossed-epoch retry, read-path latch, Redis checkpoints & bounds
 
 - Crossed-epoch registration idempotency (`redis_store::register`, `lua/register.lua`):
   Removed the pre-idempotency Rust `quota_epoch` gate and enforced
@@ -824,7 +824,7 @@ unimplemented design and contract before Step 2 implementation:
   and qualified `maxmemory <= 70%` headroom as OOM-risk reduction rather than
   kernel OOM immunity.
 
-### T07 Step 3 — Opt-in 15-container coordinator, Compose & five-client integration (13 December 2026)
+### T07 Step 3 â€” Opt-in 15-container coordinator, Compose & five-client integration (13 December 2026)
 
 - **Default preserved vs. opt-in 15-container topology:** Retained **14-container
   SQLite WAL/FULL** (`--issuer-storage sqlite`) as the default local runtime and
@@ -867,7 +867,7 @@ unimplemented design and contract before Step 2 implementation:
   flag checks, and headless Docker integration verified end-to-end; live interactive desktop
   browser click-through of the added `issuer-redis` badge stays deferred to Step 6 rehearsal.
 
-### T07 Step 3 follow-up — Continuity clock ordering and clean-source acceptance provenance (13 December 2026)
+### T07 Step 3 follow-up â€” Continuity clock ordering and clean-source acceptance provenance (13 December 2026)
 
 - **Post-response continuity clock ordering (`continuity_check.lua`, `redis_store.rs`, `separated.rs`):**
   Previously, coordinator supervision sampled `wall()` BEFORE calling Redis (`check_active(wall()?)`),
@@ -894,7 +894,7 @@ unimplemented design and contract before Step 2 implementation:
   `rolling.quota_anchor_ms`/`quota_period_ms` rather than modulo real-hour horizon waits), and
   prefix-owned Docker leftover tracking (`owned_prefixes` only, never touching unrelated containers).
   Controller/HTTP checks remain separate from human desktop browser click rehearsal.
-## 2026-12-14 — Issuer Redis Step 4 Correctness & Recovery Design Choices
+## 2026-12-14 â€” Issuer Redis Step 4 Correctness & Recovery Design Choices
 
 - **Isolated Step 4 build & `fault-injection` separation (`build-issuer-redis-step4.mjs`, `verify-issuer-redis-step4.mjs`):**
   Built standard runtime artifacts offline into `product/rust/target/step4-redis/debug` and
@@ -916,7 +916,7 @@ unimplemented design and contract before Step 2 implementation:
   - `before-redis-response-dispatch` precedes `LUA_COMPLETE` and rolls back cleanly (`503` -> retry `200`, matching SQLite `BeforeResponseCommit`), whereas `response-committed` (`map_fatal`) permanently latches `faulted = true` (`503` retry + restart exit `78`).
   - Under real `2 MiB` `noeviction` Redis OOM (`RED-10`), Redis rejects `HSET faulted 1` as `CMD_DENYOOM`; local disk `issuer-redis-anchor.json` (`terminal_faulted: true`) is what enforces durable failure across OOM freeing and restart (`exit 78`).
   - In `RED-09`, empty-store replacement keeps disk `anchor` unsealed (`terminal_faulted: false`, exit `78` on startup/SQLite/pre-horizon staging) until `retire-faulted-separated-after-stop` writes `terminal_reason: "retired-history-lost"`; refused `stage-separated-successor-after-stop` advances `write_seq` during `open_version`'s clock check while keeping `generations_count: 1` and `current_generation` untouched.
-## 2026-12-14 — Issuer Redis Step 4 Verifier Completeness Follow-Up
+## 2026-12-14 â€” Issuer Redis Step 4 Verifier Completeness Follow-Up
 
 - **Full per-ID manifest & reused-evidence binding (`verify-issuer-redis-step4.mjs`):**
   Replaced the previous spot-check-only gate (which allowed partial `RED-02` lists, duplicate
@@ -933,7 +933,7 @@ unimplemented design and contract before Step 2 implementation:
   runtime process behavior against a dishonest producer supplying consistent booleans. No runtime
   changes or Step 4 Docker reruns were made because the untouched `271e9d3` receipt already recorded
   every required observation. Keep the verifier-hardening commit separate from `271e9d3`.
-## 2026-12-14 — Issuer Redis Step 5 Pre-Scoring Benchmark Target Freeze (Before Scoring R)
+## 2026-12-14 â€” Issuer Redis Step 5 Pre-Scoring Benchmark Target Freeze (Before Scoring R)
 
 - **Baseline reference (clean release Profile S at `2f0b32b`, ZERO dev/fault features):**
   Observed SQLite WAL/FULL Lane A (`c=1` + cached retries) in
@@ -950,7 +950,7 @@ unimplemented design and contract before Step 2 implementation:
   `register_c1` >= `2.0 ms` and `1.5x` `p50` improvement; `issue_b5_c1` >= `5.0 ms` and `>= 20%` `p50` improvement
   with `>= 20%` throughput gain; `issue_b5_c1` `p95 <= 1.05x S`; `issue_b5_c5` `BUSY <= S + 5` across 5 pairs;
   and full `Lane B` 3-period end-to-end `PASS` parity. Shared-state architectural suitability remains a separate Step 6 criterion.
-## 2026-12-14 — Issuer Redis Step 5 Matched Release Benchmark Results & Recommendation
+## 2026-12-14 â€” Issuer Redis Step 5 Matched Release Benchmark Results & Recommendation
 
 - **Equal-binary, equal-concurrency release evaluation (`39ff4cde30a8d27850d6b5c0fc1549d9d6bbfdf3`):**
   Both Profile S (`sqlite` WAL/FULL, `14` containers) and Profile R (memory-only `noeviction`
@@ -972,7 +972,7 @@ unimplemented design and contract before Step 2 implementation:
   unless a deployment explicitly prioritizes `c=5` admission/issuance `BUSY` headroom, cached retry throughput,
   or decoupling issuer state from container disk under R's terminal `history-lost` contract; do not claim
   an end-to-end latency speedup or multi-issuer scaling from Step 5.
-## 2026-12-14 — Issuer Redis Step 5 Interpretation & Verifier Follow-Up (No Rerun)
+## 2026-12-14 â€” Issuer Redis Step 5 Interpretation & Verifier Follow-Up (No Rerun)
 
 - **Corrected Lane A throughput & Pair 2 accounting scope (`ISSUER_REDIS_BENCHMARK_RESULTS.md`, addendum to plan):**
   Lane A throughput reports **client-paced workload wall time** (measured `httpPostUnix` intervals plus
@@ -995,7 +995,7 @@ unimplemented design and contract before Step 2 implementation:
   (`offered === expectedScheduledArrivals(spec)`), and `step5-lane-a-driver.mjs` enforces an explicit
   `incomplete drain` error (`pending.size === 0` / settled workers) for future runs while preserving
   compatibility with the immutable `39ff4cd` receipt.
-## 2026-12-14 — Issuer Redis Step 6 Current Checkout Presenter Selection & Boundaries
+## 2026-12-14 â€” Issuer Redis Step 6 Current Checkout Presenter Selection & Boundaries
 
 - **Dated current-checkout selection ([ISSUER_STORAGE_FINAL_DECISION.md](docs/ISSUER_STORAGE_FINAL_DECISION.md)):**
   Selected **Profile R (`redis`, `15` Compose roles with dedicated memory-only `noeviction` `issuer-redis`)**
@@ -1005,7 +1005,7 @@ unimplemented design and contract before Step 2 implementation:
   retaining **Profile S (`--issuer-storage sqlite`, `14` roles)** on the same release artifacts.
 - **Architectural choice kept distinct from Step 5 performance gate:**
   Selected R for Krish's shared-state architectural direction and lower non-RSA / `c=5` `503 BUSY` contention
-  under its accepted terminal `history-lost` closure policy — explicitly **not** claiming that the Step 5
+  under its accepted terminal `history-lost` closure policy â€” explicitly **not** claiming that the Step 5
   pre-scoring performance gate passed (`target_met: false` retained; `5/6` gates met; Lane B descriptive
   slices showed no end-to-end Redis speedup), that multi-issuer/parallel-signing/HA are implemented, or
   that store-loss guarantees match SQLite WAL/FULL.
@@ -1033,3 +1033,11 @@ unimplemented design and contract before Step 2 implementation:
   - **Retry vs terminal uncertainty separation:** Preserved exact `holder-v2.json` `retry` semantics across `example-app`, `egress-client`, and `sdk.ts`. Transport drops (`TRANSPORT_UNCERTAIN`) and `503 ISSUANCE_BUSY`/`202 ISSUANCE_PENDING` keep `retry: "same-issuance"`, whereas `503 DEPENDENCY_UNCERTAIN` (`retry: "none"`), `503 BUSY` (`retry: "none"`), and decode/finalization errors move to `TERMINAL_UNCERTAIN` and forbid ordinary retries.
   - **Issuer-restart consistency & resumable successor staging:** Removed the invalid inference that Lua atomicity guarantees an absent `pending_mutation` after issuer death; restarted `issuer` explicitly verifies `pending_mutation` absent, `faulted == 0`, continuous anchor/`write_seq`, and valid authority (refusing `ISSUER_FAULTED_TERMINAL` while keeping healthy `a`/`b` redemptions independent). Replaced ephemeral `next-*` overwriting with generation-keyed `candidates/<candidate_generation_id>/` subpaths and atomic `/state/recovery-candidate.json` (`PREPARED` -> `STAGED` -> `ACTIVATED`) so interrupted recovery reuses an already-staged candidate rather than generating another.
   - **Pre-bind bearer threat scope & control CSRF precision:** Documented that an unbound voucher is bearer admission authorization until first binding (post-issuance P-256 protection does not protect raw stolen `voucher_b64url` pre-bind) and separated private `/api/state` session CSRF transmission from strict redaction of `#events`, stderr logs, screenshots, and public receipts.
+
+## 2026-12-14 -- Demo-Flow Upgrade Step 2: Voucher-First Acquisition, Binding, Expiry & UI
+
+- **Implemented Step 2 (`Get voucher -> Get tokens -> Access resource`) across protocol, issuer, app, SDK, controller, and operator UI ([DEMO_FLOW_ACQUISITION.md](docs/DEMO_FLOW_ACQUISITION.md)):**
+  - **Additive wire & storage separation without breaking historical targets:** Added `routes_voucher_extension` (`admit_voucher`, `register_voucher`, `bind_issue`) and `VoucherDescriptor` / `RegisterVoucher` / `VoucherAck` / `BindIssueRequest` / `BindIssueResponse` to [holder-v2.json](contracts/holder-v2.json) and generated schemas/models (`python product/scripts/generate-contract-schema.py --check`), bumped storage to SQLite `schema_version=3` / separated `user_version=4` and Redis `format_version=4` (failing closed on `format_version=3` or `PENDING_MUTATION`), and pinned Step 2 binaries to isolated `product/rust/target/demo-flow/release` + `product/.runtime/demo-flow-build.json` (`build-demo-flow.mjs`), leaving `product/rust/target/step5-storage/release`, `product/rust/target/debug`, `holder-v2-golden.json`, `9c8a6f3`, and Step 3-6 receipts untouched.
+  - **Shared mixed-mode quota & strict error/retry fidelity:** Enforced single `(service_id, quota_epoch_id, admission_principal)` quota accounting and global `registration_id` / `grant_id` / `voucher_commitment` / `operation_id` uniqueness across `batch_bound` and `voucher_unbound` (`403 ADMISSION_DENIED` on exhaustion, `409 ISSUANCE_CONFLICT` on mode/endpoint/ID mismatch). Preserved exact canonical `Error` `{ code, retry }` through `example-app`, `egress-client`, and `sdk.ts` so `503 DEPENDENCY_UNCERTAIN` (`retry: "none"`) never degrades into a retryable state.
+  - **Real server `410 EXPIRED` demonstration & FIFO lazy access:** Retained one expired voucher entry in `sdk.ts` so `2. Test expired voucher (410)` sends a real `BindIssueRequest` to the issuer and observes `410 EXPIRED` (`0` refund), while `3. Access resource` redeems earliest valid tokens FIFO and lazily binds an `AVAILABLE` voucher only when the wallet is empty.
+  - **Theme-preserving UI & live DOM stability:** Updated `product/control/` (`#071321`/`#0e2033`/`#63e4cb`) with `1. Get voucher -> 2. Get tokens -> 3. Access resource` controls, card click selection, independent quota/horizon/voucher/token clocks, and stable `#count`/`#clients` DOM updates across live SSE events.

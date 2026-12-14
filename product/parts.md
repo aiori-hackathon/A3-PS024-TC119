@@ -3,7 +3,7 @@
 All finals work uses `krish/finals-holder-rust`. Commits are authored by
 `krishsonpal <krishsonpal21@gmail.com>`. The legacy implementation and `main`
 are preserved. This is an implementation record, not a production-readiness
-claim. Parts 1–4 below summarize already completed commits retrospectively.
+claim. Parts 1â€“4 below summarize already completed commits retrospectively.
 
 | Part | Deliverable | Commit/status |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ claim. Parts 1–4 below summarize already completed commits retrospectively.
 | 13 | Deployment and offline release packaging | Pending |
 | 14 | Final demo/presentation and rehearsal | Pending |
 
-## Part 1 — isolated workspace — `f89ee4c`
+## Part 1 â€” isolated workspace â€” `f89ee4c`
 
 Implemented:
 
@@ -46,7 +46,7 @@ Verification and boundary:
 - This was build scaffolding only. No baseline regression campaign was run
   because legacy paths were unchanged; no issuer/gateway functionality was claimed.
 
-## Part 2 — cryptographic feasibility — `89218f5`
+## Part 2 â€” cryptographic feasibility â€” `89218f5`
 
 Implemented:
 
@@ -77,7 +77,7 @@ Verification and boundary:
   See [the feasibility record](docs/CRYPTO_FEASIBILITY.md) for versions,
   advisory snapshot, reproduction commands and limitations.
 
-## Part 3 — frozen contracts — `521c036`
+## Part 3 â€” frozen contracts â€” `521c036`
 
 Implemented:
 
@@ -107,7 +107,7 @@ Verification and boundary:
   Services still refused startup at this stage. Exact rules are in
   [the contract document](contracts/README.md).
 
-## Part 4 — durable ledger — `4139410`
+## Part 4 â€” durable ledger â€” `4139410`
 
 Implemented:
 
@@ -140,7 +140,7 @@ Verification and boundary:
   No pruning, successor activation, gateway/Redis continuity or power-loss proof
   was claimed. See [ledger boundaries](docs/ISSUER_LEDGER.md).
 
-## Part 5 — implementation
+## Part 5 â€” implementation
 
 - Added real RSA-2048 Type 2 signing with the dependency and exact profile
   selected in Part 2. Approved policy/key identity is verified at import.
@@ -162,7 +162,7 @@ Verification and boundary:
 - Recorded reasons and tradeoffs in [decision.md](decision.md) and the
   operator/component boundary in [ISSUER_SERVICE.md](docs/ISSUER_SERVICE.md).
 
-## Part 5 — verification, 7 December 2026
+## Part 5 â€” verification, 7 December 2026
 
 - Formatting, deny-warning Clippy, workspace build, test-harness build and bare
   startup refusal checks passed.
@@ -187,7 +187,7 @@ TLS listener, production activation or full crash/power-loss guarantee is claime
 by this part. The service intentionally reports whole-product readiness as
 unavailable until lifecycle integration is implemented.
 
-## Part 6 — implementation
+## Part 6 â€” implementation
 
 - Added the Rust gateway library and permissioned local HTTP service, with
   prepare, authenticated nonce and holder-redemption routes.
@@ -215,7 +215,7 @@ unavailable until lifecycle integration is implemented.
   boundaries are in [decision.md](decision.md) and
   [GATEWAY_SERVICE.md](docs/GATEWAY_SERVICE.md).
 
-## Part 6 — verification, 7 December 2026
+## Part 6 â€” verification, 7 December 2026
 
 - Formatting, deny-warning Clippy, workspace and test-harness builds, script
   syntax and bare-startup refusal checks passed.
@@ -248,7 +248,7 @@ activation/fencing, exact committed-claim ACK-loss injection, deployed TLS/CORS,
 actual SDK/browser journey and the complete hostile-load/time/crash campaigns
 remain later work. The local component intentionally reports readiness as 503.
 
-## Part 7 — implementation
+## Part 7 â€” implementation
 
 - Added browser-safe `createClient`, acquisition, tab-local wallet, state reporting,
   exact retained issuance retries, per-token WebCrypto keys and holder redemption.
@@ -266,7 +266,7 @@ remain later work. The local component intentionally reports readiness as 503.
 - Added [SDK/app documentation](docs/BROWSER_APPLICATION.md) and recorded the
   choices/tradeoffs in [decision.md](decision.md).
 
-## Part 7 — verification, 7 December 2026
+## Part 7 â€” verification, 7 December 2026
 
 - Formatting, deny-warning Clippy, workspace/example-harness builds, startup
   refusal, TypeScript typecheck and browser bundle generation passed.
@@ -302,7 +302,7 @@ Deployed trusted TLS/CORS,
 full activation/fencing, persistence across page reload, complete crash/hostile
 load and performance acceptance remain later work.
 
-## Part 8 — implementation
+## Part 8 â€” implementation
 
 - Added explicit feature-gated test checkpoints around reservation, private-call
   boundaries, whole-result signing/commit and HTTP success release. Default
@@ -321,7 +321,7 @@ load and performance acceptance remain later work.
   credentials/signatures, plus [recovery documentation](docs/ISSUER_RECOVERY.md).
 - Recorded exact boundaries/tradeoffs in [decision.md](decision.md).
 
-## Part 8 — verification, 7 December 2026
+## Part 8 â€” verification, 7 December 2026
 
 - The explicit feature build passed formatting, deny-warning Clippy and both
   fault-example builds in its separate target directory.
@@ -359,7 +359,7 @@ These tests do not establish
 physical power-loss/fsync behavior, complete gateway fencing/revocation or safe
 same-generation gateway/Redis restart. Those limits remain explicit.
 
-## Part 9 — implementation
+## Part 9 â€” implementation
 
 - Added a managed local supervisor, private same-UID control socket and CLI for
   explicit staging, activation, status, fencing, offline retirement and successor
@@ -382,7 +382,7 @@ same-generation gateway/Redis restart. Those limits remain explicit.
 - Unified workspace target builds to avoid repeated dependency-feature changes
   and redundant linking during checks; explicit fault examples stay excluded.
 
-## Part 9 — verification, 7 December 2026
+## Part 9 â€” verification, 7 December 2026
 
 - Final default-feature workspace formatting, deny-warning Clippy, all-target
   builds, Rust tests and help/version/bare-startup-refusal checks passed.
@@ -435,7 +435,7 @@ matched release benchmarks and final rehearsal remain subsequent parts. The
 single-process managed recovery tradeoff is explicit in the lifecycle guide;
 this work does not promise HA or separate managed issuer-process continuation.
 
-## Part 10 — implementation
+## Part 10 â€” implementation
 
 - Investigated the earlier gateway-harness failure with a finite 12-round paired
   campaign and targeted Linux-socket reproduction. Added complete-frame test
@@ -462,7 +462,7 @@ this work does not promise HA or separate managed issuer-process continuation.
 - Added [hardening scope and operating evidence](docs/SECURITY_HARDENING.md) and
   recorded the decisions/reasons in [decision.md](decision.md).
 
-## Part 10 — verification, 8 December 2026
+## Part 10 â€” verification, 8 December 2026
 
 - Final workspace formatting, deny-warning Clippy, all-target builds, **39 Rust
   tests**, help/version and bare-startup refusal passed. The intentional ledger
@@ -522,10 +522,10 @@ this work does not promise HA or separate managed issuer-process continuation.
   `987c839f497aa7a36f025962c4ab488b8c6eb7da508fa5456c161fd18d1efa29`.
 
 Aggregate metrics, matched release benchmarks,
-Docker/TLS/offline packaging and final rehearsal remain Parts 11–14. Full native
+Docker/TLS/offline packaging and final rehearsal remain Parts 11â€“14. Full native
 TLS/CORS and capacity acceptance are deliberately not claimed by local tests.
 
-## Part 11 — implementation
+## Part 11 â€” implementation
 
 - Added typed, fixed-cardinality aggregate telemetry with two five-minute
   in-memory windows, nonblocking best-effort updates, quality flags, pool gauges
@@ -579,9 +579,9 @@ TLS/CORS and capacity acceptance are deliberately not claimed by local tests.
 The dashboard is a manually regenerated private snapshot. Metrics are
 best-effort, bounded aggregate observations, not billing, client-delivery proof
 or measured language speedup. Matched benchmarks, Docker/TLS/offline packaging
-and final rehearsal remain Parts 12–14.
+and final rehearsal remain Parts 12â€“14.
 
-## Part 12 — implementation
+## Part 12 â€” implementation
 
 - Added an offline release build command, source/binary build identity checks,
   a frozen benchmark plan and a Linux-only direct-socket protocol driver.
@@ -641,7 +641,7 @@ and final rehearsal remain Parts 12–14.
   Five pairs contain 5,000 verification and 250 signing samples per
   implementation, plus separately excluded warmup. Blind-response digests
   agree. Median paired TS/Rust p50 ratios: verification **0.994** (range
-  **0.830–1.230**), signing **127.063** (range **116.619–139.827**). Verification
+  **0.830â€“1.230**), signing **127.063** (range **116.619â€“139.827**). Verification
   is approximately at parity in this run; this is no general Rust speedup claim.
 - Its minute-long prerequisite check observed backwards steps of **110 ms**
   and **94 ms**. Overall result is INCONCLUSIVE, with zero scored gateway
@@ -666,7 +666,7 @@ latency and B05 fresh legacy context are explicitly NOT_RUN; the primitive test
 does not replace them. Packaging/rehearsal and those release measurements remain
 open; no final performance claim is authorized by this part.
 
-## Part 13 — implementation
+## Part 13 â€” implementation
 
 - Added a trusted Rust operator for one-time provisioning, fixed-path service
   execution, targeted controls, exclusive offline retirement/rotation and
@@ -1104,7 +1104,7 @@ has not started; remaining readiness work is in the parent
   containers or volumes remain.
 - These runs exercise isolated Node/WebCrypto actors over real TLS 1.3 rather
   than native Chromium UI; `9c8a6f3` remains the accepted offline bundle, and
-  F03–F06 have not started.
+  F03â€“F06 have not started.
 
 ## Finals readiness F03 - completed 11 December 2026
 
@@ -1163,7 +1163,7 @@ has not started; remaining readiness work is in the parent
   accepted bundle preserved).
 - This exercises the compiled TS SDK in isolated Node containers rather than
   native browser proxy/CORS settings, public VPNs, or unique-human identity.
-  F04–F06 have not started.
+  F04â€“F06 have not started.
 
 ## Finals readiness F04 - completed 11 December 2026
 
@@ -1274,7 +1274,7 @@ has not started; remaining readiness work is in the parent
 ### Changes
 
 - Froze the measurement methodology before collecting live samples in
-  [DEPLOYED_TIMING_PLAN.md](docs/DEPLOYED_TIMING_PLAN.md) (`5` principals × `1`
+  [DEPLOYED_TIMING_PLAN.md](docs/DEPLOYED_TIMING_PLAN.md) (`5` principals Ã— `1`
   fresh 5-token acquisition + `5` delivered accesses = `30` actions over native
   Chromium HTTPS, Nginx TLS 1.3, Rust services, and Docker named-volume SQLite).
 - Implemented `product/scripts/verify-deployed-browser.mjs` (schema, monotonic
@@ -1959,7 +1959,7 @@ the narrow credential check passed for 414 text files. No demo fixture remains
 running. Commits remain on `krish/finals-holder-rust`, with Krish attribution;
 main is unchanged. Manual gates remain pending as recorded above.
 
-## T08a � live state delivery
+## T08a — live state delivery
 
 Added authenticated SSE snapshots, reconnect handling, stream limits and slow
 consumer cleanup. Removed the browser's two-second state polling. Per-request
@@ -1972,7 +1972,7 @@ blocked diagnostic that does not block completed wallet updates/actions.
 Real-browser acceptance and clock rollover remain pending in the next slice.
 No frozen kit, Rust protocol, authority deadline or image was changed here.
 
-## T08b � rolling clock implementation
+## T08b — rolling clock implementation
 
 Implemented optional versioned rolling policy/context models and strict optional
 schema handling in Rust/TypeScript. Legacy canonical data remains unchanged.
@@ -2024,7 +2024,7 @@ live result is claimed for a lint-only source edit. Local binaries are refreshed
 before opening the updated demo. The old stopped controller was replaced only
 after its completed fence/removal state was checked; its kit remains a fallback.
 
-### Delivery timing decision � 13 December 2026
+### Delivery timing decision — 13 December 2026
 
 Krish explicitly deferred rebuilding the offline bundle and refreshing the
 recorded video until the interface and behavior are finalized. Do not start
@@ -2032,7 +2032,7 @@ those delivery tasks during ongoing feedback changes. Continue using the current
 checkout for live review; preserve the previous frozen kit/video as fallback.
 Resume both delivery tasks together after Krish confirms finalization.
 
-## T09 � presentation feature implementation
+## T09 — presentation feature implementation
 
 Added actual Compose creation for the fourteen-service demo while retaining
 controller-owned bootstrap/activation/cleanup. Added a protected response panel,
@@ -2081,7 +2081,7 @@ confirming its process was gone. No offline bundle/video regeneration occurred;
 both still wait for Krish's finalization instruction. Startup and native log
 commands are in PRESENTATION_CONTROLS.md.
 
-## T07 planning closeout � implementation not started
+## T07 planning closeout — implementation not started
 
 Created docs/T07_ISSUER_STORAGE_PLAN.md after Astra 6's read-only source review
 and final draft sanity check. It records the current in-memory regional issuer
@@ -2096,7 +2096,7 @@ Next implementation work is contract freeze and SQLite baseline measurement;
 a Redis prototype remains conditional on evidence or a concrete shared-state
 requirement. Relative document links are checked before this planning commit.
 
-## T07.1 � contract, fixture and initial pilot tooling
+## T07.1 — contract, fixture and initial pilot tooling
 
 Added the versioned evaluation contract and T07_SQLITE_PILOT.md, a test-only
 measured client actor, finite three-period driver, readonly settled-count inspector,
@@ -2236,7 +2236,7 @@ Lua, container, benchmark, or media/bundle files changed.
 - Verified JSON parsing, relative Markdown links, git diff --check, and both
   preserved SQLite pilot/attribution receipt verifiers (--require-pass).
 
-### T07 Step 2 — Opt-in Redis backend & isolated `redis-server` component suite
+### T07 Step 2 â€” Opt-in Redis backend & isolated `redis-server` component suite
 
 Implemented Profile R inside `tokenforge-issuer` behind `--storage-backend sqlite|redis`
 (SQLite default preserved) and verified it against isolated `redis@sha256:7f7d30b...`
@@ -2260,7 +2260,7 @@ Implemented Profile R inside `tokenforge-issuer` behind `--storage-backend sqlit
   pilot/attribution receipts, and SHA-256 verification of untouched `product/rust/target/debug/`
   binaries. Full 15-container runtime wiring (Step 3), `RED-01..RED-16` (Step 4),
   and release benchmarks (Step 5) have not started.
-### T07 Step 2 follow-up — review fixes verified against SQLite parity & isolated Redis
+### T07 Step 2 follow-up â€” review fixes verified against SQLite parity & isolated Redis
 
 Resolved all three code review findings plus secondary bounds on `0687dd1` before
 Step 3 coordinator/Compose integration (`runtime_migration_implemented: false`,
@@ -2281,7 +2281,7 @@ Step 3 coordinator/Compose integration (`runtime_migration_implemented: false`,
     default-features empty container replacement restart (`1/1`), JSON/Markdown link/SQLite
     receipt checks (`--require-pass`), and normal debug binary SHA-256 verification.
 
-### T07 Step 3 — Opt-in 15-container coordinator/Compose/controller integration
+### T07 Step 3 â€” Opt-in 15-container coordinator/Compose/controller integration
 
 Integrated opt-in `--issuer-storage redis` across Rust binaries, Docker Compose runtime,
 and the five-client presentation controller (`TF-ISSUER-REDIS-STORE-1.1.0`, `runtime_migration_implemented: false`),
@@ -2313,7 +2313,7 @@ and Step 4 (`RED-01..RED-16`) / Step 5 (`--release` benchmarks) unstarted.
   - Final acceptance run `product/evidence/issuer-redis-step3-1a270bbecd0/report.json`: **`PASS` (`54/54` assertions, 3m17s)** covering 14-container SQLite default (`1` delivered, fenced/cleaned), 15-container Redis isolation/config/A-E flow/alias/holder checks (`7` pre-restart deliveries across gateways `a`:`6` & `b`:`2`), clean `issuer` stop (`issuer_available=false`, `A/B` active, token redemption during outage) + restart reattachment (`C` resumed `5` tokens), and `issuer-redis` stop/replacement (`issuer_available` latched `false`, `B` refused, A delivered remaining `3` tokens, `fence_complete=false`, healthy `offline_retire` refused, `retire-faulted-separated-after-stop` -> `local-anchor-sealed-history-lost`), with `cleanup.all_removed=true` and zero leftover Step 3 Docker containers/volumes/networks.
 - **Additional verified checks:** `node product/scripts/check-five-control.mjs` (`64` checks including CLI flags & `allowIssuerOutage`), `node product/scripts/check-five-compose.mjs` (`17` checks), CLI error check `serve-five-clients.mjs --issuer-storage bad` (`exit 1`), `node product/scripts/check-issuer-redis.mjs` (`10/10` live Redis + `1/1` container replacement in `target/step2-redis`, `cleanup_pending:false`), `verify-issuer-storage-pilot.mjs --require-pass` (`PASS` on both preserved T07 SQLite receipts), contract JSON + Markdown link checks, `git diff --check`, and untouched SHA-256 verification across all 5 `product/rust/target/debug/` binaries.
 
-### T07 Step 3 follow-up — Clock race fix & frozen clean-source Step 3 verification
+### T07 Step 3 follow-up â€” Clock race fix & frozen clean-source Step 3 verification
 
 Resolved both Step 3 review findings (`36e5af2` -> clean frozen code commit `0140842` ->
 docs/receipt commit on `krish/finals-holder-rust`) while keeping `sqlite` default (`14`
@@ -2342,7 +2342,7 @@ and unstarted Step 4 (`RED-01..RED-16`) / Step 5 (`--release` benchmarks).
     (`14` assertions before `redis-cli --raw CONFIG GET` trailing empty `save` trimming bug; owned prefixes `0/0/0` cleaned up).
   - Final clean-source run (`product/evidence/issuer-redis-step3-1a270fef7a9/report.json` and tracked copy
     [step3-issuer-redis-acceptance-receipt.json](docs/step3-issuer-redis-acceptance-receipt.json)):
-    **`PASS` (`55/55` assertions, `245563ms`)** — verified `isolated_binary_mount_verified: true` on
+    **`PASS` (`55/55` assertions, `245563ms`)** â€” verified `isolated_binary_mount_verified: true` on
     14-container SQLite (`step3-redis/debug` mounted), hardened 15-container Redis isolation/config/flows/holder checks
     (`route_a: 6, route_b: 2`), clean `issuer` stop/restart recovery (`epoch_remaining_before_outage_ms: 59479`,
     chunked `<=15s` boundary wait, `resumed_c_available: 5`), `issuer-redis` loss/replacement isolation
@@ -2353,7 +2353,7 @@ and unstarted Step 4 (`RED-01..RED-16`) / Step 5 (`--release` benchmarks).
   `node product/scripts/check-five-compose.mjs` (`17` checks), both preserved T07 SQLite `verify-issuer-storage-pilot.mjs --require-pass`
   receipts (`PASS`, 15 samples each), untouched SHA-256 across all 5 `product/rust/target/debug/` binaries,
   contract JSON, Markdown links, `git diff --check`, and secret scan (`0` hits).
-## 2026-12-14 — Issuer Redis Step 4 Verification & Evidence (`271e9d3` / `1a2734c3cae`)
+## 2026-12-14 â€” Issuer Redis Step 4 Verification & Evidence (`271e9d3` / `1a2734c3cae`)
 
 - **Frozen Step 4 correctness plan & documentation:**
   Created [ISSUER_REDIS_CORRECTNESS_PLAN.md](docs/ISSUER_REDIS_CORRECTNESS_PLAN.md) and
@@ -2364,9 +2364,9 @@ and unstarted Step 4 (`RED-01..RED-16`) / Step 5 (`--release` benchmarks).
   [issuer-redis-store-1.json](contracts/issuer-redis-store-1.json) (`default_mode: "sqlite"`,
   `runtime_migration_implemented: false`, Step 5 benchmarks unstarted).
 - **Offline verifier & negative suite (`check-issuer-redis-verifier-step4.mjs`):**
-  `node product/scripts/check-issuer-redis-verifier-step4.mjs` — **11/11 checks `PASS`**.
+  `node product/scripts/check-issuer-redis-verifier-step4.mjs` â€” **11/11 checks `PASS`**.
 - **Clean-source Step 4 build (`271e9d34d56f9ea07fb1c8f76130fbbc2f238f38`, `dirty: false`):**
-  `node product/scripts/build-issuer-redis-step4.mjs` — `tf-issuer-redis-step4-build-1`,
+  `node product/scripts/build-issuer-redis-step4.mjs` â€” `tf-issuer-redis-step4-build-1`,
   `product_source_sha256: 231bcc5c43fdc94ddf156466ce8b867e24d69a26547d1ad74cda41a6899c93a2`,
   `normal_binaries_unchanged: true`.
 - **Clean-source Step 4 campaign (`product/evidence/issuer-redis-step4-1a2734c3cae/report.json`, tracked copy [step4-issuer-redis-correctness-receipt.json](docs/step4-issuer-redis-correctness-receipt.json), SHA-256 `f876ed4ebd6f06c031b1182e79dede47b17c71dc5be972dc8b0c6bcf374c1a66`):**
@@ -2392,25 +2392,25 @@ and unstarted Step 4 (`RED-01..RED-16`) / Step 5 (`--release` benchmarks).
 - **Preserved pre-PASS diagnostic attempts:** All 14 earlier failed/inconclusive attempts (`05a8acd`..`9387678`, dirs
   `1a27317903c`..`1a27348c75e` under `product/evidence/`) are preserved intact and documented in
   [ISSUER_REDIS_CORRECTNESS_RESULTS.md](docs/ISSUER_REDIS_CORRECTNESS_RESULTS.md).
-## 2026-12-14 — Issuer Redis Step 4 Verifier Completeness Follow-Up
+## 2026-12-14 â€” Issuer Redis Step 4 Verifier Completeness Follow-Up
 
 - **Updated offline verifier & regression suite (`verify-issuer-redis-step4.mjs`, `check-issuer-redis-verifier-step4.mjs`):**
-  - `node product/scripts/check-issuer-redis-verifier-step4.mjs` — **39/39 checks `PASS`** on a
+  - `node product/scripts/check-issuer-redis-verifier-step4.mjs` â€” **39/39 checks `PASS`** on a
     complete synthetic manifest test fixture (`syntheticStep4Report`, explicitly non-process test data),
     covering missing/duplicated `RED-02` `SIGKILL` tuples, `sigkill: false`, nonzero post-completion
     `retry_sign_starts`, mutated terminal subcases, duplicate/contradictory `RED-12` interruptions,
     tampered/missing critical properties across `RED-03`..`RED-16`, tampered Step 3 `sha256`/`commit`/
     `covers` against on-disk Step 3 receipt files, dirty source trees, fallback binaries, leaked owned
     resources, secret keys, mismatched `row.layers`, and `.sha256` file corruption.
-  - `node product/scripts/verify-issuer-redis-step4.mjs product/docs/step4-issuer-redis-correctness-receipt.json --require-pass` — **`PASS`**
+  - `node product/scripts/verify-issuer-redis-step4.mjs product/docs/step4-issuer-redis-correctness-receipt.json --require-pass` â€” **`PASS`**
     (`schema: tf-issuer-redis-step4-1`, `red_ids: 16`, `commit: 271e9d34d56f9ea07fb1c8f76130fbbc2f238f38`, `dirty: false`; immutable receipt & SHA-256 `f876ed4ebd6f06c031b1182e79dede47b17c71dc5be972dc8b0c6bcf374c1a66` unchanged).
-  - `node product/scripts/verify-issuer-redis-step4.mjs product/evidence/issuer-redis-step4-1a2734c3cae/report.json --require-pass` — **`PASS`**.
-  - `node product/scripts/verify-issuer-redis-step3.mjs product/docs/step3-issuer-redis-acceptance-receipt.json --require-pass` — **`PASS`** (`55` assertions, `01408424d2460ef3cf0bb163596ad56177649065`, `dirty: false`).
+  - `node product/scripts/verify-issuer-redis-step4.mjs product/evidence/issuer-redis-step4-1a2734c3cae/report.json --require-pass` â€” **`PASS`**.
+  - `node product/scripts/verify-issuer-redis-step3.mjs product/docs/step3-issuer-redis-acceptance-receipt.json --require-pass` â€” **`PASS`** (`55` assertions, `01408424d2460ef3cf0bb163596ad56177649065`, `dirty: false`).
 - **Documentation & limits:** Updated [ISSUER_REDIS_CORRECTNESS_PLAN.md](docs/ISSUER_REDIS_CORRECTNESS_PLAN.md)
   and [ISSUER_REDIS_CORRECTNESS_RESULTS.md](docs/ISSUER_REDIS_CORRECTNESS_RESULTS.md) to reflect
   stronger manifest/Step-3 binding checks, `RED-12` gateway-`b`-only pause scope, `RED-09` CLI vs
   Rust component coverage, offline verifier limits, and untouched `271e9d3` campaign provenance.
-## 2026-12-14 — Issuer Redis Step 5 Matched Release Benchmarks
+## 2026-12-14 â€” Issuer Redis Step 5 Matched Release Benchmarks
 
 - **Added benchmark manifest, isolated release build tool, driver, orchestrator & strict verifier:**
   [issuer-redis-benchmark-1.json](contracts/issuer-redis-benchmark-1.json),
@@ -2439,15 +2439,15 @@ and unstarted Step 4 (`RED-01..RED-16`) / Step 5 (`--release` benchmarks).
     `cached_retry_b1_c1` / `b5_c1` (`125` each): R `1.393 ms` / `1.443 ms` (`3.52x` / `3.23x` vs S `4.501 ms` / `4.775 ms`).
   - **Lane B (separate 3-epoch 15-container E2E slice):** Both S and R delivered `15/15` acquisitions (`75` tokens),
     `15/15` cached retries, and `15/15` origin deliveries/spends (`SDK p50`: `352.23 ms` S vs `486.61 ms` R).
-  - **Resources & cleanup:** `issuer` cgroup peak `20.92–22.32 MiB` (S) vs `11.49–12.00 MiB` (R) plus `issuer-redis`
-    `14.43–22.09 MiB` cgroup peak (`used_memory_peak` `5.63–5.69 MiB`, `32 MiB noeviction`, `0` evictions); all `12`
+  - **Resources & cleanup:** `issuer` cgroup peak `20.92â€“22.32 MiB` (S) vs `11.49â€“12.00 MiB` (R) plus `issuer-redis`
+    `14.43â€“22.09 MiB` cgroup peak (`used_memory_peak` `5.63â€“5.69 MiB`, `32 MiB noeviction`, `0` evictions); all `12`
     owned prefixes cleaned (`0` containers/volumes/networks).
 - **Offline verification:** `check-issuer-redis-verifier-step5.mjs` (`22` checks PASS),
   `verify-issuer-redis-step5.mjs` (`PASS` on both Step 5 receipt and Baseline S receipt), preserved Step 3 & Step 4
   verifiers (`PASS`), `check-five-control.mjs`, `check-five-compose.mjs`, untouched `target/debug/` hashes, links/JSON/`git diff --check`/secret scan.
 - **Unchanged default & limits:** Default remains 14-container SQLite (`runtime_migration_implemented: false`, Step 6
   not started). Single laptop measurements without host power telemetry are not production SLO/capacity or cross-host HA proof.
-## 2026-12-14 — Issuer Redis Step 5 Interpretation & Verifier Follow-Up
+## 2026-12-14 â€” Issuer Redis Step 5 Interpretation & Verifier Follow-Up
 
 - **Reporting & documentation corrections (no benchmark rerun; original `39ff4cd` receipt & checksum
   `be000d0e5cdd4c799aa7b6fe2d931912588864d444f59a61255d7f7343920134` untouched):**
@@ -2472,7 +2472,7 @@ and unstarted Step 4 (`RED-01..RED-16`) / Step 5 (`--release` benchmarks).
   `verify-issuer-redis-step5.mjs` (`PASS` on unchanged `39ff4cd` receipt and Baseline S receipt),
   `esbuild` bundle test on `step5-lane-a-driver.mjs`, Step 3 & Step 4 verifiers, Control/Compose checks,
   and `git diff --check` all passed with no Docker/Rust rerun required.
-## 2026-12-14 — Issuer Redis Step 6 Final Checkout Integration & Acceptance
+## 2026-12-14 â€” Issuer Redis Step 6 Final Checkout Integration & Acceptance
 
 - **Unified release presenter & UI labels (`0f081e8`, `b908846`):**
   - Updated `product/scripts/serve-five-clients.mjs`, `product/control/index.html`, `product/control/control.js`,
@@ -2518,3 +2518,18 @@ and unstarted Step 4 (`RED-01..RED-16`) / Step 5 (`--release` benchmarks).
 - **Revised [DEMO_FLOW_DESIGN.md](docs/DEMO_FLOW_DESIGN.md) and [demo-flow-1.json](contracts/demo-flow-1.json) (`TF-DEMO-FLOW-1.1.0`, unimplemented):**
   - Added mixed-mode shared allocation & cross-mode uniqueness rules (`ACC-13`, `ACC-14`), explicit error/retry classification table preserving `retry: "none"` (`ACC-15`), explicit `pending_mutation`/fault/anchor issuer-restart verification (`ACC-10b`), immutable generation-specific `candidates/<id>/` + atomic `recovery-candidate.json` resumable staging (`ACC-11b`), honest pre-bind bearer voucher scope, and control-channel CSRF vs public/timeline redaction precision.
 - **Offline verification after follow-up edits:** JSON syntax/contract alignment, relative markdown links, `check-contracts.mjs`, `check-five-control.mjs`, `check-five-compose.mjs`, preserved Step 3-6 receipt verifiers, and `git diff --check` (Steps 2-6 remain unimplemented).
+
+## 2026-12-14 -- Demo-Flow Upgrade Step 2: Implementation, Live R/S Acceptance & UI Screenshots
+
+- **Step 2 deliverables implemented & committed (`bdea73a1d864d80608b8ce1cc81f88834d95eb9d`):**
+  - Protocol & codegen: [holder-v2.json](contracts/holder-v2.json), [holder-v2.schema.json](contracts/holder-v2.schema.json), [demo-flow-1.json](contracts/demo-flow-1.json) (`step_2: IMPLEMENTED`), [generate-contract-schema.py](scripts/generate-contract-schema.py), [validation.rs](rust/protocol/src/validation.rs), [demo_events.rs](rust/protocol/src/demo_events.rs), [models.rs](rust/protocol/src/models.rs), [protocol.ts](web/src/protocol.ts), [models.ts](web/src/models.ts), [demo-events.mjs](scripts/demo-events.mjs).
+  - Rust issuer & example-app: [schema.sql](rust/issuer/src/schema.sql), [storage.rs](rust/issuer/src/storage.rs), [separated.rs](rust/issuer/src/separated.rs), [ledger.rs](rust/issuer/src/ledger.rs), [redis_store.rs](rust/issuer/src/redis_store.rs), [register_voucher.lua](rust/issuer/src/lua/register_voucher.lua), [bind_reserve.lua](rust/issuer/src/lua/bind_reserve.lua), [signer.rs](rust/issuer/src/signer.rs), [server.rs](rust/issuer/src/server.rs), [example-app/src/server.rs](rust/example-app/src/server.rs).
+  - SDK, actor, controller, UI & docs: [sdk.ts](web/src/sdk.ts), [egress-client.mjs](scripts/egress-client.mjs), [five-client-controller.mjs](scripts/five-client-controller.mjs), [serve-five-clients.mjs](scripts/serve-five-clients.mjs), [index.html](control/index.html), [control.css](control/control.css), [control.js](control/control.js), [build-demo-flow.mjs](scripts/build-demo-flow.mjs), [check-demo-flow-step2.mjs](scripts/check-demo-flow-step2.mjs), [verify-demo-flow-step2.mjs](scripts/verify-demo-flow-step2.mjs), [check-demo-flow-step2-unit.mjs](scripts/check-demo-flow-step2-unit.mjs), [DEMO_FLOW_ACQUISITION.md](docs/DEMO_FLOW_ACQUISITION.md).
+- **Verified checks & clean-source acceptance receipt (`step2-demo-flow-receipt.json`):**
+  - Clean isolated release build (`node product/scripts/build-demo-flow.mjs` at `bdea73a1d864d80608b8ce1cc81f88834d95eb9d`, `executable_dirty: false`) and clean live acceptance (`node product/scripts/check-demo-flow-step2.mjs` -> `PASS`, receipt sha256 `3fecc61d24f73e9707af2de93c8c6b1bfe4f18144b64c952c92e0efd30bad3ca`):
+    - **Phase A (mixed accounting & mutation/retry checks):** `legacy_then_voucher_refused`, `voucher_then_legacy_refused`, `concurrent_mixed_single_grant`, `cross_mode_id_conflict`, `wrong_mode_endpoints_refused`, `exact_retries_preserved`, `stale_schema_refused` (`format_version=3` exit `78`), `response_loss_idempotent_voucher`, `response_loss_idempotent_bind`, `dependency_uncertain_retry_none_preserved`, and `redis_bind_partial_mutation_refused`.
+    - **Phase B (`live_r_15`, 15 Compose roles, Redis + Chrome `1440x900`):** `0` page errors, `0` horizontal overflow, SSE focus preserved on `#count`, `1. Get voucher` (`0` tokens / `0/0/0` arrivals/served/spends), `2. Get tokens` (`5` tokens / `0` extra charge), `Access(6)` (`5` delivered / `1` `NO_TOKEN`), repeat & alias refused (`ALLOWANCE_REFUSED`), `B` lazy auto-issue + redeem (`6/6/6`), `C` real `31s` expiry -> `410 EXPIRED` (`0` refund), real `60s` rollover (`B` old tokens `7/7/7`, `A` new Epoch-2 voucher, reload preserved), `E` holder protection `PASS` (`8/8/8`), `#stop` fenced & removed.
+    - **Phase C (`live_s_14`, 14 Compose roles, SQLite + Chrome `1440x900`):** `0` page errors, voucher-only `0/0/0`, `Get tokens` + `Access(1)` (`1/1/1`), `C` real `31s` expiry -> `410 EXPIRED` (`0` refund, `1` spend), `#stop` fenced & removed; zero Docker leftovers.
+  - Offline & preserved-artifact checks: `verify-demo-flow-step2.mjs --require-pass` (`PASS`), `check-contracts.mjs` (`139` passed), `check-five-control.mjs` (`69` passed), `check-five-compose.mjs` (`17` passed), `check-demo-flow-step2-unit.mjs` (`9` passed), `generate-contract-schema.py --check`, Cargo `fmt`/`clippy`/`test --workspace` (`0` failures; 10 Redis-daemon tests ignored in unit-only run), preserved Step 3-6 receipt verifiers (`PASS`), and `git diff --check`.
+  - Visual screenshots captured & inspected (`1440x900` in `product/evidence/demo-flow-step2-ui/`): `before-baseline-1440x900.png` and `after-{voucher-available,wallet-issued,refusal-access,voucher-expired}-1440x900.png`.
+- **Remaining limits & deferred work:** `human_visual_approval: false` (manual review by Krish pending); Steps 3-6 (cross-gateway concurrent same-token double-spend UI/routing, issuer restart & replay-loss recovery UI controls, timeline filters/autoscroll, final media/offline bundles, and `main` merge) are not started.
