@@ -244,7 +244,7 @@ mod local {
             }
 
             let fixture: Value =
-                serde_json::from_str(include_str!("../../../../fixtures/holder-v2-golden.json"))
+                serde_json::from_str(include_str!("../../../fixtures/holder-v2-golden.json"))
                     .unwrap();
             let mut policy: p::Policy =
                 serde_json::from_value(fixture["messages"]["Policy"].clone()).unwrap();
