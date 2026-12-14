@@ -17,7 +17,8 @@ export class FiveClientRuntime extends SeparatedRuntime {
     this.nativeBrowserProbe=options.nativeBrowserProbe===true;this.beforeActivate=options.beforeActivate;
     this.prefix=this.prefix.replace('t03','t04');this.volume=this.prefix+'-state';
     if(options.compose!==false)this.compose=new FiveCompose({prefix:this.prefix,root,docker});
-    this.replayLost=false;this.recovered=false;this.generationIndex=0;this.issuerRestartCount=0;this.replayLossCount=0;this.activeCandidateDir=null;this.generationHistory=[ ];
+    this.networks=[];this.clients=[];this.bundle='product/.runtime/'+this.prefix+'-client.mjs';
+    this.replayLost=false;this.recovered=false;this.generationIndex=0;this.issuerRestartCount=0;this.replayLossCount=0;this.activeCandidateDir=null;this.generationHistory=[];
     if(packaged)this.bundle='product/control/client-bundle.mjs';
   }
   async network(label,{internal=true}={}) {
