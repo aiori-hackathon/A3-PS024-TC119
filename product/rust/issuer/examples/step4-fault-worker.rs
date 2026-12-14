@@ -35,7 +35,13 @@ fn main() {
     let end = policy.window_end_ms;
     let authority = if managed {
         let a = Arc::new(Authority::default());
-        assert!(a.activate_until(Instant::now() + Duration::from_secs(120)));
+        assert!(a.activate());
+        let a_renew = a.clone();
+        std::thread::spawn(move || {
+            while a_renew.renew() {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        });
         Some(a)
     } else {
         None
