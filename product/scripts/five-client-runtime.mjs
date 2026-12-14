@@ -347,7 +347,7 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
     let alreadyActivated = marker.phase === 'ACTIVATED';
     if (!alreadyActivated && marker.phase === 'SERVICES_STARTED' && this.coordinator?.name?.includes(`-g${candGenIndex}`) && this.control) {
       const st = await this.control({ action: 'status' }).catch(() => null);
-      if (st?.state === 'ACTIVE' && alreadyStaged) {
+      if (st?.state === 'ACTIVE') {
         alreadyActivated = true;
         this.activeCandidateDir = candDir;
         this.generationIndex = candGenIndex;
@@ -369,6 +369,7 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
         await docker('stop', '--time', '2', n).catch(() => {});
         await docker('rm', '-f', '-v', n).catch(() => {});
       }
+      this.names = this.names.filter(x => !partialNames.includes(x));
       await removeSocketsAll();
 
       marker = { ...marker, phase: 'SERVICES_STARTED', services_started_at_ms: Date.now() };

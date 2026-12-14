@@ -105,7 +105,15 @@ const postAdmit=async(path,encodeKind,ackKind,descriptor)=>{
   if(!r.ok){
     let err;
     try{err=c.decode('Error',bytes);c.validateError(err,r.status);}
-    catch{throw new TokenForgeError('INVALID_RESPONSE','none');}
+    catch{
+      try{
+        const j=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+        if(j&&typeof j==='object'&&Object.keys(j).join(',')==='code'&&typeof j.code==='string'&&['INVALID_REQUEST','ACCESS_DENIED','SIGN_IN_REQUIRED','BUSY','EXPIRED','DEPENDENCY_UNCERTAIN'].includes(j.code)){
+          throw new TokenForgeError(j.code,'none');
+        }
+      }catch(e2){if(e2 instanceof TokenForgeError)throw e2;}
+      throw new TokenForgeError('INVALID_RESPONSE','none');
+    }
     throw new TokenForgeError(err.code,err.retry);
   }
   try{return c.decode(ackKind,bytes);}
@@ -144,7 +152,7 @@ async function command(op,input){
       &&!r.headers.has('access-control-allow-credentials')};
   }
   if(!configured)throw Error('not configured');
-  if(op==='status')return {...client.status};
+  if(op==='status')return {...client.status,generation_id:policy?.generation_id??null};
   if(op==='alias'){
     if(!input||Object.keys(input).join(',')!=='code'||client.status.available!==0)throw Error('invalid alias');
     client.dispose();await login(input.code);client=await createClient({policy,onEvent});return {configured:true};

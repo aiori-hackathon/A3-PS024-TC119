@@ -148,32 +148,36 @@ try {
   rtFix.seed.policy.window_end_ms = savedEnd;
   report.fixture_checks.horizon_exhaustion_refuses_recovery = true;
 
-  // 3. Pending issuance envelope resumes across clean issuer restart without extra quota or duplicate wallet insertion
+  // 3. Pending issuance envelope resumes across clean issuer restart without extra quota or duplicate wallet insertion (Client A = 11..11)
+  const remPend = policyEpochRemainingMs(rtFix.seed.policy).epochRemainingMs;
+  if (remPend < 30000) await sleep(remPend + 300);
   const allocOf = async rt => JSON.parse((await docker('run', '--rm', ...common(), ...rt.bin(), ...rt.sub('config', '/config', true),
     ...rt.sub('state', '/state'), ...(rt.issuerStorage === 'redis' ? rt.sub('issuer-redis', '/issuer-redis') : []),
-    rt.binariesDir ? 'tokenforge-product-toolchain:rust-1.89.0' : 'tokenforge-product-toolchain:rust-1.89.0',
+    'tokenforge-product-toolchain:rust-1.89.0',
     '/binaries/examples/separated-fixture', 'allocation', ...rt.storageArgs())).stdout);
-  assert.equal((await rtFix.clients[1].call('get-voucher')).accepted, true);
-  await rtFix.clients[1].call('drop-next-bind-response');
-  const bindLoss = await rtFix.clients[1].call('get-tokens');
+  assert.equal((await rtFix.clients[0].call('get-voucher')).accepted, true);
+  await rtFix.clients[0].call('drop-next-bind-response');
+  const bindLoss = await rtFix.clients[0].call('get-tokens');
   assert.equal(bindLoss.accepted, false);
   assert.equal(bindLoss.reason, 'TRANSPORT_UNCERTAIN');
   assert.equal(bindLoss.retry, 'same-issuance');
+  await rtFix.killIssuer();
   const allocBeforeRestart = await allocOf(rtFix);
   assert.equal(allocBeforeRestart.allocated, 5);
-  await rtFix.killIssuer();
   const cleanRestart = await rtFix.restartIssuer();
   assert.equal(cleanRestart.status.issuer_available, true);
-  const bindResume = await rtFix.clients[1].call('get-tokens');
+  const bindResume = await rtFix.clients[0].call('get-tokens');
   assert.equal(bindResume.accepted, true);
   assert.equal(bindResume.count, 5);
-  assert.equal((await rtFix.clients[1].call('status')).available, 5);
+  assert.equal((await rtFix.clients[0].call('status')).available, 5);
+  await rtFix.killIssuer();
   const allocAfterResume = await allocOf(rtFix);
   assert.equal(allocAfterResume.allocated, 5);
+  assert.equal((await rtFix.restartIssuer()).status.issuer_available, true);
   report.fixture_checks.pending_issuance_resumes_across_issuer_restart_without_extra_quota = true;
 
-  // 4. Client A gets an unbound voucher on G1 before recovery (for 410 test on G2/G3)
-  assert.equal((await rtFix.clients[0].call('get-voucher')).accepted, true);
+  // 4. Client C gets an unbound voucher on G1 before recovery (for 410 test on G2/G3)
+  assert.equal((await rtFix.clients[2].call('get-voucher')).accepted, true);
 
   // 5. Reconciled recovery across seed-select, prepare, ledger-stage, partial-start, activation-before-marker, partial-adopt
   await assert.rejects(() => rtFix.recoverGeneration({ faultInject: 'after-seed-select' }), /INJECTED_INTERRUPTION_AFTER_SEED_SELECT/);
@@ -197,7 +201,7 @@ try {
   report.fixture_checks.repeated_g1_g2_g3_unique_candidate_paths = true;
 
   // 7. Old-voucher 410 GENERATION_RETIRED vs canonical wrong-service / unknown-generation / malformed -> 400 INVALID_REQUEST
-  const retiredCheck = await rtFix.clients[0].call('test-retired');
+  const retiredCheck = await rtFix.clients[2].call('test-retired');
   assert.equal(retiredCheck.old_voucher?.status, 410);
   assert.equal(retiredCheck.old_voucher?.code, 'GENERATION_RETIRED');
   const runCanonicalNegBind = async (rt, tagName) => {
@@ -238,8 +242,8 @@ console.log(JSON.stringify({ ok: true }));
   // 8. Natural quota rollover after recovery restores allowance on G3
   const remRoll = policyEpochRemainingMs(rtFix.seed.policy).epochRemainingMs;
   if (remRoll < 59500) await sleep(remRoll + 300);
-  const postRolloverB = await rtFix.clients[1].call('get-voucher');
-  assert.equal(postRolloverB.accepted, true);
+  const postRolloverA = await rtFix.clients[0].call('get-voucher');
+  assert.equal(postRolloverA.accepted, true);
   report.fixture_checks.natural_quota_rollover_after_recovery_restores_allowance = true;
 
   // 9. Issuer fault refuses restart & issuer history loss refuses recovery
@@ -308,7 +312,7 @@ console.log(JSON.stringify({ ok: true }));
 
       const dOutageAcquire = await ctrl.runtime.clients[3].call('get-voucher');
       assert.equal(dOutageAcquire.accepted, false);
-      assert.ok(['DEPENDENCY_UNCERTAIN', 'TRANSPORT_UNCERTAIN', 'ADMISSION_DENIED', 'UNAVAILABLE'].includes(dOutageAcquire.reason));
+      assert.ok(['DEPENDENCY_UNCERTAIN', 'TRANSPORT_UNCERTAIN', 'ADMISSION_DENIED', 'BUSY', 'UNAVAILABLE'].includes(dOutageAcquire.reason), 'unexpected outage reason: ' + dOutageAcquire.reason);
 
       await page.click('#recovery-panel summary');
       await clickAction(page, '#restart-issuer', 45000);
@@ -488,6 +492,7 @@ console.log(JSON.stringify({ ok: true }));
   report.state = 'PASS';
   validateStep4Report(report, { requirePass: true });
 } catch (error) {
+  if (allowDirty) console.error(error?.stack ?? error);
   report.state = 'FAIL';
   report.elapsed_ms = Math.round(performance.now() - runStart);
   report.failure = { stage, reason: String(error?.code || error?.message || 'step4-check-failed').slice(0, 120) };

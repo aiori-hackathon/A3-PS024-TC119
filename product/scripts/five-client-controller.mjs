@@ -196,7 +196,7 @@ export class FiveClientController {
       const anyAccepted=res.spent_token?.delivered===true||res.unspent_token?.delivered===true||res.old_voucher?.delivered===true;
       const positiveEffect=Boolean(deltas&&(deltas.spends>0||deltas.origin_arrivals>0||deltas.origin_served>0));
       const zeroEffect=Boolean(deltas&&deltas.spends===0&&deltas.origin_arrivals===0&&deltas.origin_served===0);
-      const refusalCodes=['ACCESS_DENIED','ALREADY_SPENT','EXPIRED','GENERATION_RETIRED'];
+      const refusalCodes=['ACCESS_DENIED','ALREADY_SPENT','EXPIRED','GENERATION_RETIRED','INVALID_REQUEST'];
       const spentOk=!res.has_spent||Boolean(res.spent_token&&!res.spent_token.delivered&&!res.spent_token.transport_error&&res.spent_token.refused===true&&res.spent_token.status!==null&&refusalCodes.includes(res.spent_token.code));
       const unspentOk=!res.has_unspent||Boolean(res.unspent_token&&res.unspent_token.stage==='nonce'&&!res.unspent_token.delivered&&!res.unspent_token.transport_error&&res.unspent_token.refused===true&&res.unspent_token.status!==null&&refusalCodes.includes(res.unspent_token.code));
       const voucherOk=!res.has_voucher||Boolean(res.old_voucher&&!res.old_voucher.delivered&&!res.old_voucher.transport_error&&res.old_voucher.refused===true&&res.old_voucher.status===410&&res.old_voucher.code==='GENERATION_RETIRED');

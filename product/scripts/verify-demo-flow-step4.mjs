@@ -101,7 +101,7 @@ function validateModeStep4V2(m, backend, roleCount, label) {
   exact(ir.outage_acquisition_refusal, ['accepted', 'reason', 'retry', 'admission_status'], `${label}.outage_acquisition_refusal`);
   assert.equal(ir.outage_acquisition_refusal.accepted, false);
   assert.notEqual(ir.outage_acquisition_refusal.reason, 'VOUCHER_ACQUIRED');
-  assert.ok(['DEPENDENCY_UNCERTAIN', 'TRANSPORT_UNCERTAIN', 'ADMISSION_DENIED', 'UNAVAILABLE'].includes(ir.outage_acquisition_refusal.reason));
+  assert.ok(['DEPENDENCY_UNCERTAIN', 'TRANSPORT_UNCERTAIN', 'ADMISSION_DENIED', 'BUSY', 'UNAVAILABLE'].includes(ir.outage_acquisition_refusal.reason));
   assert.ok(['none', 'same-issuance'].includes(ir.outage_acquisition_refusal.retry));
 
   validateIdentityShape(ir.before_identity, backend, `${label}.before_identity`);

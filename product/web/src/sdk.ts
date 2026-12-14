@@ -411,7 +411,7 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
       try{
         const err=c.decode<WireError>('Error',bytes);
         c.validateError(err,response.status);
-        const refused=['ACCESS_DENIED','ALREADY_SPENT','EXPIRED','GENERATION_RETIRED'].includes(err.code);
+        const refused=['ACCESS_DENIED','ALREADY_SPENT','EXPIRED','GENERATION_RETIRED','INVALID_REQUEST'].includes(err.code);
         return {status:response.status,code:err.code,delivered:false,refused,transport_error:false};
       }catch{
         return {status:response.status,code:'INVALID_RESPONSE',delivered:false,refused:false,transport_error:false};
