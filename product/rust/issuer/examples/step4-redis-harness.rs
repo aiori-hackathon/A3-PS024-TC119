@@ -306,8 +306,17 @@ mod local {
             let cfg = StorageConfig::Redis {
                 socket: issuer_redis.clone(),
             };
-            let ledger = Ledger::create_with_backend(&root.join("state"), &policy, &cfg, now)
+            let mut ledger = Ledger::create_with_backend(&root.join("state"), &policy, &cfg, now)
                 .expect("create redis ledger");
+            if managed {
+                let ctx = fs::read(root.join("gateway-secrets/context.key")).unwrap();
+                let non = fs::read(root.join("gateway-secrets/nonce.key")).unwrap();
+                ledger.stage_initial(&ctx, &non, now).unwrap();
+                ledger.enable_separated().unwrap();
+                ledger
+                    .activate_separated(&"11".repeat(16), &"22".repeat(32), now)
+                    .unwrap();
+            }
             drop(ledger);
 
             let replay_redis = PathBuf::from(

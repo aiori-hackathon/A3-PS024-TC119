@@ -93,13 +93,25 @@ fn main() {
     .unwrap();
 
     let cfg = StorageConfig::Redis { socket: redis_sock };
-    let issuer = match Issuer::open_with_backend(
-        &root.join("state"),
-        &policy,
-        &root.join("secrets/issuer-key.der"),
-        &cfg,
-        server::now().unwrap(),
-    ) {
+    let now = server::now().unwrap();
+    let issuer = match if let Some(auth) = authority.clone() {
+        Issuer::open_separated_with_backend(
+            &root.join("state"),
+            &policy,
+            &root.join("secrets/issuer-key.der"),
+            &cfg,
+            now,
+            auth,
+        )
+    } else {
+        Issuer::open_with_backend(
+            &root.join("state"),
+            &policy,
+            &root.join("secrets/issuer-key.der"),
+            &cfg,
+            now,
+        )
+    } {
         Ok(issuer) => issuer,
         Err(_) => {
             eprintln!("fault-worker-startup-refused");
