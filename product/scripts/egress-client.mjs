@@ -46,19 +46,21 @@ export class ProxyAgent extends Agent{
   }
 }
 
-export function createProxyFetch({proxyHost='proxy',proxyPort=8080,targetPort=8443,getCa=()=>ca,getTestSni=()=>testSni,onAnonymousCredential=()=>{anonymousCredentials++;},onTlsVerified=()=>{tlsVerified++;},onResponse=()=>{}}={}){
+export function createProxyFetch({proxyHost='proxy',proxyPort=8080,targetPort=8443,slotPort=null,getCa=()=>ca,getTestSni=()=>testSni,onAnonymousCredential=()=>{anonymousCredentials++;},onTlsVerified=()=>{tlsVerified++;},onResponse=()=>{}}={}){
+  const effectivePort=slotPort??targetPort;
   return async function throughProxy(url,options={}){
     const u=new URL(url);if(u.protocol!=='https:'||!allowed.has(u.host)||u.username||u.password||u.hash)throw Error('unapproved request');
+    if(slotPort!==null&&(![8444,8445].includes(slotPort)||u.host!=='gateway.localhost:8443'))throw Error('unapproved race authority');
     if(options.redirect&&options.redirect!=='error')throw Error('redirect policy refused');
     const headers=new Headers(options.headers);headers.set('host',u.host);headers.set('origin','https://app.localhost:8443');headers.set('connection','close');
     if(u.hostname!=='app.localhost'&&(headers.has('cookie')||headers.has('authorization'))){onAnonymousCredential();throw Error('identity on anonymous route');}
     const body=options.body===undefined?undefined:typeof options.body==='string'?Buffer.from(options.body):Buffer.from(options.body);
     if(body){if(body.length>65536)throw Error('request bound');headers.set('content-length',String(body.length));}
     if(options.signal?.aborted)throw Object.assign(Error('proxy transport unavailable'),{code:'TRANSPORT_UNAVAILABLE'});
-    const agent=new ProxyAgent({keepAlive:false,maxSockets:1,proxyHost,proxyPort,targetPort,getCa,getTestSni,onTlsVerified});
+    const agent=new ProxyAgent({keepAlive:false,maxSockets:1,proxyHost,proxyPort,targetPort:effectivePort,getCa,getTestSni,onTlsVerified});
     try{return await new Promise((resolvePromise,reject)=>{
       let settled=false;const fail=error=>{if(settled)return;settled=true;reject(Object.assign(Error('proxy transport unavailable'),{code:['UNTRUSTED_CA','SNI_REJECTED'].includes(error?.code)?error.code:'TRANSPORT_UNAVAILABLE'}));};
-      const req=httpsRequest({hostname:u.hostname,port:targetPort,servername:u.hostname,path:u.pathname+u.search,method:options.method??'GET',agent,headers:Object.fromEntries(headers),signal:options.signal},r=>{
+      const req=httpsRequest({hostname:u.hostname,port:effectivePort,servername:u.hostname,path:u.pathname+u.search,method:options.method??'GET',agent,headers:Object.fromEntries(headers),signal:options.signal},r=>{
         if(r.statusCode>=300&&r.statusCode<400){req.destroy();fail();return;}
         let size=0;const chunks=[];r.on('data',b=>{size+=b.length;if(size>65536)req.destroy();else chunks.push(b);});r.on('error',fail);r.on('close',()=>{if(!settled&&!r.complete)fail();});
         r.on('end',()=>{if(settled)return;settled=true;const h=new Headers();for(const [k,v] of Object.entries(r.headers))if(v!==undefined)h.set(k,Array.isArray(v)?v.join(', '):v);
@@ -69,14 +71,17 @@ export function createProxyFetch({proxyHost='proxy',proxyPort=8080,targetPort=84
   };
 }
 
-const throughProxy=createProxyFetch({onResponse:({egress,gateway,path,status})=>{
+const recordResponse=({egress,gateway,path,status})=>{
   if(typeof egress==='string'&&/^\d{1,3}(\.\d{1,3}){3}$/.test(egress)&&egressPeers.size<4)egressPeers.add(egress);
   if(['a','b'].includes(gateway))gatewayPeers.add(gateway);
   if(status===200&&['a','b'].includes(gateway)){
     if(path==='/v2/holder/nonce')nonceGateway=gateway;
     if(path==='/v2/holder/redeem'){gatewayDeliveries[gateway]++;if(nonceGateway&&nonceGateway!==gateway)crossGatewayReads++;}
   }
-}});
+};
+const throughProxy=createProxyFetch({onResponse:recordResponse});
+const fetchSlotA=createProxyFetch({slotPort:8444,onResponse:recordResponse});
+const fetchSlotB=createProxyFetch({slotPort:8445,onResponse:recordResponse});
 const app=path=>'https://app.localhost:8443'+path;
 async function login(code){
   const r=await fetch(app('/app/login'),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code}),redirect:'error'});
@@ -142,7 +147,16 @@ async function command(op,input){
     catch(error){return {delivered:false,remaining:client.status.available,reason:error instanceof TokenForgeError&&['WALLET_EMPTY','VOUCHER_EXPIRED','NO_VOUCHER','EXPIRED','ACCESS_DENIED','ALREADY_SPENT','GENERATION_RETIRED','DEPENDENCY_UNCERTAIN','RESOURCE_OUTCOME_UNCERTAIN'].includes(error.code)?error.code:'UNAVAILABLE'};}
   }
   if(op==='holder-check'){
-    try{return {refused:await client.checkHolderProof()==='EXPECTED_PROOF_REFUSAL'};}catch{return {refused:false};}
+    try{return {refused:await client.checkHolderProof()==='EXPECTED_PROOF_REFUSAL',reason:null};}
+    catch(error){return {refused:false,reason:error instanceof TokenForgeError?error.code:'UNAVAILABLE'};}
+  }
+  if(op==='same-token-race'){
+    try{
+      const result=await client.raceSameToken({fetchA:fetchSlotA,fetchB:fetchSlotB});
+      return {ok:true,a:result.a,b:result.b,remaining:result.remaining,reason:null};
+    }catch(error){
+      return {ok:false,a:null,b:null,remaining:client.status.available,reason:error instanceof TokenForgeError?error.code:'UNAVAILABLE'};
+    }
   }
   if(op==='path-stats')return {egress_peers:[...egressPeers],gateway_peers:[...gatewayPeers].sort(),gateway_deliveries:{...gatewayDeliveries},cross_gateway_reads:crossGatewayReads};
   if(op==='get-voucher'){

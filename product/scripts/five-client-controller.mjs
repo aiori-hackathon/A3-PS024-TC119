@@ -9,7 +9,7 @@ export function validateAction(value){
   if(!value||typeof value!=='object'||Array.isArray(value))throw new ControlError('INVALID_ACTION');
   const keys=Object.keys(value).sort().join(',');
   if(['start','stop','observe','holder-check'].includes(value.action)&&keys==='action')return value;
-  if(['acquire','get-voucher','get-tokens'].includes(value.action)&&keys==='action,client'&&labels.includes(value.client))return value;
+  if(['acquire','get-voucher','get-tokens','same-token-race'].includes(value.action)&&keys==='action,client'&&labels.includes(value.client))return value;
   if(value.action==='alias'&&keys==='action,client'&&value.client==='A')return value;
   if(value.action==='access'&&keys==='action,client,count'&&labels.includes(value.client)&&Number.isInteger(value.count)&&value.count>=1&&value.count<=51)return value;
   throw new ControlError('INVALID_ACTION');
@@ -22,7 +22,7 @@ export class FiveClientController {
     this.clients=labels.map(emptyClient);this.events=[];this.observation=null;this.members=null;this.runtime=null;
     this.policy=null;this.observedAt=null;this.last=null;this.job=Promise.resolve();this.sequence=0;this.run=null;
     this.cleanup={fence:false,removed:false};
-    this.resource=null;this.holderCheck=null;
+    this.resource=null;this.holderCheck=null;this.raceResult=null;
     this.listeners=new Set();this.diagnostics=Promise.resolve();this.observing=false;this.diagnosticsAgain=false;
   }
   subscribe(listener){this.listeners.add(listener);return ()=>this.listeners.delete(listener);}
@@ -36,14 +36,14 @@ export class FiveClientController {
     const expired=this.policy&&this.now()>=this.policy.end&&['RUNNING','FENCED'].includes(this.phase);
     return structuredClone({phase:expired&&this.phase==='RUNNING'?'EXPIRED':this.phase,busy:this.busy,operation:this.operation,
       run:this.run,server_now:this.now(),policy:this.policy,clients:this.clients.map(c=>expired?{...c,available:c.available===null?null:0,state:c.state==='unavailable'?'unavailable':'expired'}:{...c,available:c.available!==null&&c.token_expiries_ms?c.token_expiries_ms.filter(t=>t>this.now()).length:c.available}),
-      observation:this.observation,observed_at:this.observedAt,members:this.members,events:this.events,last:this.last,cleanup:this.cleanup,resource:this.resource,holder_check:this.holderCheck,compose_project:this.runtime?.compose?this.run:null,issuer_storage:this.issuerStorage});
+      observation:this.observation,observed_at:this.observedAt,members:this.members,events:this.events,last:this.last,cleanup:this.cleanup,resource:this.resource,holder_check:this.holderCheck,race_result:this.raceResult,compose_project:this.runtime?.compose?this.run:null,issuer_storage:this.issuerStorage});
   }
   submit(input){
     const action=validateAction(input);if(this.busy)throw new ControlError('ACTION_IN_PROGRESS',409);
     if(action.action==='start'&&this.started)throw new ControlError('RUN_ALREADY_CREATED',409);
     if(action.action==='stop'&&(!this.runtime||this.phase==='STOPPED'||this.cleanup.removed))throw new ControlError('NO_ACTIVE_RUN',409);
     if(!['start','stop'].includes(action.action)&&!['RUNNING','FENCED'].includes(this.phase))throw new ControlError('RUN_NOT_AVAILABLE',409);
-    if(['acquire','get-voucher','get-tokens','access','alias','holder-check'].includes(action.action)&&(this.phase!=='RUNNING'||this.now()>=this.policy.end))throw new ControlError('ALLOWANCE_CLOSED',409);
+    if(['acquire','get-voucher','get-tokens','access','alias','holder-check','same-token-race'].includes(action.action)&&(this.phase!=='RUNNING'||this.now()>=this.policy.end))throw new ControlError('ALLOWANCE_CLOSED',409);
     if(action.action==='alias'&&this.snapshot().clients[0].available!==0)throw new ControlError('ALIAS_REQUIRES_EMPTY_A',409);
     this.busy=true;const operation=++this.operation;this.changed();
     this.job=this.execute(action).catch(()=>{
@@ -123,26 +123,79 @@ export class FiveClientController {
       await this.clientStatus(4);
       if(this.clients[4].available===0){
         if(this.clients[4].voucher?.state!=='AVAILABLE'){
+          this.event('get-voucher','E','STARTED');
           const v=await this.call(4,'get-voucher');
-          if(!v.accepted){this.holderCheck.state='UNAVAILABLE';this.event(action,'E',v.reason==='DEPENDENCY_UNCERTAIN'&&v.retry==='none'?'TERMINAL_STORE_FAULT':'ALLOWANCE_REFUSED');return;}
+          const vEvt=v.accepted?'VOUCHER_ACQUIRED':v.reason==='DEPENDENCY_UNCERTAIN'&&v.retry==='none'?'TERMINAL_STORE_FAULT':'ALLOWANCE_REFUSED';
+          this.event('get-voucher','E',vEvt);await this.clientStatus(4);
+          if(!v.accepted){this.holderCheck.state='UNAVAILABLE';this.changed();return;}
         }
+        this.event('get-tokens','E','STARTED');
         const t=await this.call(4,'get-tokens');
-        if(!t.accepted){this.holderCheck.state='UNAVAILABLE';this.event(action,'E',t.reason==='EXPIRED'?'EXPIRED':'ISSUANCE_REFUSED');return;}
+        const tEvt=t.accepted?'TOKENS_ISSUED':t.reason==='EXPIRED'?'EXPIRED':'ISSUANCE_REFUSED';
+        this.event('get-tokens','E',tEvt);await this.clientStatus(4);
+        if(!t.accepted){this.holderCheck.state='UNAVAILABLE';this.changed();return;}
       }
       await this.diagnostics;await this.observe();
       const before=this.observation;
       if(!before){this.holderCheck.state='INCONCLUSIVE';this.event(action,'E','OBSERVATION_UNAVAILABLE');return;}
-      const probe=await this.call(4,'holder-check');await this.observe();const after=this.observation;
+      this.event(action,'E','STARTED');
+      const probe=await this.call(4,'holder-check');await this.observe();const after=this.observation;await this.clientStatus(4);
+      const probeViolated=probe.reason==='PROOF_CHECK_UNEXPECTED_ACCEPTANCE'||(after&&(after.origin_arrivals!==before.origin_arrivals||after.spends!==before.spends));
       const unchanged=after&&after.origin_arrivals===before.origin_arrivals&&after.spends===before.spends;
-      this.holderCheck.probe=probe.refused&&unchanged?'REFUSED_WITHOUT_SPEND':'INCONCLUSIVE';this.changed();
+      this.holderCheck.probe=probeViolated?'INVARIANT_VIOLATION':probe.refused&&unchanged?'REFUSED_WITHOUT_SPEND':'INCONCLUSIVE';this.changed();
+      if(probeViolated){this.holderCheck.state='FAIL';this.event(action,'E','HOLDER_CHECK_FAILED');return;}
       if(!probe.refused||!unchanged){this.holderCheck.state='INCONCLUSIVE';this.event(action,'E','HOLDER_CHECK_INCONCLUSIVE');return;}
-      const owner=await this.call(4,'try-read');await this.observe();const final=this.observation;
+      const owner=await this.call(4,'try-read');await this.observe();const final=this.observation;await this.clientStatus(4);
+      const ownerViolated=final&&(final.origin_arrivals>after.origin_arrivals+1||final.spends>after.spends+1);
       const delivered=owner.delivered&&final&&final.origin_arrivals===after.origin_arrivals+1&&final.origin_served===after.origin_served+1&&final.spends===after.spends+1;
-      if(owner.delivered)this.clients[4].delivered++;
-      this.holderCheck.owner=delivered?'DELIVERED':'INCONCLUSIVE';this.holderCheck.state=delivered?'PASS':'INCONCLUSIVE';
+      const claimOnceOriginUncertain=!owner.delivered&&final&&final.spends===after.spends+1&&final.origin_served===after.origin_served;
+      if(owner.delivered)this.clients[4].delivered++;else if(claimOnceOriginUncertain)this.clients[4].uncertain++;else this.clients[4].refused++;
+      this.holderCheck.owner=ownerViolated?'INVARIANT_VIOLATION':delivered?'DELIVERED':claimOnceOriginUncertain?'CLAIM_ONCE_ORIGIN_UNCERTAIN':'INCONCLUSIVE';
+      this.holderCheck.state=ownerViolated?'FAIL':delivered?'PASS':claimOnceOriginUncertain?'CLAIM_ONCE_ORIGIN_UNCERTAIN':'INCONCLUSIVE';
       this.holderCheck.evidence={before,after_probe:after,after_owner:final};
       if(owner.delivered)this.received('E',owner);
-      this.event(action,'E',delivered?'HOLDER_CHECK_PASSED':'HOLDER_CHECK_INCONCLUSIVE');return;
+      this.event(action,'E',ownerViolated?'HOLDER_CHECK_FAILED':delivered?'HOLDER_CHECK_PASSED':claimOnceOriginUncertain?'CLAIM_ONCE_ORIGIN_UNCERTAIN':'HOLDER_CHECK_INCONCLUSIVE');return;
+    }
+    if(action==='same-token-race'){
+      const index=labels.indexOf(label),c=this.clients[index];
+      this.raceResult={state:'RUNNING',client:label,a:null,b:null,deltas:null};this.changed();
+      await this.clientStatus(index);
+      if(c.available===0){
+        if(c.voucher?.state!=='AVAILABLE'){
+          this.event('get-voucher',label,'STARTED');
+          const v=await this.call(index,'get-voucher');
+          const vEvt=v.accepted?'VOUCHER_ACQUIRED':v.reason==='DEPENDENCY_UNCERTAIN'&&v.retry==='none'?'TERMINAL_STORE_FAULT':'ALLOWANCE_REFUSED';
+          this.event('get-voucher',label,vEvt);await this.clientStatus(index);
+          if(!v.accepted){this.raceResult={state:'UNAVAILABLE',client:label,a:null,b:null,deltas:null,reason:vEvt};this.changed();return;}
+        }
+        this.event('get-tokens',label,'STARTED');
+        const t=await this.call(index,'get-tokens');
+        const tEvt=t.accepted?'TOKENS_ISSUED':t.reason==='EXPIRED'?'EXPIRED':'ISSUANCE_REFUSED';
+        this.event('get-tokens',label,tEvt);await this.clientStatus(index);
+        if(!t.accepted){this.raceResult={state:'UNAVAILABLE',client:label,a:null,b:null,deltas:null,reason:tEvt};this.changed();return;}
+      }
+      await this.diagnostics;await this.observe();
+      const before=this.observation;
+      if(!before){this.raceResult={state:'INCONCLUSIVE',client:label,a:null,b:null,deltas:null,reason:'OBSERVATION_UNAVAILABLE'};this.event(action,label,'OBSERVATION_UNAVAILABLE');return;}
+      this.event(action,label,'RACE_DISPATCHED');
+      const race=await this.call(index,'same-token-race');
+      await this.observe();const after=this.observation;await this.clientStatus(index);
+      const deltas=after?{spends:after.spends-before.spends,origin_arrivals:after.origin_arrivals-before.origin_arrivals,origin_served:after.origin_served-before.origin_served}:null;
+      const aSummary=race.a?{status:race.a.status,gateway:race.a.gateway,delivered:race.a.delivered,code:race.a.code}:null;
+      const bSummary=race.b?{status:race.b.status,gateway:race.b.gateway,delivered:race.b.delivered,code:race.b.code}:null;
+      const bothRouted=race.ok&&race.a?.gateway==='a'&&race.b?.gateway==='b';
+      const winners=race.ok?[race.a,race.b].filter(x=>x?.delivered):[];
+      const spentRefusals=race.ok?[race.a,race.b].filter(x=>x&&!x.delivered&&x.code==='ALREADY_SPENT'):[];
+      let state='INCONCLUSIVE',evt='RACE_INCONCLUSIVE';
+      if(!race.ok){state='UNAVAILABLE';evt=race.reason??'RACE_INCONCLUSIVE';}
+      else if(winners.length>1||(deltas&&(deltas.spends>1||deltas.origin_arrivals>1))){state='FAIL';evt='RACE_DUPLICATE_CLAIM';}
+      else if(bothRouted&&winners.length===1&&spentRefusals.length===1&&deltas&&deltas.spends===1&&deltas.origin_arrivals===1&&deltas.origin_served===1){
+        state='PASS';evt='RACE_SINGLE_CLAIM';c.delivered++;c.refused++;this.received(label,{resource:winners[0].resource});
+      }else if(bothRouted&&deltas&&deltas.spends===1&&winners.length===0&&spentRefusals.length===1){
+        state='CLAIM_ONCE_ORIGIN_UNCERTAIN';evt='CLAIM_ONCE_ORIGIN_UNCERTAIN';c.uncertain++;c.refused++;
+      }
+      this.raceResult={state,client:label,a:aSummary,b:bSummary,deltas,before,after};
+      this.event(action,label,evt);return;
     }
     const index=labels.indexOf(label),actor=this.runtime.clients[index],c=this.clients[index];
     this.event(action,label,'STARTED');

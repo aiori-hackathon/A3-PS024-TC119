@@ -16,7 +16,15 @@ const explain={
   ALIAS_READY_SAME_PRINCIPAL:'A’s fresh alias wallet is ready; its principal allowance is unchanged.',
   STOPPED:'Services stopped and owned lab resources removed. Restart the controller for a new synthetic lab service.',
   AUTHORITY_CLOSED:'Authorization is closed; inspect service status.',
-  ISSUANCE_UNCERTAIN:'Issuance outcome uncertain. Retry only the retained operation when available.'
+  ISSUANCE_UNCERTAIN:'Issuance outcome uncertain. Retry only the retained operation when available.',
+  HOLDER_CHECK_PASSED:'Holder protection verified: Thief refused -> Owner accepted.',
+  HOLDER_CHECK_FAILED:'Holder protection FAILED: invariant violation detected.',
+  HOLDER_CHECK_INCONCLUSIVE:'Holder protection inconclusive; inspect observations.',
+  RACE_DISPATCHED:'Concurrent same-token redemption dispatched to Gateway A and Gateway B…',
+  RACE_SINGLE_CLAIM:'Same-token race verified: 1 claim delivered, 1 ALREADY_SPENT refused.',
+  RACE_DUPLICATE_CLAIM:'Same-token race FAILED: duplicate claim or arrival observed.',
+  CLAIM_ONCE_ORIGIN_UNCERTAIN:'Claim succeeded once in Redis, but origin delivery was uncertain.',
+  RACE_INCONCLUSIVE:'Same-token race inconclusive; inspect gateway and observation counters.'
 };
 function text(tag,value,className){const el=document.createElement(tag);el.textContent=value;if(className)el.className=className;return el;}
 async function api(path,options={}){const r=await fetch(path,{...options,cache:'no-store',credentials:'same-origin'});const data=await r.json();if(!r.ok)throw Error(data.error??'CONTROL_UNAVAILABLE');return data;}
@@ -67,6 +75,8 @@ function syncSelectedControls(){
   $('voucher-hint').textContent=v?.state==='PENDING_ADMISSION'?'Pending admission response retained for exact retry.':availVoucher?'Voucher AVAILABLE — click 2. Get tokens or 3. Access resource.':'Admission authorization only · 0 tokens · 30s deadline';
   $('tokens-hint').textContent=expVoucher&&!availVoucher?'Expired voucher retained: sends real BindIssueRequest to prove 410 EXPIRED.':boundPending?'Pending batch retained for exact idempotent retry.':'Gateway prepare + P-256 keys + bind/issue · 0 extra quota';
   $('access').disabled=!live||c?.state==='unavailable';
+  $('same-token-race').disabled=!live||c?.state==='unavailable';
+  $('race-scope').textContent='Client '+label+': concurrent redeem of one valid token across Gateway A (:8444) and Gateway B (:8445) with distinct nonces and proofs.';
 }
 function render(s){if(snapshot&&s.revision<snapshot.revision)return;snapshot=s;csrf=s.csrf;delta=s.server_now-Date.now();$('phase').textContent=s.phase+(s.busy?' · working':'');
   $('start').disabled=!streamHealthy||s.phase!=='IDLE'||s.busy;$('stop').disabled=!streamHealthy||['IDLE','STOPPED'].includes(s.phase)||s.busy||s.cleanup.removed;
@@ -81,7 +91,12 @@ function render(s){if(snapshot&&s.revision<snapshot.revision)return;snapshot=s;c
   const isRedis=s.issuer_storage==='redis';
   if($('backend-mode'))$('backend-mode').textContent='Issuer backend: '+(isRedis?'separate memory-only Redis (15 roles · terminal closure on store loss · one active issuer)':'durable SQLite WAL/FULL (14 roles · intact-ledger recovery · one active issuer)');
   if($('topology-summary'))$('topology-summary').textContent='Five SDK containers · one proxy · separate issuer and resource · two Rust gateways · shared replay Redis · '+(isRedis?'separate issuer Redis':'issuer SQLite');
-  $('holder-result').textContent=hc?hc.state+'\nUnrelated key: '+(hc.probe??'pending')+'\nOwner: '+(hc.owner??'pending')+(hc.evidence?'\n\nOrigin arrivals / spends\nBefore: '+hc.evidence.before.origin_arrivals+' / '+hc.evidence.before.spends+'\nAfter probe: '+hc.evidence.after_probe.origin_arrivals+' / '+hc.evidence.after_probe.spends+'\nAfter owner: '+(hc.evidence.after_owner?.origin_arrivals??'?')+' / '+(hc.evidence.after_owner?.spends??'?'):''):'Ready when services are running.';
+  $('holder-result').textContent=hc?(hc.state==='PASS'?'PASS · Thief refused -> Owner accepted':hc.state)+'\nUnrelated key: '+(hc.probe??'pending')+'\nOwner: '+(hc.owner??'pending')+(hc.evidence?'\n\nOrigin arrivals / spends\nBefore: '+hc.evidence.before.origin_arrivals+' / '+hc.evidence.before.spends+'\nAfter probe: '+hc.evidence.after_probe.origin_arrivals+' / '+hc.evidence.after_probe.spends+'\nAfter owner: '+(hc.evidence.after_owner?.origin_arrivals??'?')+' / '+(hc.evidence.after_owner?.spends??'?'):''):'Ready when services are running.';
+  const rr=s.race_result;
+  const fmtSlot=slot=>slot?('HTTP '+(slot.status??'ERR')+' · GW '+(slot.gateway??'?')+'\n'+slot.code):'Not run';
+  $('race-gw-a').textContent=rr?fmtSlot(rr.a):'Not run';
+  $('race-gw-b').textContent=rr?fmtSlot(rr.b):'Not run';
+  $('race-result').textContent=rr?(rr.state+(rr.client?' (Client '+rr.client+')':'')+(rr.deltas?'\nDeltas: spends +' +rr.deltas.spends+' · arrivals +'+rr.deltas.origin_arrivals+' · handled +'+rr.deltas.origin_served:rr.reason?'\nReason: '+rr.reason:'')):'Ready when services are running.';
   for(const [id,key]of [['arrivals','origin_arrivals'],['served','origin_served'],['spends','spends']])$(id).textContent=s.observation?.[key]??'—';
   $('egress').textContent=s.observation?(s.observation.common_egress?'Same for A–E':'Unconfirmed'):'—';
   $('observation-age').textContent=s.observed_at?'Observed '+new Date(s.observed_at).toLocaleTimeString()+'. Counters show the last independent observation.':'Independent observations unavailable';
@@ -121,20 +136,21 @@ function tick(){
   });
   syncSelectedControls();
   if(r&&streamHealthy&&snapshot.phase==='RUNNING'&&!snapshot.busy&&snapshot.last==='ALLOWANCE_REFUSED'&&Date.parse(snapshot.events.at(-1)?.at??'')<boundary-r.quota_period_ms)$('notice').textContent='New quota period active. Click 1. Get voucher to continue.';
-  if(!horizonLeft){$('access').disabled=true;$('alias').disabled=true;$('holder-check').disabled=true;$('get-voucher').disabled=true;$('get-tokens').disabled=true;}
+  if(!horizonLeft){$('access').disabled=true;$('alias').disabled=true;$('holder-check').disabled=true;$('same-token-race').disabled=true;$('get-voucher').disabled=true;$('get-tokens').disabled=true;}
 }
-async function refresh(){try{render(await api('/api/state'));}catch(error){$('notice').textContent=error.message;for(const id of ['start','stop','observe','get-voucher','get-tokens','access','alias','holder-check'])$(id).disabled=true;}}
+async function refresh(){try{render(await api('/api/state'));}catch(error){$('notice').textContent=error.message;for(const id of ['start','stop','observe','get-voucher','get-tokens','access','alias','holder-check','same-token-race'])$(id).disabled=true;}}
 $('selected').addEventListener('change',syncSelectedControls);
 $('start').addEventListener('click',()=>action({action:'start'}));$('stop').addEventListener('click',()=>action({action:'stop'}));$('observe').addEventListener('click',()=>action({action:'observe'}));
 $('get-voucher').addEventListener('click',()=>action({action:'get-voucher',client:selectedClient()}));
 $('get-tokens').addEventListener('click',()=>action({action:'get-tokens',client:selectedClient()}));
 $('alias').addEventListener('click',()=>action({action:'alias',client:'A'}));$('access').addEventListener('click',()=>{if(!$('count').reportValidity())return;action({action:'access',client:selectedClient(),count:Number($('count').value)});});
 $('holder-check').addEventListener('click',()=>action({action:'holder-check'}));
+$('same-token-race').addEventListener('click',()=>action({action:'same-token-race',client:selectedClient()}));
 $('receipt').addEventListener('click',async()=>{try{const r=await api('/api/receipt');$('receipt-result').hidden=false;$('receipt-result').textContent=r.recorded?'RECORDED · '+r.at+'\nSource '+r.source.commit+' (development receipt)\nFive clients / one proxy / two gateways\nGateway A: '+r.routing.a+' · B: '+r.routing.b+' delivered\nFinal origin / handled / spends: '+[r.events.at(-1).origin_arrivals,r.events.at(-1).origin_served,r.events.at(-1).spends].join(' / '):'No verified complete topology receipt available.';}catch(error){$('notice').textContent=error.message;}});
 $('security').addEventListener('click',async()=>{try{const r=await api('/api/security');$('security-result').hidden=false;$('security-result').textContent=r.recorded?'RECORDED COMPONENT VALIDATION\n'+r.at+' · source '+r.source_commit+'\n'+r.scope+'\n\n'+r.checks.map(n=>'PASS · '+n).join('\n'):'No complete, checksum-verified component receipt available.';}catch(error){$('notice').textContent=error.message;}});
 try{const key=location.hash.slice(1);if(key){history.replaceState(null,'','/');await api('/api/session',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key})});}await refresh();}catch{$('notice').textContent='Open the private operator link printed by the controller.';}
 const updates=new EventSource('/api/events');
 updates.addEventListener('state',event=>{try{streamHealthy=true;render(JSON.parse(event.data));}catch{updates.onerror();}});
-updates.onerror=()=>{streamHealthy=false;$('notice').textContent='Live updates reconnecting…';for(const id of ['start','stop','observe','get-voucher','get-tokens','access','alias','holder-check'])$(id).disabled=true;};
+updates.onerror=()=>{streamHealthy=false;$('notice').textContent='Live updates reconnecting…';for(const id of ['start','stop','observe','get-voucher','get-tokens','access','alias','holder-check','same-token-race'])$(id).disabled=true;};
 window.addEventListener('pagehide',()=>updates.close(),{once:true});
 setInterval(tick,1000);

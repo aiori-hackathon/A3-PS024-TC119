@@ -54,7 +54,7 @@ check('holder check needs independent no-spend and owner delivery',s.holder_chec
 check('resource panel receives actual actor response',s.resource.body==='TokenForge protected research brief'&&s.resource.client==='E');await hp.controller.close();
 const badProbe=fixture();await act(badProbe.controller,{action:'start'});const original=badProbe.runtime.clients[4].call;
 badProbe.runtime.clients[4].call=async op=>{if(op==='holder-check'){await original('try-read');return {refused:true};}return original(op);};
-s=await act(badProbe.controller,{action:'holder-check'});check('client refusal claim cannot hide an origin arrival',s.holder_check.state==='INCONCLUSIVE'&&s.holder_check.owner===null);await badProbe.controller.close();
+s=await act(badProbe.controller,{action:'holder-check'});check('client refusal claim cannot hide an origin arrival',s.holder_check.state==='FAIL'&&s.holder_check.probe==='INVARIANT_VIOLATION'&&s.holder_check.owner===null);await badProbe.controller.close();
 const slow=fixture();await act(slow.controller,{action:'start'});let release,observations=0;
 slow.runtime.observeNetwork=()=>{observations++;return observations===1?new Promise(done=>{release=()=>done({origin_arrivals:0,origin_served:0,origin_active:0,spends:0});}):Promise.resolve({origin_arrivals:0,origin_served:0,origin_active:0,spends:0});};
 slow.controller.submit({action:'acquire',client:'A'});await slow.controller.job;

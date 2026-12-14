@@ -3,7 +3,7 @@
   "version": "TF-DEMO-FLOW-1.1.0",
   "prior_unimplemented_version": "TF-DEMO-FLOW-1.0.0",
   "revision_note": "2026-12-14 Step 1 follow-up corrections before Step 2: froze mixed batch_bound/voucher_unbound shared quota accounting and global ID uniqueness; separated retry:same-issuance transport failures from retry:none terminal store uncertainty (DEPENDENCY_UNCERTAIN); removed Lua atomicity inference on issuer-restart in favor of explicit pending_mutation/fault/anchor checks; added generation-specific candidate paths and atomic recovery-candidate.json resume rules; documented bearer voucher pre-bind scope and control-channel CSRF vs public/timeline redaction.",
-  "status": "STEP_2_IMPLEMENTED",
+  "status": "STEP_3_IMPLEMENTED",
   "design_document": "product/docs/DEMO_FLOW_DESIGN.md",
   "date": "2026-12-14",
   "companion_contracts": {
@@ -350,7 +350,7 @@
   "step_status": {
     "step_1": "IMPLEMENTED",
     "step_2": "IMPLEMENTED",
-    "step_3": "UNIMPLEMENTED",
+    "step_3": "IMPLEMENTED",
     "step_4": "UNIMPLEMENTED",
     "step_5": "UNIMPLEMENTED",
     "step_6": "UNIMPLEMENTED"
