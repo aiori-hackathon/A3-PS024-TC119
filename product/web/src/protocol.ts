@@ -234,3 +234,23 @@ export function validateError(e: M.Error,status: number): void { validateShape('
 export function validateAdmin(c: M.AdminCommand): void { validateShape('AdminCommand',c); ensure((c.expected_generation_id!==null)===(c.expected_policy_digest!==null) && (c.action==='status' || c.expected_generation_id!==null)); }
 export function validateAdminResult(r: M.AdminResult): void { validateShape('AdminResult',r); ensure((r.generation_id!==null)===(r.policy_digest!==null) && ((r.state==='ABSENT')===(r.generation_id===null)) && (r.fence_complete===(r.state==='RETIRED'))); }
 export function validateAdminReply(r: M.AdminResult,c: M.AdminCommand): void { validateAdmin(c); validateAdminResult(r); ensure(r.operation_id===c.operation_id); if(c.expected_generation_id!==null) ensure(r.generation_id===c.expected_generation_id && r.policy_digest===c.expected_policy_digest); }
+export async function voucherDescriptorDigest(d: M.VoucherDescriptor): Promise<string> { validateShape('VoucherDescriptor',d); return hash(frame('voucher_descriptor',[d])); }
+export async function validateVoucherDescriptor(d: M.VoucherDescriptor,p: M.Policy): Promise<void> {
+  validateShape('VoucherDescriptor',d);
+  ensure(d.service_id===p.service_id && d.generation_id===p.generation_id && (p.rolling!==undefined||d.quota_epoch_id===p.quota_epoch_id) && d.policy_digest===await policyDigest(p) && d.issuer_key_id===p.issuer_key_id && d.authorized_count<=p.quota);
+}
+export async function validateVoucherRegistration(r: M.RegisterVoucher,p: M.Policy): Promise<void> { validateShape('RegisterVoucher',r); await validateVoucherDescriptor(r.descriptor,p); }
+export async function validateVoucherAck(a: M.VoucherAck,d: M.VoucherDescriptor,p: M.Policy): Promise<void> {
+  validateShape('VoucherAck',a); await validateVoucherDescriptor(d,p);
+  ensure(a.registration_id===d.registration_id && a.policy_digest===d.policy_digest && a.descriptor_digest===await voucherDescriptorDigest(d) && a.authorized_count===d.authorized_count && (p.rolling?a.expires_ms>p.window_start_ms&&a.expires_ms<=p.window_end_ms:a.expires_ms===p.window_end_ms));
+}
+export async function validateBindIssue(r: M.BindIssueRequest,p: M.Policy): Promise<void> {
+  validateShape('BindIssueRequest',r); await validateVoucherDescriptor(r.descriptor,p);
+  ensure(r.descriptor.voucher_commitment===await hash(unb64(r.voucher_b64url,32)) && r.descriptor.authorized_count===r.blinded_requests_b64url.length && r.batch_digest===await batchDigest(p,r.blinded_requests_b64url));
+}
+export async function bindOperationDigest(r: M.BindIssueRequest,p: M.Policy): Promise<string> { await validateBindIssue(r,p); return hash(frame('bind_operation',[r.grant_id,r.operation_id,r.descriptor,r.batch_digest,r.blinded_requests_b64url])); }
+export async function validateBindIssueResponse(r: M.BindIssueResponse,request: M.BindIssueRequest,p: M.Policy): Promise<void> {
+  validateShape('BindIssueResponse',r); await validateBindIssue(request,p);
+  ensure(r.grant_id===request.grant_id && r.operation_id===request.operation_id && r.policy_digest===await policyDigest(p) && r.descriptor_digest===await voucherDescriptorDigest(request.descriptor) && r.batch_digest===request.batch_digest && r.responses_b64url.length===request.descriptor.authorized_count);
+  for(const response of r.responses_b64url) unb64(response,256);
+}

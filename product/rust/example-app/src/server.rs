@@ -15,7 +15,9 @@ use std::{
     sync::{Arc, atomic::Ordering},
     time::Duration,
 };
-use tokenforge_protocol::{self as p, GrantAck, RegisterGrant};
+use tokenforge_protocol::{
+    self as p, GrantAck, RegisterGrant, RegisterVoucher, VoucherAck, VoucherDescriptor,
+};
 use tokio::{
     net::{UnixListener, UnixStream},
     sync::Semaphore,
@@ -223,7 +225,12 @@ async fn dispatch(
                 (
                     issuer,
                     &app.policy.issuer_origin,
-                    ["/v2/holder/config", "/v2/holder/issue"].contains(&path.as_str()),
+                    [
+                        "/v2/holder/config",
+                        "/v2/holder/issue",
+                        "/v2/holder/bind-issue",
+                    ]
+                    .contains(&path.as_str()),
                 )
             } else if Some(host.as_str()) == app.policy.gateway_origin.strip_prefix("https://") {
                 (
@@ -343,6 +350,32 @@ async fn dispatch(
             format!("{}; Max-Age=0", cookie_header("")).parse().unwrap(),
         );
         return Ok(response);
+    }
+    if path == "/app/admit-voucher" {
+        let descriptor: VoucherDescriptor = p::decode(&body(request).await?)?;
+        p::validate_voucher_descriptor(&descriptor, &app.policy)?;
+        let registration = RegisterVoucher {
+            profile: p::profile().into(),
+            admission_principal: principal,
+            descriptor: descriptor.clone(),
+        };
+        app.admissions.fetch_add(1, Ordering::SeqCst);
+        let (status, bytes, _) = rpc(
+            &app.admission,
+            "issuer-admission.local",
+            "POST",
+            "/v2/private/register-voucher",
+            p::encode(&registration)?,
+        )
+        .await?;
+        if status == 200 {
+            let ack: VoucherAck = p::decode(&bytes)?;
+            p::validate_voucher_ack(&ack, &descriptor, &app.policy)?;
+        } else {
+            let error: p::Error = p::decode(&bytes)?;
+            p::validate_error(&error, status)?;
+        }
+        return Ok(reply(status, bytes, "application/json"));
     }
     if path != "/app/admit" {
         return Err(AppError::Denied);

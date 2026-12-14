@@ -86,7 +86,22 @@ async function login(code){
 const admit=async descriptor=>{
   const r=await fetch(app('/app/admit'),{method:'POST',headers:{cookie,'content-type':'application/json','x-tokenforge-csrf':csrf},body:c.encode('GrantDescriptor',descriptor),redirect:'error'});
   lastAdmissionStatus=r.status;
-  if(!r.ok)throw new TokenForgeError(r.status===403?'ADMISSION_DENIED':'ADMISSION_UNAVAILABLE',![400,403,409,410].includes(r.status)?'same-issuance':'none');return r.json();
+  if(!r.ok){
+    const bytes=new Uint8Array(await r.arrayBuffer());
+    try{const err=c.decode('Error',bytes);c.validateError(err,r.status);throw new TokenForgeError(err.code,err.retry);}
+    catch(e){if(e instanceof TokenForgeError)throw e;throw new TokenForgeError('TRANSPORT_UNCERTAIN','same-issuance');}
+  }
+  return r.json();
+};
+const admitVoucher=async descriptor=>{
+  const r=await fetch(app(c.spec.routes_voucher_extension.admit_voucher),{method:'POST',headers:{cookie,'content-type':'application/json','x-tokenforge-csrf':csrf},body:c.encode('VoucherDescriptor',descriptor),redirect:'error'});
+  lastAdmissionStatus=r.status;
+  if(!r.ok){
+    const bytes=new Uint8Array(await r.arrayBuffer());
+    try{const err=c.decode('Error',bytes);c.validateError(err,r.status);throw new TokenForgeError(err.code,err.retry);}
+    catch(e){if(e instanceof TokenForgeError)throw e;throw new TokenForgeError('TRANSPORT_UNCERTAIN','same-issuance');}
+  }
+  return r.json();
 };
 async function probeDirect(host,port){return new Promise(resolvePromise=>{let done=false;const socket=tcpConnect({host,port});const finish=connected=>{if(done)return;done=true;socket.destroy();resolvePromise({connected});};socket.once('connect',()=>finish(true));socket.once('error',()=>finish(false));socket.setTimeout(1500,()=>finish(false));});}
 async function command(op,input){
@@ -126,16 +141,25 @@ async function command(op,input){
   }
   if(op==='try-read'){
     try {const data=await client.readResource();return {delivered:data==='TokenForge protected research brief',resource:data.length<=4096?data:null,remaining:client.status.available,reason:null};}
-    catch(error){return {delivered:false,remaining:client.status.available,reason:error instanceof TokenForgeError&&['WALLET_EMPTY','EXPIRED','ACCESS_DENIED','ALREADY_SPENT','GENERATION_RETIRED','RESOURCE_OUTCOME_UNCERTAIN'].includes(error.code)?error.code:'UNAVAILABLE'};}
+    catch(error){return {delivered:false,remaining:client.status.available,reason:error instanceof TokenForgeError&&['WALLET_EMPTY','VOUCHER_EXPIRED','NO_VOUCHER','EXPIRED','ACCESS_DENIED','ALREADY_SPENT','GENERATION_RETIRED','DEPENDENCY_UNCERTAIN','RESOURCE_OUTCOME_UNCERTAIN'].includes(error.code)?error.code:'UNAVAILABLE'};}
   }
   if(op==='holder-check'){
     try{return {refused:await client.checkHolderProof()==='EXPECTED_PROOF_REFUSAL'};}catch{return {refused:false};}
   }
   if(op==='path-stats')return {egress_peers:[...egressPeers],gateway_peers:[...gatewayPeers].sort(),gateway_deliveries:{...gatewayDeliveries},cross_gateway_reads:crossGatewayReads};
+  if(op==='get-voucher'){
+    lastAdmissionStatus=null;
+    try{const ack=await client.getVoucher({admitVoucher});return {accepted:true,authorized_count:ack.authorized_count,expires_ms:ack.expires_ms,admission_status:lastAdmissionStatus,reason:null,retry:'none'};}
+    catch(error){return {accepted:false,authorized_count:0,expires_ms:null,admission_status:lastAdmissionStatus,reason:error instanceof TokenForgeError?error.code:'UNAVAILABLE',retry:error instanceof TokenForgeError?error.retry:'none'};}
+  }
+  if(op==='get-tokens'){
+    try{const count=await client.getTokens({allowExpiredTest:input?.allowExpiredTest!==false});return {accepted:true,count,reason:null,retry:'none'};}
+    catch(error){return {accepted:false,count:client.status.available,reason:error instanceof TokenForgeError?error.code:'UNAVAILABLE',retry:error instanceof TokenForgeError?error.retry:'none'};}
+  }
   if(op==='acquire'){
     lastAdmissionStatus=null;
-    try{const count=await client.acquire({admit});return {accepted:true,count,admission_status:lastAdmissionStatus,reason:null};}
-    catch(error){return {accepted:false,count:client.status.available,admission_status:lastAdmissionStatus,reason:error instanceof TokenForgeError&&['ADMISSION_DENIED','PENDING_OPERATION_REFUSED','EXPIRED'].includes(error.code)?error.code:'UNAVAILABLE'};}
+    try{const count=await client.acquire({admit});return {accepted:true,count,admission_status:lastAdmissionStatus,reason:null,retry:'none'};}
+    catch(error){return {accepted:false,count:client.status.available,admission_status:lastAdmissionStatus,reason:error instanceof TokenForgeError?error.code:'UNAVAILABLE',retry:error instanceof TokenForgeError?error.retry:'none'};}
   }
   if(op==='read'){
     const data=await client.readResource();return {delivered:data==='TokenForge protected research brief',remaining:client.status.available};

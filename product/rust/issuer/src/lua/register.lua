@@ -59,8 +59,11 @@ if reg_t == 'string' then
   if not is_hex(gid, 32) or rtype(k(pfx, 'grant:' .. gid)) ~= 'hash' then
     return err('ERR_STORAGE', 'dangling-reg-index')
   end
-  local gvals = redis.call('HMGET', k(pfx, 'grant:' .. gid), 'principal', 'descriptor_json', 'ack_json', 'expires_ms')
-  if gvals[1] ~= principal or gvals[2] ~= desc_json then
+  local gvals = redis.call('HMGET', k(pfx, 'grant:' .. gid), 'principal', 'descriptor_json', 'ack_json', 'expires_ms', 'grant_mode')
+  if gvals[5] ~= 'batch_bound' and gvals[5] ~= 'voucher_unbound' then
+    return err('ERR_STORAGE', 'corrupt-grant-mode')
+  end
+  if gvals[5] ~= 'batch_bound' or gvals[1] ~= principal or gvals[2] ~= desc_json then
     clock_advance_if_needed(pfx, m)
     return err('ERR_CONFLICT', 'registration-binding-conflict')
   end
@@ -187,6 +190,7 @@ redis.call(
   'operation_id', op_id,
   'grant_id', new_grant_id,
   'voucher_commitment', vcomm,
+  'grant_mode', 'batch_bound',
   'service_id', service_id,
   'epoch_id', epoch_id,
   'principal', principal,

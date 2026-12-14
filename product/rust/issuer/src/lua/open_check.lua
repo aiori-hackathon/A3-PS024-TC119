@@ -18,7 +18,7 @@ local m, merr = load_verified_meta(pfx, exp_run_id, exp_dep, exp_lineage, now_s)
 if not m then
   return merr
 end
-local expected_format = exp_separated == '1' and '3' or '2'
+local expected_format = exp_separated == '1' and '4' or '3'
 if m.service_id ~= exp_service or m.separated ~= exp_separated or m.format_version ~= expected_format then
   return err('ERR_UNINITIALIZED', 'format-or-service-mismatch')
 end

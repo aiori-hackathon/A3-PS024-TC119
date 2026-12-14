@@ -17,6 +17,8 @@ function fixture(){
     if(op==='setup')return {configured:true};if(op==='path-stats')return {egress_peers:['private-peer']};
     if(op==='status')return {available:wallet[i],state:now>=900000?'expired':'ready',pending:false};
     if(op==='alias'){wallet[i]=0;return {configured:true};}
+    if(op==='get-voucher'){if(allocation[i])return {accepted:false,authorized_count:0,expires_ms:null,admission_status:403,reason:'ADMISSION_DENIED',retry:'none'};allocation[i]=5;return {accepted:true,authorized_count:5,expires_ms:now+30000,admission_status:200,reason:null,retry:'none'};}
+    if(op==='get-tokens'){if(!allocation[i])return {accepted:false,count:0,reason:'NO_VOUCHER',retry:'none'};wallet[i]=5;return {accepted:true,count:5,reason:null,retry:'none'};}
     if(op==='acquire'){if(allocation[i])return ++denials[i]>1?{accepted:false,admission_status:null,reason:'PENDING_OPERATION_REFUSED'}:{accepted:false,admission_status:403};allocation[i]=5;wallet[i]=5;return {accepted:true,count:5};}
     if(op==='try-read'){if(accessUncertain)return {delivered:false,reason:'RESOURCE_OUTCOME_UNCERTAIN'};if(!wallet[i])return {delivered:false,reason:'WALLET_EMPTY'};wallet[i]--;delivered++;return {delivered:true,resource:'TokenForge protected research brief'};}
     if(op==='holder-check')return {refused:true};
@@ -97,8 +99,8 @@ try{
   check('state serialization omits credentials',!JSON.stringify(h.controller.snapshot()).includes('test-public-ca')&&!JSON.stringify(h.controller.snapshot()).includes('codes'));
 }finally{await service.close();}
 check('server unsubscribes its observer on close',h.controller.listeners.size===0);
-check('checkout CLI defaults to redis release',parseServeArgs([],{isPackaged:false}).issuerStorage==='redis'&&parseServeArgs([],{isPackaged:false}).binariesDir==='product/rust/target/step5-storage/release');
-check('checkout CLI explicit sqlite uses release binaries',parseServeArgs(['--issuer-storage','sqlite'],{isPackaged:false}).issuerStorage==='sqlite'&&parseServeArgs(['--issuer-storage','sqlite'],{isPackaged:false}).binariesDir==='product/rust/target/step5-storage/release');
+check('checkout CLI defaults to redis release',parseServeArgs([],{isPackaged:false}).issuerStorage==='redis'&&parseServeArgs([],{isPackaged:false}).binariesDir==='product/rust/target/demo-flow/release');
+check('checkout CLI explicit sqlite uses release binaries',parseServeArgs(['--issuer-storage','sqlite'],{isPackaged:false}).issuerStorage==='sqlite'&&parseServeArgs(['--issuer-storage','sqlite'],{isPackaged:false}).binariesDir==='product/rust/target/demo-flow/release');
 check('checkout CLI explicit redis',parseServeArgs(['--issuer-storage','redis'],{isPackaged:false}).issuerStorage==='redis');
 check('packaged CLI defaults to sqlite only',parseServeArgs([],{isPackaged:true}).issuerStorage==='sqlite'&&parseServeArgs([],{isPackaged:true}).binariesDir===null);
 assert.throws(()=>parseServeArgs(['--issuer-storage','redis'],{isPackaged:true}),/packaged-sqlite-only/);

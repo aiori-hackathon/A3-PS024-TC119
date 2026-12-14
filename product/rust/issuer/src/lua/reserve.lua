@@ -45,11 +45,18 @@ end
 if g_t ~= 'hash' then
   return err('ERR_STORAGE', 'invalid-grant-type')
 end
-local grv = redis.call('HMGET', gkey, 'registration_id', 'operation_id', 'voucher_commitment', 'generation_id', 'descriptor_json', 'expires_ms', 'epoch_id', 'principal', 'count', 'state')
-local gregid, gopid, gvcomm, ggen, gdesc, gexp_s, gep, gprin, gcnt_s, gst =
-  grv[1], grv[2], grv[3], grv[4], grv[5], grv[6], grv[7], grv[8], grv[9], grv[10]
+local grv = redis.call('HMGET', gkey, 'registration_id', 'operation_id', 'voucher_commitment', 'generation_id', 'descriptor_json', 'expires_ms', 'epoch_id', 'principal', 'count', 'state', 'grant_mode')
+local gregid, gopid, gvcomm, ggen, gdesc, gexp_s, gep, gprin, gcnt_s, gst, gmode =
+  grv[1], grv[2], grv[3], grv[4], grv[5], grv[6], grv[7], grv[8], grv[9], grv[10], grv[11]
 local gexp = parse_u64(gexp_s)
 local gcnt = parse_u64(gcnt_s)
+if gmode ~= 'batch_bound' and gmode ~= 'voucher_unbound' then
+  return err('ERR_STORAGE', 'corrupt-grant-mode')
+end
+if gmode ~= 'batch_bound' then
+  clock_advance_if_needed(pfx, m)
+  return err('ERR_CONFLICT', 'wrong-grant-mode-for-issue')
+end
 if not is_hex(gregid, 32) or not is_hex(gopid, 32) or not is_hex(gvcomm, 64) or not gexp or not gcnt then
   return err('ERR_STORAGE', 'corrupt-grant-fields')
 end

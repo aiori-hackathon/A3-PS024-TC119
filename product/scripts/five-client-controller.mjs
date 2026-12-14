@@ -1,14 +1,15 @@
 // Trusted local operator. No client-supplied commands, addresses or identity inputs.
 import {FiveClientRuntime} from './five-client-runtime.mjs';
 const labels=['A','B','C','D','E'];
-const emptyClient=label=>({label,available:null,state:'not-started',pending:false,delivered:0,refused:0,uncertain:0,observed_at:null});
+const emptyVoucher=()=>({state:'NONE',authorizedCount:0,expiresMs:null,expiredTestable:false});
+const emptyClient=label=>({label,available:null,state:'not-started',pending:false,voucher:emptyVoucher(),delivered:0,refused:0,uncertain:0,observed_at:null});
 const allowedStates=new Set(['ready','acquiring','usable','issuance-retry-available','expired','refused','resource-outcome-uncertain','disposed']);
 export class ControlError extends Error {constructor(code,status=400){super(code);this.status=status;}}
 export function validateAction(value){
   if(!value||typeof value!=='object'||Array.isArray(value))throw new ControlError('INVALID_ACTION');
   const keys=Object.keys(value).sort().join(',');
   if(['start','stop','observe','holder-check'].includes(value.action)&&keys==='action')return value;
-  if(value.action==='acquire'&&keys==='action,client'&&labels.includes(value.client))return value;
+  if(['acquire','get-voucher','get-tokens'].includes(value.action)&&keys==='action,client'&&labels.includes(value.client))return value;
   if(value.action==='alias'&&keys==='action,client'&&value.client==='A')return value;
   if(value.action==='access'&&keys==='action,client,count'&&labels.includes(value.client)&&Number.isInteger(value.count)&&value.count>=1&&value.count<=51)return value;
   throw new ControlError('INVALID_ACTION');
@@ -42,7 +43,7 @@ export class FiveClientController {
     if(action.action==='start'&&this.started)throw new ControlError('RUN_ALREADY_CREATED',409);
     if(action.action==='stop'&&(!this.runtime||this.phase==='STOPPED'||this.cleanup.removed))throw new ControlError('NO_ACTIVE_RUN',409);
     if(!['start','stop'].includes(action.action)&&!['RUNNING','FENCED'].includes(this.phase))throw new ControlError('RUN_NOT_AVAILABLE',409);
-    if(['acquire','access','alias','holder-check'].includes(action.action)&&(this.phase!=='RUNNING'||this.now()>=this.policy.end))throw new ControlError('ALLOWANCE_CLOSED',409);
+    if(['acquire','get-voucher','get-tokens','access','alias','holder-check'].includes(action.action)&&(this.phase!=='RUNNING'||this.now()>=this.policy.end))throw new ControlError('ALLOWANCE_CLOSED',409);
     if(action.action==='alias'&&this.snapshot().clients[0].available!==0)throw new ControlError('ALIAS_REQUIRES_EMPTY_A',409);
     this.busy=true;const operation=++this.operation;this.changed();
     this.job=this.execute(action).catch(()=>{
@@ -58,7 +59,8 @@ export class FiveClientController {
     const max=this.policy.rolling?this.policy.quota*(Math.ceil(this.policy.rolling.token_ttl_ms/this.policy.rolling.quota_period_ms)+1):this.policy.quota;
     if(!Number.isInteger(status.available)||status.available<0||status.available>max||!allowedStates.has(status.state)||typeof status.pending!=='boolean')throw Error('bad status');
     if(status.tokenExpiriesMs!==undefined&&(!Array.isArray(status.tokenExpiriesMs)||status.tokenExpiriesMs.length!==status.available||status.tokenExpiriesMs.some(t=>!Number.isSafeInteger(t)||t<0||t>this.policy.end)))throw Error('bad expiry status');
-    Object.assign(this.clients[index],{available:status.available,state:status.state,pending:status.pending,token_expiries_ms:status.tokenExpiriesMs??null,expires_ms:status.expiresMs??null,voucher_expires_ms:status.voucherExpiresMs??null,observed_at:new Date(this.now()).toISOString()});
+    const voucher=status.voucher??emptyVoucher();
+    Object.assign(this.clients[index],{available:status.available,state:status.state,pending:status.pending,voucher,token_expiries_ms:status.tokenExpiriesMs??null,expires_ms:status.expiresMs??null,voucher_expires_ms:voucher.expiresMs??status.voucherExpiresMs??null,observed_at:new Date(this.now()).toISOString()});
     this.changed();
   }
   refreshDiagnostics(){
@@ -119,7 +121,14 @@ export class FiveClientController {
     if(action==='holder-check'){
       this.holderCheck={state:'RUNNING',client:'E',probe:null,owner:null};this.changed();
       await this.clientStatus(4);
-      if(this.clients[4].available===0){const acquired=await this.call(4,'acquire');if(!acquired.accepted){this.holderCheck.state='UNAVAILABLE';this.event(action,'E','ALLOWANCE_REFUSED');return;}}
+      if(this.clients[4].available===0){
+        if(this.clients[4].voucher?.state!=='AVAILABLE'){
+          const v=await this.call(4,'get-voucher');
+          if(!v.accepted){this.holderCheck.state='UNAVAILABLE';this.event(action,'E',v.reason==='DEPENDENCY_UNCERTAIN'&&v.retry==='none'?'TERMINAL_STORE_FAULT':'ALLOWANCE_REFUSED');return;}
+        }
+        const t=await this.call(4,'get-tokens');
+        if(!t.accepted){this.holderCheck.state='UNAVAILABLE';this.event(action,'E',t.reason==='EXPIRED'?'EXPIRED':'ISSUANCE_REFUSED');return;}
+      }
       await this.diagnostics;await this.observe();
       const before=this.observation;
       if(!before){this.holderCheck.state='INCONCLUSIVE';this.event(action,'E','OBSERVATION_UNAVAILABLE');return;}
@@ -137,9 +146,17 @@ export class FiveClientController {
     }
     const index=labels.indexOf(label),actor=this.runtime.clients[index],c=this.clients[index];
     this.event(action,label,'STARTED');
-    if(action==='acquire'){
+    if(action==='get-voucher'){
+      const result=await this.call(index,'get-voucher');
+      const evt=result.accepted?'VOUCHER_ACQUIRED':result.reason==='DEPENDENCY_UNCERTAIN'&&result.retry==='none'?'TERMINAL_STORE_FAULT':result.admission_status===403||result.reason==='ADMISSION_DENIED'||result.reason==='PENDING_OPERATION_REFUSED'?'ALLOWANCE_REFUSED':result.reason==='EXPIRED'?'EXPIRED':'ISSUANCE_UNCERTAIN';
+      this.event(action,label,evt);
+    }else if(action==='get-tokens'){
+      const result=await this.call(index,'get-tokens');
+      const evt=result.accepted?'TOKENS_ISSUED':result.reason==='DEPENDENCY_UNCERTAIN'&&result.retry==='none'?'TERMINAL_STORE_FAULT':result.reason==='EXPIRED'?'EXPIRED':['ISSUANCE_CONFLICT','ADMISSION_DENIED','GENERATION_RETIRED','PENDING_OPERATION_REFUSED','NO_VOUCHER','VOUCHER_EXPIRED'].includes(result.reason)?'ISSUANCE_REFUSED':'ISSUANCE_UNCERTAIN';
+      this.event(action,label,evt);
+    }else if(action==='acquire'){
       const result=await this.call(index,'acquire');
-      this.event(action,label,result.accepted?'ALLOWANCE_ACQUIRED':result.admission_status===403||result.reason==='PENDING_OPERATION_REFUSED'?'ALLOWANCE_REFUSED':result.reason==='EXPIRED'?'EXPIRED':'ISSUANCE_UNCERTAIN');
+      this.event(action,label,result.accepted?'ALLOWANCE_ACQUIRED':result.reason==='DEPENDENCY_UNCERTAIN'&&result.retry==='none'?'TERMINAL_STORE_FAULT':result.admission_status===403||result.reason==='ADMISSION_DENIED'||result.reason==='PENDING_OPERATION_REFUSED'?'ALLOWANCE_REFUSED':result.reason==='EXPIRED'?'EXPIRED':'ISSUANCE_UNCERTAIN');
     }else if(action==='alias'){
       await this.clientStatus(index);
       if(label!=='A'||c.available!==0)throw new ControlError('ALIAS_REQUIRES_EMPTY_A',409);
@@ -147,7 +164,7 @@ export class FiveClientController {
     }else if(action==='access'){
       for(let i=0;i<input.count;i++){
         const result=await this.call(index,'try-read');
-        const outcome=result.delivered?'RESOURCE_DELIVERED':result.reason==='WALLET_EMPTY'?'NO_TOKEN':
+        const outcome=result.delivered?'RESOURCE_DELIVERED':result.reason==='WALLET_EMPTY'?'NO_TOKEN':result.reason==='VOUCHER_EXPIRED'?'VOUCHER_EXPIRED':
           result.reason==='EXPIRED'?'EXPIRED':['ACCESS_DENIED','ALREADY_SPENT','GENERATION_RETIRED'].includes(result.reason)?'ACCESS_REFUSED':'ACCESS_UNCERTAIN';
         if(outcome==='RESOURCE_DELIVERED')c.delivered++;else if(outcome==='ACCESS_UNCERTAIN')c.uncertain++;else c.refused++;
         if(result.delivered)this.received(label,result);else this.resource={...(this.resource??{}),last_client:label,last_outcome:outcome};

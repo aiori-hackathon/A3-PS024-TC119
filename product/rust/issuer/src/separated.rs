@@ -20,7 +20,7 @@ impl SqliteLedger {
         }
         let tx = self.conn.transaction()?;
         tx.execute_batch(TABLE)?;
-        tx.pragma_update(None, "user_version", 3)?;
+        tx.pragma_update(None, "user_version", 4)?;
         tx.execute(
             "UPDATE metadata SET schema_fingerprint=?1",
             [storage::fingerprint(&tx)?],

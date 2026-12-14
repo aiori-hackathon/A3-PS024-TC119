@@ -29,7 +29,7 @@ CREATE TABLE authority (
 ) STRICT;
 CREATE TABLE metadata (
     singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
-    schema_version INTEGER NOT NULL CHECK(schema_version = 2),
+    schema_version INTEGER NOT NULL CHECK(schema_version = 3),
     deployment_id TEXT NOT NULL CHECK(length(deployment_id) = 32),
     current_generation TEXT NOT NULL REFERENCES generations(generation_id),
     schema_fingerprint TEXT NOT NULL CHECK(length(schema_fingerprint) = 64),
@@ -47,9 +47,10 @@ CREATE TABLE allocations (
 ) STRICT;
 CREATE TABLE grants (
     registration_id TEXT PRIMARY KEY CHECK(length(registration_id) = 32),
-    operation_id TEXT NOT NULL UNIQUE CHECK(length(operation_id) = 32),
+    operation_id TEXT UNIQUE CHECK(operation_id IS NULL OR length(operation_id) = 32),
     grant_id TEXT NOT NULL UNIQUE CHECK(length(grant_id) = 32),
     voucher_commitment TEXT NOT NULL UNIQUE CHECK(length(voucher_commitment) = 64),
+    grant_mode TEXT NOT NULL CHECK(grant_mode IN ('batch_bound','voucher_unbound')),
     service_id TEXT NOT NULL,
     epoch_id TEXT NOT NULL,
     principal TEXT NOT NULL,
@@ -59,6 +60,7 @@ CREATE TABLE grants (
     ack_json BLOB NOT NULL,
     count INTEGER NOT NULL CHECK(count BETWEEN 1 AND 64),
     state TEXT NOT NULL CHECK(state IN ('REGISTERED','RESERVED')),
+    CHECK((grant_mode='batch_bound' AND operation_id IS NOT NULL) OR (grant_mode='voucher_unbound' AND ((state='REGISTERED' AND operation_id IS NULL) OR (state='RESERVED' AND operation_id IS NOT NULL)))),
     FOREIGN KEY(service_id, epoch_id, principal) REFERENCES allocations(service_id, epoch_id, principal)
 ) STRICT;
 CREATE TABLE issuance_operations (

@@ -9,7 +9,8 @@ use std::{
     path::Path,
 };
 use tokenforge_protocol::{
-    self as protocol, GrantAck, IssueRequest, IssueResponse, Policy, RegisterGrant,
+    self as protocol, BindIssueRequest, BindIssueResponse, GrantAck, IssueRequest, IssueResponse,
+    Policy, RegisterGrant, RegisterVoucher, VoucherAck,
 };
 use zeroize::Zeroizing;
 
@@ -89,6 +90,40 @@ impl Signer {
             0,
             Some(&protocol::hash(&protocol::encode(&response)?)),
         )?;
+        Ok(response)
+    }
+    fn sign_bind(&self, request: &BindIssueRequest, policy: &Policy) -> Result<BindIssueResponse> {
+        protocol::validate_bind_issue(request, policy)?;
+        let responses = request
+            .blinded_requests_b64url
+            .iter()
+            .enumerate()
+            .map(|(index, encoded)| {
+                let req_bytes = protocol::unb64(encoded, 259)?;
+                crate::checkpoints::reach(crate::checkpoints::Point::SignStarted, index + 1, None)?;
+                let signature = self
+                    .secret
+                    .blind_sign(&req_bytes[3..])
+                    .map_err(|_| LedgerError::Storage)?;
+                #[cfg(feature = "fault-injection")]
+                crate::checkpoints::reach(
+                    crate::checkpoints::Point::SignCompleted,
+                    index + 1,
+                    Some(&protocol::hash(signature.as_ref())),
+                )?;
+                Ok(protocol::b64(signature.as_ref()))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let response = BindIssueResponse {
+            profile: protocol::profile().into(),
+            grant_id: request.grant_id.clone(),
+            operation_id: request.operation_id.clone(),
+            policy_digest: protocol::policy_digest(policy)?,
+            descriptor_digest: protocol::voucher_descriptor_digest(&request.descriptor)?,
+            batch_digest: request.batch_digest.clone(),
+            responses_b64url: responses,
+        };
+        protocol::validate_bind_issue_response(&response, request, policy)?;
         Ok(response)
     }
 }
@@ -214,6 +249,90 @@ impl Issuer {
             .map(|a| a.enter().ok_or(LedgerError::Retired))
             .transpose()?;
         self.ledger.register(request, now)
+    }
+    pub fn register_voucher(&mut self, request: &RegisterVoucher, now: u64) -> Result<VoucherAck> {
+        #[cfg(feature = "storage-measurement")]
+        let mut measurement = crate::storage_measurement::Scope::begin("register_voucher");
+        let result = self.register_voucher_inner(request, now);
+        self.metrics.add(
+            if result.is_ok() {
+                protocol::telemetry::Counter::AdmissionAccepted
+            } else {
+                protocol::telemetry::Counter::AdmissionRefused
+            },
+            1,
+        );
+        #[cfg(feature = "storage-measurement")]
+        measurement.result(&result);
+        result
+    }
+    fn register_voucher_inner(
+        &mut self,
+        request: &RegisterVoucher,
+        now: u64,
+    ) -> Result<VoucherAck> {
+        let _permit = self
+            .authority
+            .as_ref()
+            .map(|a| a.enter().ok_or(LedgerError::Retired))
+            .transpose()?;
+        self.ledger.register_voucher(request, now)
+    }
+    pub fn bind_issue(
+        &mut self,
+        request: &BindIssueRequest,
+        clock: impl Fn() -> Result<u64>,
+    ) -> Result<BindIssueResponse> {
+        #[cfg(feature = "storage-measurement")]
+        let mut measurement = crate::storage_measurement::Scope::begin("bind_issue");
+        let mut timer = self.metrics.timer(protocol::telemetry::Stage::Issuance);
+        let result = self.bind_issue_inner(request, clock);
+        if result.is_ok() {
+            timer.success();
+        } else {
+            self.metrics
+                .add(protocol::telemetry::Counter::IssuanceRefused, 1);
+        }
+        #[cfg(feature = "storage-measurement")]
+        measurement.result(&result);
+        result
+    }
+    fn bind_issue_inner(
+        &mut self,
+        request: &BindIssueRequest,
+        clock: impl Fn() -> Result<u64>,
+    ) -> Result<BindIssueResponse> {
+        let _permit = self
+            .authority
+            .as_ref()
+            .map(|a| a.enter().ok_or(LedgerError::Retired))
+            .transpose()?;
+        let start = self.time(&clock)?;
+        if let Some(response) = self.ledger.bind_completed(request, start)? {
+            self.metrics
+                .add(protocol::telemetry::Counter::IssuanceCached, 1);
+            return Ok(response);
+        }
+        let mut signing = self.metrics.timer(protocol::telemetry::Stage::Signing);
+        let signed = self.signer.sign_bind(request, &self.policy);
+        let response = match signed {
+            Ok(response) => response,
+            Err(error) => {
+                self.ledger.fault();
+                return Err(error);
+            }
+        };
+        signing.success();
+        drop(signing);
+        let end = self.time(&clock)?;
+        self.ledger.bind_complete(request, &response, end)?;
+        self.metrics
+            .add(protocol::telemetry::Counter::IssuanceCommitted, 1);
+        self.metrics.add(
+            protocol::telemetry::Counter::TokensCommitted,
+            response.responses_b64url.len() as u64,
+        );
+        Ok(response)
     }
     /// Callers supply trusted server time; never use a client-provided clock.
     /// SQL transactions are closed during the private RSA operations.

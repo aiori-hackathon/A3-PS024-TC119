@@ -78,6 +78,22 @@ for name, field_name, target in [('Policy','rolling','RollingPolicy'),
         ('NonceRequest','token_context','TokenContext'),
         ('NonceBody','token_context','TokenContext')]:
     defs[name]['properties'][field_name] = ref(target)
+# Additive voucher-first extension v1. Existing TF-HOLDER-2.0.0 messages remain intact.
+record('VoucherDescriptor', dict(profile=profile, version={'const':1}, registration_id=hex16,
+    service_id=identifier, generation_id=hex16, quota_epoch_id=hex32,
+    policy_digest=hex32, issuer_key_id=hex32, suite=suite,
+    authorized_count={'type': 'integer', 'minimum': 1, 'maximum': 64},
+    voucher_commitment=hex32))
+record('RegisterVoucher', dict(profile=profile, admission_principal=hex16, descriptor=ref('VoucherDescriptor')))
+record('VoucherAck', dict(profile=profile, registration_id=hex16, grant_id=hex16,
+    policy_digest=hex32, descriptor_digest=hex32,
+    authorized_count={'type': 'integer', 'minimum': 1, 'maximum': 64}, expires_ms=integer))
+record('BindIssueRequest', dict(profile=profile, grant_id=hex16, operation_id=hex16,
+    descriptor=ref('VoucherDescriptor'), voucher_b64url=b64, batch_digest=hex32,
+    blinded_requests_b64url=batch))
+record('BindIssueResponse', dict(profile=profile, grant_id=hex16, operation_id=hex16,
+    policy_digest=hex32, descriptor_digest=hex32, batch_digest=hex32,
+    responses_b64url={'type': 'array', 'minItems': 1, 'maxItems': 64, 'items': b64}))
 schema = {'$schema':'https://json-schema.org/draft/2020-12/schema',
           '$id':'urn:tokenforge:holder:2.0.0', '$defs':defs}
 emit(root / 'contracts/holder-v2.schema.json', json.dumps(schema, indent=2) + '\n')

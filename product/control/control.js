@@ -1,12 +1,77 @@
 const $=id=>document.getElementById(id);let snapshot,csrf,busy=false,delta=0,streamHealthy=true;
-const explain={SERVICES_RUNNING:'Services running. Acquire an allowance for A, then send six requests.',ALLOWANCE_ACQUIRED:'Allowance acquired.',ALLOWANCE_REFUSED:'This principal’s allocation is exhausted for this window.',NO_TOKEN:'Wallet empty. No additional redemption was sent.',RESOURCE_DELIVERED:'Protected resource received.',ACCESS_UNCERTAIN:'Access outcome uncertain; no automatic retry.',OPERATION_UNCERTAIN:'Operation could not be confirmed. Inspect observations before continuing.',OBSERVATION_UNAVAILABLE:'Independent observations unavailable. Counters remain unknown.',ALIAS_READY_SAME_PRINCIPAL:'A’s fresh alias wallet is ready; its principal allowance is unchanged.',STOPPED:'Services stopped and owned lab resources removed. Restart the controller for a new synthetic lab service.',AUTHORITY_CLOSED:'Authorization is closed; inspect service status.',ISSUANCE_UNCERTAIN:'Issuance outcome uncertain. Retry only the retained issuance when available.'};
+const explain={
+  SERVICES_RUNNING:'Services running. Click 1. Get voucher for A, then 2. Get tokens or 3. Access resource.',
+  VOUCHER_ACQUIRED:'Voucher granted (0 tokens created yet). Click 2. Get tokens within 30s, or 3. Access resource to lazy-issue.',
+  TOKENS_ISSUED:'Tokens issued and verified in wallet (0 extra quota charged).',
+  ALLOWANCE_ACQUIRED:'Allowance acquired.',
+  ALLOWANCE_REFUSED:'This principal’s allocation is exhausted for this quota period. Existing valid voucher/tokens stay intact.',
+  ISSUANCE_REFUSED:'Issuance refused by issuer; no tokens created and no quota refunded.',
+  TERMINAL_STORE_FAULT:'Terminal issuer store fault (DEPENDENCY_UNCERTAIN, retry:none). Ordinary retry forbidden.',
+  NO_TOKEN:'Wallet empty and no AVAILABLE voucher. Click 1. Get voucher first.',
+  VOUCHER_EXPIRED:'Retained voucher expired locally. Click 2. Get tokens to verify authoritative 410 EXPIRED at issuer, or wait for next quota period.',
+  RESOURCE_DELIVERED:'Protected resource received.',
+  ACCESS_UNCERTAIN:'Access outcome uncertain; no automatic retry.',
+  OPERATION_UNCERTAIN:'Operation could not be confirmed. Inspect observations before continuing.',
+  OBSERVATION_UNAVAILABLE:'Independent observations unavailable. Counters remain unknown.',
+  ALIAS_READY_SAME_PRINCIPAL:'A’s fresh alias wallet is ready; its principal allowance is unchanged.',
+  STOPPED:'Services stopped and owned lab resources removed. Restart the controller for a new synthetic lab service.',
+  AUTHORITY_CLOSED:'Authorization is closed; inspect service status.',
+  ISSUANCE_UNCERTAIN:'Issuance outcome uncertain. Retry only the retained operation when available.'
+};
 function text(tag,value,className){const el=document.createElement(tag);el.textContent=value;if(className)el.className=className;return el;}
 async function api(path,options={}){const r=await fetch(path,{...options,cache:'no-store',credentials:'same-origin'});const data=await r.json();if(!r.ok)throw Error(data.error??'CONTROL_UNAVAILABLE');return data;}
 async function action(value){if(busy)return;busy=true;try{await api('/api/action',{method:'POST',headers:{'content-type':'application/json','x-tokenforge-csrf':csrf},body:JSON.stringify(value)});await refresh();}catch(error){$('notice').textContent=error.message;}finally{busy=false;}}
+function selectedClient(){return $('selected')?.value||'A';}
+function voucherBadge(v,now){
+  if(!v||v.state==='NONE')return 'Voucher: NONE';
+  if(v.state==='AVAILABLE'){const sec=v.expiresMs?Math.max(0,Math.ceil((v.expiresMs-now)/1000)):0;return sec>0?'Voucher: AVAIL ('+sec+'s)':'Voucher: EXPIRED';}
+  if(v.state==='EXPIRED')return 'Voucher: EXPIRED (test 410)';
+  if(v.state==='PENDING_ADMISSION')return 'Voucher: PENDING';
+  if(v.state==='BOUND_PENDING')return 'Voucher: BOUND_PENDING';
+  if(v.state==='TERMINAL_UNCERTAIN')return 'Voucher: TERMINAL_UNCERTAIN';
+  return 'Voucher: '+v.state;
+}
+function ensureClientCards(){
+  const container=$('clients');
+  if(container.children.length===5)return;
+  const labels=['A','B','C','D','E'];
+  container.replaceChildren(...labels.map(label=>{
+    const card=text('article','','client');card.dataset.client=label;
+    const head=text('div','','client-head');
+    head.append(text('h2','Client '+label),text('span','SELECT','client-tag'));
+    card.append(head,text('div','—','wallet'),text('div','Voucher: NONE','voucher-line'),text('small','Tokens · not-started','state-line'),text('small','0 delivered · 0 refused','counts-line'));
+    card.addEventListener('click',()=>{$('selected').value=label;syncSelectedControls();});
+    return card;
+  }));
+}
+function syncSelectedControls(){
+  const sel=selectedClient();
+  $('selected-label').textContent='Client '+sel;
+  for(const card of $('clients').children){
+    const active=card.dataset.client===sel;
+    card.classList.toggle('selected',active);
+    const tag=card.querySelector('.client-tag');if(tag)tag.textContent=active?'ACTIVE':'SELECT';
+  }
+  if(!snapshot)return;
+  const s=snapshot,now=Date.now()+delta;
+  const live=streamHealthy&&s.phase==='RUNNING'&&!s.busy&&(!s.policy||now<s.policy.end);
+  const c=s.clients.find(x=>x.label===sel);
+  const v=c?.voucher;
+  const availVoucher=v&&v.state==='AVAILABLE'&&v.expiresMs&&now<v.expiresMs;
+  const expVoucher=v&&(v.state==='EXPIRED'||(v.state==='AVAILABLE'&&v.expiresMs&&now>=v.expiresMs))&&(v.state!=='EXPIRED'||v.expiredTestable!==false);
+  const boundPending=v&&v.state==='BOUND_PENDING';
+  $('get-voucher').disabled=!live||c?.state==='unavailable';
+  $('get-voucher').textContent=v?.state==='PENDING_ADMISSION'?'1. Retry pending voucher':'1. Get voucher';
+  $('get-tokens').disabled=!live||c?.state==='unavailable'||(!availVoucher&&!expVoucher&&!boundPending);
+  $('get-tokens').textContent=expVoucher&&!availVoucher?'2. Test expired voucher (410)':boundPending?'2. Retry pending tokens':'2. Get tokens';
+  $('voucher-hint').textContent=v?.state==='PENDING_ADMISSION'?'Pending admission response retained for exact retry.':availVoucher?'Voucher AVAILABLE — click 2. Get tokens or 3. Access resource.':'Admission authorization only · 0 tokens · 30s deadline';
+  $('tokens-hint').textContent=expVoucher&&!availVoucher?'Expired voucher retained: sends real BindIssueRequest to prove 410 EXPIRED.':boundPending?'Pending batch retained for exact idempotent retry.':'Gateway prepare + P-256 keys + bind/issue · 0 extra quota';
+  $('access').disabled=!live||c?.state==='unavailable';
+}
 function render(s){if(snapshot&&s.revision<snapshot.revision)return;snapshot=s;csrf=s.csrf;delta=s.server_now-Date.now();$('phase').textContent=s.phase+(s.busy?' · working':'');
   $('start').disabled=!streamHealthy||s.phase!=='IDLE'||s.busy;$('stop').disabled=!streamHealthy||['IDLE','STOPPED'].includes(s.phase)||s.busy||s.cleanup.removed;
   $('observe').disabled=!streamHealthy||!['RUNNING','EXPIRED','FENCED'].includes(s.phase)||s.busy;
-  const live=streamHealthy&&s.phase==='RUNNING'&&!s.busy;$('access').disabled=!live;$('alias').disabled=!live||s.clients[0].available!==0;
+  const live=streamHealthy&&s.phase==='RUNNING'&&!s.busy;$('alias').disabled=!live||s.clients[0].available!==0;
   $('holder-check').disabled=!live;
   const resource=s.resource;
   $('resource-body').hidden=!resource?.body;$('resource-body').textContent=resource?.body??'';
@@ -21,39 +86,55 @@ function render(s){if(snapshot&&s.revision<snapshot.revision)return;snapshot=s;c
   $('egress').textContent=s.observation?(s.observation.common_egress?'Same for A–E':'Unconfirmed'):'—';
   $('observation-age').textContent=s.observed_at?'Observed '+new Date(s.observed_at).toLocaleTimeString()+'. Counters show the last independent observation.':'Independent observations unavailable';
   $('notice').textContent=explain[s.last]??(s.phase==='STARTING'?'Starting the separate services and five clients…':s.phase==='IDLE'?'Start creates a fresh synthetic lab service. Five tokens per principal per quota period; services stay running.':s.last??'');
-  $('clients').replaceChildren(...s.clients.map(c=>{const card=text('article','','client');card.append(text('h2','Client '+c.label),text('div',c.available??'—','wallet'),text('small','Tokens available · '+c.state),text('small',c.delivered+' delivered · '+c.refused+' refused'+(c.uncertain?' · '+c.uncertain+' uncertain':'')));
-    const b=text('button',c.pending&&c.state==='issuance-retry-available'?'Retry retained issuance':'Get allowance');b.disabled=!live||c.state==='unavailable';b.addEventListener('click',()=>action({action:'acquire',client:c.label}));card.append(b);return card;}));
+  ensureClientCards();
+  const now=Date.now()+delta;
+  s.clients.forEach((c,i)=>{
+    const card=$('clients').children[i];if(!card)return;
+    const tokCount=c.available!==null&&c.token_expiries_ms?c.token_expiries_ms.filter(t=>t>now).length:c.available;
+    card.querySelector('.wallet').textContent=tokCount??'—';
+    card.querySelector('.voucher-line').textContent=voucherBadge(c.voucher,now);
+    card.querySelector('.state-line').textContent='Tokens: '+(tokCount??'—')+' · '+c.state;
+    card.querySelector('.counts-line').textContent=c.delivered+' delivered · '+c.refused+' refused'+(c.uncertain?' · '+c.uncertain+' uncertain':'');
+  });
+  syncSelectedControls();
   const names={a:'Gateway A',b:'Gateway B',issuer:'Rust issuer','issuer-redis':'Separate issuer Redis',origin:'Protected resource',redis:'Shared replay Redis',coordinator:'Lifecycle coordinator'};
   $('members').replaceChildren(...(s.members?[...Object.entries(s.members.processes).map(([k,v])=>{const row=text('div','');row.append(text('span',names[k]),text('span',v?'Process running':'Unavailable',v?'good':'warn'));return row;}),text('p','Observed authority: '+s.members.authority+' · issuer '+(s.members.issuer_available?'available':'unavailable'))]:[text('p','No current service observation')]));
-  const stages={holder_key_prepared:'Fresh holder key prepared',challenge_received:'Gateway challenge received',request_blinded:'Token request blinded',allowance_registered:'Allowance registered',issuance_response_received:'Issuer response received',tokens_finalized:'Tokens finalized in wallet',nonce_received:'Fresh nonce received',holder_proof_created:'Owner proof signed',unrelated_proof_created:'Unrelated-key proof created',unrelated_proof_refused:'Unrelated-key proof refused',resource_response_received:'Resource response received',request_received:'Request received',challenge_prepared:'Challenge prepared',nonce_prepared:'Fresh nonce prepared',proof_verified:'Holder proof verified',claim_confirmed:'Atomic spend confirmed',request_refused:'Request refused',origin_request_received:'Protected request received',resource_prepared:'Resource response prepared',resource_received:'Origin response received',grant_registered:'Grant registered',issuance_completed:'Issuance completed'};
+  const stages={voucher_prepared:'Voucher secret & commitment prepared',voucher_admitted:'Voucher authorized (0 tokens)',voucher_expired_detected:'Testing expired voucher at issuer',voucher_bind_sent:'Sending BindIssueRequest to issuer',voucher_registered:'Voucher registered (unbound)',voucher_bound:'Voucher bound atomically to batch',holder_key_prepared:'Fresh holder key prepared',challenge_received:'Gateway challenge received',request_blinded:'Token request blinded',allowance_registered:'Allowance registered',issuance_response_received:'Issuer response received',tokens_finalized:'Tokens finalized in wallet',nonce_received:'Fresh nonce received',holder_proof_created:'Owner proof signed',unrelated_proof_created:'Unrelated-key proof created',unrelated_proof_refused:'Unrelated-key proof refused',resource_response_received:'Resource response received',request_received:'Request received',challenge_prepared:'Challenge prepared',nonce_prepared:'Fresh nonce prepared',proof_verified:'Holder proof verified',claim_confirmed:'Atomic spend confirmed',request_refused:'Request refused',origin_request_received:'Protected request received',resource_prepared:'Resource response prepared',resource_received:'Origin response received',grant_registered:'Grant registered',issuance_completed:'Issuance completed'};
   $('events').replaceChildren(...[...s.events].reverse().map(e=>{const row=text('tr','');for(const v of [new Date(e.emitted_at??e.at).toLocaleTimeString(),e.source==='client'?'Client '+e.client:names[e.source]??e.source??e.client??'Controller',e.action,(stages[e.result]??e.result)+(e.request?' ('+e.request+'/'+e.total+')':'')+(e.dropped?' · dropped '+e.dropped:'')])row.append(text('td',v));return row;}));tick();
 }
 function tick(){
   const now=Date.now()+delta;
   if(snapshot?.observed_at){const age=Math.max(0,Math.floor((now-Date.parse(snapshot.observed_at))/1000));$('observation-age').textContent='Observed '+age+'s ago'+(age>30?' · STALE':'')+' · last independent counters';}
   if(!snapshot?.policy)return;
-  if(snapshot.phase==='STOPPED'){$('remaining').textContent='Lab run ended';return;}
+  if(snapshot.phase==='STOPPED'){$('remaining').textContent='Lab run ended';$('horizon').textContent='Stopped';return;}
   const p=snapshot.policy,r=p.rolling,horizonLeft=Math.max(0,p.end-now);
   const boundary=r?r.quota_anchor_ms+(Math.floor((now-r.quota_anchor_ms)/r.quota_period_ms)+1)*r.quota_period_ms:p.end;
   const left=Math.max(0,Math.min(boundary,p.end)-now);
   const duration=ms=>Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0');
-  $('remaining').textContent=horizonLeft?(r?'Next quota period in ':'Allowance window ')+duration(left)+(r?' · automatic rollover':' remaining'):'Generation expired · services stay running';
-  $('clocks').textContent=r?'Quota: '+r.quota_period_ms/1000+'s · Voucher: '+r.voucher_ttl_ms/1000+'s after registration · Token: '+r.token_ttl_ms/1000+'s from preparation. Old valid tokens can overlap a new allowance.':'Legacy fixed window';
-  snapshot.clients.forEach((c,i)=>{if(c.available!==null&&c.token_expiries_ms){const count=c.token_expiries_ms.filter(t=>t>now).length;const wallet=document.querySelectorAll('.client .wallet')[i];if(wallet)wallet.textContent=String(count);if(i===0&&streamHealthy&&snapshot.phase==='RUNNING'&&!snapshot.busy)$('alias').disabled=count!==0;}});
-  if(r&&streamHealthy&&snapshot.phase==='RUNNING'&&!snapshot.busy&&snapshot.last==='ALLOWANCE_REFUSED'&&Date.parse(snapshot.events.at(-1)?.at??'')<boundary-r.quota_period_ms)$('notice').textContent='New quota period active. Get allowance to continue.';
-  if(!horizonLeft){$('access').disabled=true;$('alias').disabled=true;$('holder-check').disabled=true;for(const button of document.querySelectorAll('.client button'))button.disabled=true;}
+  $('remaining').textContent=horizonLeft?(r?'Quota period: '+duration(left):'Window: '+duration(left)):'Quota closed';
+  $('horizon').textContent=horizonLeft?'Gen horizon: '+duration(horizonLeft):'Generation expired';
+  $('clocks').textContent=r?'Quota: '+r.quota_period_ms/1000+'s · Voucher: '+r.voucher_ttl_ms/1000+'s · Token: '+r.token_ttl_ms/1000+'s. Old valid tokens overlap a new quota period.':'Legacy fixed window';
+  snapshot.clients.forEach((c,i)=>{
+    const card=$('clients').children[i];if(!card)return;
+    if(c.available!==null&&c.token_expiries_ms){const count=c.token_expiries_ms.filter(t=>t>now).length;card.querySelector('.wallet').textContent=String(count);if(i===0&&streamHealthy&&snapshot.phase==='RUNNING'&&!snapshot.busy)$('alias').disabled=count!==0;}
+    card.querySelector('.voucher-line').textContent=voucherBadge(c.voucher,now);
+  });
+  syncSelectedControls();
+  if(r&&streamHealthy&&snapshot.phase==='RUNNING'&&!snapshot.busy&&snapshot.last==='ALLOWANCE_REFUSED'&&Date.parse(snapshot.events.at(-1)?.at??'')<boundary-r.quota_period_ms)$('notice').textContent='New quota period active. Click 1. Get voucher to continue.';
+  if(!horizonLeft){$('access').disabled=true;$('alias').disabled=true;$('holder-check').disabled=true;$('get-voucher').disabled=true;$('get-tokens').disabled=true;}
 }
-async function refresh(){try{render(await api('/api/state'));}catch(error){$('notice').textContent=error.message;for(const id of ['start','stop','observe','access','alias','holder-check'])$(id).disabled=true;}}
+async function refresh(){try{render(await api('/api/state'));}catch(error){$('notice').textContent=error.message;for(const id of ['start','stop','observe','get-voucher','get-tokens','access','alias','holder-check'])$(id).disabled=true;}}
+$('selected').addEventListener('change',syncSelectedControls);
 $('start').addEventListener('click',()=>action({action:'start'}));$('stop').addEventListener('click',()=>action({action:'stop'}));$('observe').addEventListener('click',()=>action({action:'observe'}));
-$('alias').addEventListener('click',()=>action({action:'alias',client:'A'}));$('access').addEventListener('click',()=>{if(!$('count').reportValidity())return;action({action:'access',client:$('selected').value,count:Number($('count').value)});});
+$('get-voucher').addEventListener('click',()=>action({action:'get-voucher',client:selectedClient()}));
+$('get-tokens').addEventListener('click',()=>action({action:'get-tokens',client:selectedClient()}));
+$('alias').addEventListener('click',()=>action({action:'alias',client:'A'}));$('access').addEventListener('click',()=>{if(!$('count').reportValidity())return;action({action:'access',client:selectedClient(),count:Number($('count').value)});});
 $('holder-check').addEventListener('click',()=>action({action:'holder-check'}));
 $('receipt').addEventListener('click',async()=>{try{const r=await api('/api/receipt');$('receipt-result').hidden=false;$('receipt-result').textContent=r.recorded?'RECORDED · '+r.at+'\nSource '+r.source.commit+' (development receipt)\nFive clients / one proxy / two gateways\nGateway A: '+r.routing.a+' · B: '+r.routing.b+' delivered\nFinal origin / handled / spends: '+[r.events.at(-1).origin_arrivals,r.events.at(-1).origin_served,r.events.at(-1).spends].join(' / '):'No verified complete topology receipt available.';}catch(error){$('notice').textContent=error.message;}});
 $('security').addEventListener('click',async()=>{try{const r=await api('/api/security');$('security-result').hidden=false;$('security-result').textContent=r.recorded?'RECORDED COMPONENT VALIDATION\n'+r.at+' · source '+r.source_commit+'\n'+r.scope+'\n\n'+r.checks.map(n=>'PASS · '+n).join('\n'):'No complete, checksum-verified component receipt available.';}catch(error){$('notice').textContent=error.message;}});
 try{const key=location.hash.slice(1);if(key){history.replaceState(null,'','/');await api('/api/session',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key})});}await refresh();}catch{$('notice').textContent='Open the private operator link printed by the controller.';}
-// Commands remain explicit POSTs. Reconnection only obtains the current snapshot;
-// it never repeats an acquisition or resource request.
 const updates=new EventSource('/api/events');
 updates.addEventListener('state',event=>{try{streamHealthy=true;render(JSON.parse(event.data));}catch{updates.onerror();}});
-updates.onerror=()=>{streamHealthy=false;$('notice').textContent='Live updates reconnecting…';for(const id of ['start','stop','observe','access','alias','holder-check'])$(id).disabled=true;for(const button of document.querySelectorAll('.client button'))button.disabled=true;};
+updates.onerror=()=>{streamHealthy=false;$('notice').textContent='Live updates reconnecting…';for(const id of ['start','stop','observe','get-voucher','get-tokens','access','alias','holder-check'])$(id).disabled=true;};
 window.addEventListener('pagehide',()=>updates.close(),{once:true});
 setInterval(tick,1000);

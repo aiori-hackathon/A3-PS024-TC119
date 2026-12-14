@@ -31,8 +31,8 @@ async function topologyReceipt(){
   }
   return {recorded:false};
 }
-export const CHECKOUT_RELEASE_BIN_DIR='product/rust/target/step5-storage/release';
-const BUILD_RECEIPT_REL='product/.runtime/issuer-redis-step5-build.json';
+export const CHECKOUT_RELEASE_BIN_DIR='product/rust/target/demo-flow/release';
+const BUILD_RECEIPT_REL='product/.runtime/demo-flow-build.json';
 export async function createControlServer({issuerStorage=packaged?'sqlite':'redis',binariesDir=packaged?null:CHECKOUT_RELEASE_BIN_DIR,controller=new FiveClientController({issuerStorage,binariesDir}),port=8787,observeMs=15000}={}){
   if(packaged)await verifyFiveRelease(fileURLToPath(new URL('../../',import.meta.url)));
   const bootstrap=randomBytes(32).toString('hex'),session=randomBytes(32).toString('hex'),csrf=randomBytes(32).toString('hex');
@@ -110,19 +110,8 @@ export async function verifyCheckoutBinaries(cli,repoRoot=fileURLToPath(new URL(
   if(!cli.explicitBinariesDir){
     const receiptPath=resolve(repoRoot,BUILD_RECEIPT_REL);
     if(!existsSync(receiptPath))throw Error('missing-build-receipt');
-    const [{computeStep3SourceHashes},{readStep5BinaryHashes,validateStep5BuildReceipt}]=await Promise.all([
-      import('./verify-issuer-redis-step3.mjs'),
-      import('./verify-issuer-redis-step5.mjs'),
-    ]);
-    const build=validateStep5BuildReceipt(JSON.parse(await readFile(receiptPath,'utf8')),{requireClean:false});
-    const sourceHashes=await computeStep3SourceHashes(repoRoot);
-    if(sourceHashes.product_source_sha256!==build.source.product_source_sha256){
-      throw Error('stale-build-source-mismatch');
-    }
-    const {step5Bins}=await readStep5BinaryHashes(repoRoot);
-    if(JSON.stringify(step5Bins)!==JSON.stringify(build.step5_binaries)){
-      throw Error('stale-build-binary-mismatch');
-    }
+    const [{verifyDemoFlowBuild}]=await Promise.all([import('./build-demo-flow.mjs')]);
+    await verifyDemoFlowBuild(repoRoot);
   }
 }
 if(process.argv[1]&&resolve(process.argv[1]).toLowerCase()===fileURLToPath(import.meta.url).toLowerCase()){
@@ -138,7 +127,7 @@ if(process.argv[1]&&resolve(process.argv[1]).toLowerCase()===fileURLToPath(impor
     let ready=true;
     if(!packaged){
       try{await verifyCheckoutBinaries(cli);}catch{
-        console.error('Prepared checkout release binaries are missing or out of date under '+cli.binariesDir+'. Run: node product/scripts/build-issuer-redis-step5.mjs');
+        console.error('Prepared checkout release binaries are missing or out of date under '+cli.binariesDir+'. Run: node product/scripts/build-demo-flow.mjs');
         process.exitCode=1;ready=false;
       }
     }

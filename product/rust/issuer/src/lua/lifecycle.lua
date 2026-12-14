@@ -57,7 +57,7 @@ if mode == 'enable_separated' then
     return err('ERR_CONFLICT', 'enable-separated-precondition')
   end
   begin_pending(pfx, mode, m, gen_id)
-  redis.call('HSET', k(pfx, 'meta'), 'separated', '1', 'format_version', '3')
+  redis.call('HSET', k(pfx, 'meta'), 'separated', '1', 'format_version', '4')
   commit_pending(pfx, m)
   return ok_reply('OK_TRANSITION', fmt_u64(m.seq + 1))
 

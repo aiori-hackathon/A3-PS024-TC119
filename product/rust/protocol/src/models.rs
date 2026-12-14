@@ -252,3 +252,78 @@ pub struct TokenContext {
 impl crate::ContractMessage for TokenContext {
     const NAME: &'static str = "TokenContext";
 }
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VoucherDescriptor {
+    pub profile: String,
+    pub version: u64,
+    pub registration_id: String,
+    pub service_id: String,
+    pub generation_id: String,
+    pub quota_epoch_id: String,
+    pub policy_digest: String,
+    pub issuer_key_id: String,
+    pub suite: String,
+    pub authorized_count: u64,
+    pub voucher_commitment: String,
+}
+impl crate::ContractMessage for VoucherDescriptor {
+    const NAME: &'static str = "VoucherDescriptor";
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegisterVoucher {
+    pub profile: String,
+    pub admission_principal: String,
+    pub descriptor: VoucherDescriptor,
+}
+impl crate::ContractMessage for RegisterVoucher {
+    const NAME: &'static str = "RegisterVoucher";
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VoucherAck {
+    pub profile: String,
+    pub registration_id: String,
+    pub grant_id: String,
+    pub policy_digest: String,
+    pub descriptor_digest: String,
+    pub authorized_count: u64,
+    pub expires_ms: u64,
+}
+impl crate::ContractMessage for VoucherAck {
+    const NAME: &'static str = "VoucherAck";
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BindIssueRequest {
+    pub profile: String,
+    pub grant_id: String,
+    pub operation_id: String,
+    pub descriptor: VoucherDescriptor,
+    pub voucher_b64url: String,
+    pub batch_digest: String,
+    pub blinded_requests_b64url: Vec<String>,
+}
+impl crate::ContractMessage for BindIssueRequest {
+    const NAME: &'static str = "BindIssueRequest";
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BindIssueResponse {
+    pub profile: String,
+    pub grant_id: String,
+    pub operation_id: String,
+    pub policy_digest: String,
+    pub descriptor_digest: String,
+    pub batch_digest: String,
+    pub responses_b64url: Vec<String>,
+}
+impl crate::ContractMessage for BindIssueResponse {
+    const NAME: &'static str = "BindIssueResponse";
+}

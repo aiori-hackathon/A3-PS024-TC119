@@ -18,6 +18,8 @@ pub enum Step {
     ResourcePrepared,
     ResourceReceived,
     GrantRegistered,
+    VoucherRegistered,
+    VoucherBound,
     IssuanceCompleted,
 }
 #[derive(Serialize)]

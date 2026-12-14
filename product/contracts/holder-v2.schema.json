@@ -726,6 +726,229 @@
         "not_before_ms",
         "expires_ms"
       ]
+    },
+    "VoucherDescriptor": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "const": "TF-HOLDER-2.0.0"
+        },
+        "version": {
+          "const": 1
+        },
+        "registration_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "service_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "generation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "quota_epoch_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "policy_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "issuer_key_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "suite": {
+          "const": "RSABSSA-SHA384-PSS-Deterministic"
+        },
+        "authorized_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "voucher_commitment": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "profile",
+        "version",
+        "registration_id",
+        "service_id",
+        "generation_id",
+        "quota_epoch_id",
+        "policy_digest",
+        "issuer_key_id",
+        "suite",
+        "authorized_count",
+        "voucher_commitment"
+      ]
+    },
+    "RegisterVoucher": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "const": "TF-HOLDER-2.0.0"
+        },
+        "admission_principal": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "descriptor": {
+          "$ref": "#/$defs/VoucherDescriptor"
+        }
+      },
+      "required": [
+        "profile",
+        "admission_principal",
+        "descriptor"
+      ]
+    },
+    "VoucherAck": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "const": "TF-HOLDER-2.0.0"
+        },
+        "registration_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "grant_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "policy_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "descriptor_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "authorized_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "expires_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "profile",
+        "registration_id",
+        "grant_id",
+        "policy_digest",
+        "descriptor_digest",
+        "authorized_count",
+        "expires_ms"
+      ]
+    },
+    "BindIssueRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "const": "TF-HOLDER-2.0.0"
+        },
+        "grant_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "operation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "descriptor": {
+          "$ref": "#/$defs/VoucherDescriptor"
+        },
+        "voucher_b64url": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "maxLength": 1024
+        },
+        "batch_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "blinded_requests_b64url": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "maxLength": 1024
+          }
+        }
+      },
+      "required": [
+        "profile",
+        "grant_id",
+        "operation_id",
+        "descriptor",
+        "voucher_b64url",
+        "batch_digest",
+        "blinded_requests_b64url"
+      ]
+    },
+    "BindIssueResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "const": "TF-HOLDER-2.0.0"
+        },
+        "grant_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "operation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "policy_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "descriptor_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "batch_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "responses_b64url": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "maxLength": 1024
+          }
+        }
+      },
+      "required": [
+        "profile",
+        "grant_id",
+        "operation_id",
+        "policy_digest",
+        "descriptor_digest",
+        "batch_digest",
+        "responses_b64url"
+      ]
     }
   }
 }

@@ -1,17 +1,23 @@
 import { publicVerif,Token,TokenChallenge,TOKEN_TYPES } from '@cloudflare/privacypass-ts';
 import * as c from './protocol.ts';
 import {nonceValidationTime} from './sdk-clock.ts';
-import type { Policy,GrantDescriptor,GrantAck,IssueRequest,IssueResponse,PrepareResponse,Nonce,ProofContext,TokenContext,Error as WireError } from './models.ts';
+import type { Policy,GrantDescriptor,GrantAck,IssueRequest,IssueResponse,PrepareResponse,Nonce,ProofContext,TokenContext,VoucherDescriptor,VoucherAck,BindIssueRequest,BindIssueResponse,Error as WireError } from './models.ts';
 
 export type ClientState='ready'|'acquiring'|'usable'|'issuance-retry-available'|'expired'|'refused'|'resource-outcome-uncertain'|'disposed';
-export interface ClientStatus {state:ClientState;available:number;pending:boolean;expiresMs:number;quotaEndMs:number;voucherExpiresMs:number|null;tokenExpiriesMs:readonly number[]}
+export type VoucherState='NONE'|'PENDING_ADMISSION'|'AVAILABLE'|'BOUND_PENDING'|'USED'|'EXPIRED'|'RETIRED_GENERATION'|'TERMINAL_UNCERTAIN';
+export interface VoucherStatus {state:VoucherState;authorizedCount:number;expiresMs:number|null;expiredTestable:boolean}
+export interface ClientStatus {state:ClientState;available:number;pending:boolean;expiresMs:number;quotaEndMs:number;voucherExpiresMs:number|null;tokenExpiriesMs:readonly number[];voucher:VoucherStatus}
 export class TokenForgeError extends Error {
   constructor(public readonly code:string,public readonly retry:'none'|'same-issuance'='none'){super(code);this.name='TokenForgeError';}
 }
 type PrivacyClient=InstanceType<typeof publicVerif.Client>;
 type Entry={key:CryptoKeyPair;holder:string;challenge:Uint8Array<ArrayBuffer>;client:PrivacyClient;blinded:string;token?:Uint8Array<ArrayBuffer>;context?:TokenContext};
 type Admit=(descriptor:Readonly<GrantDescriptor>)=>Promise<GrantAck>;
+type AdmitVoucher=(descriptor:Readonly<VoucherDescriptor>)=>Promise<VoucherAck>;
 type Pending={items:Entry[];descriptor:GrantDescriptor;voucher:string;admit:Admit;ack?:GrantAck;request?:IssueRequest;response?:IssueResponse;terminal?:boolean};
+type PendingVoucherAdmission={descriptor:VoucherDescriptor;voucher:string;admitVoucher:AdmitVoucher;terminal?:boolean};
+type BoundOp={items:Entry[];request:BindIssueRequest;response?:BindIssueResponse;terminal?:boolean};
+type RetainedVoucher={descriptor:VoucherDescriptor;voucher:string;ack:VoucherAck;boundOp?:BoundOp;used?:boolean;expiredTested?:boolean;terminal?:boolean};
 const PROFILE=c.spec.profile as Policy['profile'];
 const randomId=()=>c.hex(crypto.getRandomValues(new Uint8Array(16)));
 async function bounded(response:Response):Promise<Uint8Array<ArrayBuffer>> {
@@ -44,10 +50,44 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
     {name:'RSA-PSS',hash:'SHA-384'},false,['verify']);
   const digest=await c.policyDigest(policy);
   let state:ClientState='ready',wallet:Entry[]=[],pending:Pending|undefined,busy=false,disposed=false,holderProbeEntry:Entry|undefined;
-  const snapshot=():Readonly<ClientStatus>=>{const now=Date.now(),active=wallet.filter(e=>now<(e.context?.expires_ms??policy.window_end_ms));return Object.freeze({state:!disposed&&now>=policy.window_end_ms?'expired':state,available:now<policy.window_end_ms?active.length:0,pending:!!pending,expiresMs:active.length?Math.min(...active.map(e=>e.context?.expires_ms??policy.window_end_ms)):policy.window_end_ms,quotaEndMs:c.quotaBounds(policy,now)[1],voucherExpiresMs:pending?.ack?.expires_ms??null,tokenExpiriesMs:Object.freeze(active.map(e=>e.context?.expires_ms??policy.window_end_ms))});};
+  let pendingVoucher:PendingVoucherAdmission|undefined;
+  const vouchers:RetainedVoucher[]=[];
+  let expiredRetainedVoucher:RetainedVoucher|undefined;
+  let lastVoucherState:VoucherState='NONE';
+  function pruneVouchers(now:number){
+    while(vouchers.length&&(vouchers[0].used||now>=vouchers[0].ack.expires_ms)){
+      const item=vouchers.shift()!;
+      if(!item.used&&now>=item.ack.expires_ms&&!item.boundOp?.terminal){
+        expiredRetainedVoucher=item;
+      }
+    }
+    if(vouchers.length===0&&expiredRetainedVoucher){
+      if(now>=policy.window_end_ms)expiredRetainedVoucher=undefined;
+    }
+  }
+  function computeVoucherStatus(now:number):VoucherStatus{
+    if(disposed)return {state:'NONE',authorizedCount:0,expiresMs:null,expiredTestable:false};
+    if(pendingVoucher?.terminal)return {state:'TERMINAL_UNCERTAIN',authorizedCount:pendingVoucher.descriptor.authorized_count,expiresMs:null,expiredTestable:false};
+    if(pendingVoucher)return {state:'PENDING_ADMISSION',authorizedCount:pendingVoucher.descriptor.authorized_count,expiresMs:null,expiredTestable:false};
+    const active=vouchers.find(v=>!v.used&&now<v.ack.expires_ms);
+    if(active){
+      if(active.terminal||active.boundOp?.terminal)return {state:'TERMINAL_UNCERTAIN',authorizedCount:active.ack.authorized_count,expiresMs:active.ack.expires_ms,expiredTestable:false};
+      if(active.boundOp)return {state:'BOUND_PENDING',authorizedCount:active.ack.authorized_count,expiresMs:active.ack.expires_ms,expiredTestable:false};
+      return {state:'AVAILABLE',authorizedCount:active.ack.authorized_count,expiresMs:active.ack.expires_ms,expiredTestable:false};
+    }
+    if(expiredRetainedVoucher){
+      return {state:'EXPIRED',authorizedCount:expiredRetainedVoucher.ack.authorized_count,expiresMs:expiredRetainedVoucher.ack.expires_ms,expiredTestable:!expiredRetainedVoucher.expiredTested};
+    }
+    return {state:lastVoucherState==='USED'?'USED':'NONE',authorizedCount:0,expiresMs:null,expiredTestable:false};
+  }
+  const snapshot=():Readonly<ClientStatus>=>{
+    const now=Date.now(),active=wallet.filter(e=>now<(e.context?.expires_ms??policy.window_end_ms));
+    const v=computeVoucherStatus(now);
+    return Object.freeze({state:!disposed&&now>=policy.window_end_ms?'expired':state,available:now<policy.window_end_ms?active.length:0,pending:!!pending||!!pendingVoucher||vouchers.some(x=>!!x.boundOp),expiresMs:active.length?Math.min(...active.map(e=>e.context?.expires_ms??policy.window_end_ms)):policy.window_end_ms,quotaEndMs:c.quotaBounds(policy,now)[1],voucherExpiresMs:v.expiresMs??pending?.ack?.expires_ms??null,tokenExpiriesMs:Object.freeze(active.map(e=>e.context?.expires_ms??policy.window_end_ms)),voucher:Object.freeze(v)});
+  };
   function publish(next:ClientState){if(disposed&&next!=='disposed')return;state=next;try{config.onState?.(snapshot());}catch{/* UI observers cannot alter wallet authority. */}}
-  function live(){if(disposed)throw new TokenForgeError('DISPOSED');const now=Date.now();wallet=wallet.filter(e=>now<(e.context?.expires_ms??policy.window_end_ms));if(now<policy.window_start_ms||now>=policy.window_end_ms){wallet=[];pending=undefined;publish('expired');throw new TokenForgeError('EXPIRED');}}
-  async function prepare(count:number,admit:Admit):Promise<Pending>{
+  function live(){if(disposed)throw new TokenForgeError('DISPOSED');const now=Date.now();wallet=wallet.filter(e=>now<(e.context?.expires_ms??policy.window_end_ms));pruneVouchers(now);if(now<policy.window_start_ms||now>=policy.window_end_ms){wallet=[];pending=undefined;pendingVoucher=undefined;vouchers.length=0;expiredRetainedVoucher=undefined;publish('expired');throw new TokenForgeError('EXPIRED');}}
+  async function prepareBatchItems(count:number):Promise<Entry[]>{
     const items:Entry[]=[];
     for(let i=0;i<count;i++){
       live();const key=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);
@@ -64,11 +104,110 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
       c.validateTokenContext(policy,response.token_context,response.token_context?nonceValidationTime(response.token_context.not_before_ms,Date.now()):Date.now());
       items.push({key,holder,challenge,client,blinded,...(response.token_context?{context:response.token_context}:{})});
     }
-    const voucher=c.b64(crypto.getRandomValues(new Uint8Array(32))),batch=items.map(item=>item.blinded);
-    const descriptor:GrantDescriptor={profile:PROFILE,registration_id:randomId(),operation_id:randomId(),service_id:policy.service_id,
-      generation_id:policy.generation_id,quota_epoch_id:await c.quotaEpoch(policy,Date.now()),policy_digest:digest,issuer_key_id:policy.issuer_key_id,suite:c.spec.suite as GrantDescriptor['suite'],
-      batch_count:count,batch_digest:await c.batchDigest(policy,batch),voucher_commitment:await c.hash(c.unb64(voucher,32))};
-    return {items,descriptor,voucher,admit};
+    return items;
+  }
+  async function getVoucher(options:{admitVoucher:AdmitVoucher;count?:number}):Promise<{authorizedCount:number;expiresMs:number}>{
+    if(busy)throw new TokenForgeError('CLIENT_BUSY');live();
+    const count=options.count??policy.quota;
+    if(!Number.isInteger(count)||count<1||count>policy.quota)throw new TokenForgeError('INVALID_COUNT');
+    busy=true;
+    try{
+      if(pendingVoucher?.terminal&&policy.rolling&&pendingVoucher.descriptor.quota_epoch_id!==await c.quotaEpoch(policy,Date.now()))pendingVoucher=undefined;
+      if(pendingVoucher?.terminal)throw new TokenForgeError('PENDING_OPERATION_REFUSED');
+      if(pendingVoucher&&pendingVoucher.descriptor.authorized_count!==count)throw new TokenForgeError('PENDING_COUNT_CHANGED');
+      publish('acquiring');
+      if(!pendingVoucher){
+        const voucher=c.b64(crypto.getRandomValues(new Uint8Array(32)));
+        const descriptor:VoucherDescriptor={profile:PROFILE,version:1,registration_id:randomId(),service_id:policy.service_id,
+          generation_id:policy.generation_id,quota_epoch_id:await c.quotaEpoch(policy,Date.now()),policy_digest:digest,
+          issuer_key_id:policy.issuer_key_id,suite:c.spec.suite as VoucherDescriptor['suite'],authorized_count:count,
+          voucher_commitment:await c.hash(c.unb64(voucher,32))};
+        pendingVoucher={descriptor,voucher,admitVoucher:options.admitVoucher};
+        event('voucher_prepared');
+      }
+      const attempt=pendingVoucher;
+      const ack=await attempt.admitVoucher(Object.freeze(structuredClone(attempt.descriptor)));
+      live();await c.validateVoucherAck(ack,attempt.descriptor,policy);
+      pendingVoucher=undefined;
+      vouchers.push({descriptor:attempt.descriptor,voucher:attempt.voucher,ack});
+      if(vouchers.length>2)vouchers.shift();
+      expiredRetainedVoucher=undefined;lastVoucherState='AVAILABLE';
+      event('voucher_admitted');
+      publish(wallet.length?'usable':'ready');
+      return {authorizedCount:ack.authorized_count,expiresMs:ack.expires_ms};
+    }catch(error){
+      if(!disposed){
+        const err=error instanceof TokenForgeError?error:new TokenForgeError('ACQUISITION_UNCERTAIN','same-issuance');
+        if(pendingVoucher){
+          if(err.retry==='none'){
+            if(err.code==='DEPENDENCY_UNCERTAIN'||err.code==='INVALID_RESPONSE'){pendingVoucher.terminal=true;}
+            else{pendingVoucher=undefined;}
+          }
+        }
+        publish(pendingVoucher&&!pendingVoucher.terminal?'issuance-retry-available':wallet.length?'usable':state==='expired'?'expired':'refused');
+        throw err;
+      }
+      throw error;
+    }finally{busy=false;}
+  }
+  async function getTokensInternal(options:{allowExpiredTest?:boolean}={}):Promise<number>{
+    live();
+    let target=vouchers.find(v=>!v.used&&Date.now()<v.ack.expires_ms);
+    let isExpiredTest=false;
+    if(!target){
+      if(expiredRetainedVoucher&&options.allowExpiredTest!==false){target=expiredRetainedVoucher;isExpiredTest=true;}
+      else if(expiredRetainedVoucher){throw new TokenForgeError('VOUCHER_EXPIRED');}
+      else{throw new TokenForgeError('NO_VOUCHER');}
+    }
+    if(target.terminal||target.boundOp?.terminal)throw new TokenForgeError('PENDING_OPERATION_REFUSED');
+    publish('acquiring');
+    try{
+      if(isExpiredTest)event('voucher_expired_detected');
+      if(!target.boundOp){
+        const items=await prepareBatchItems(target.ack.authorized_count);live();
+        const batch=items.map(item=>item.blinded);
+        const req:BindIssueRequest={profile:PROFILE,grant_id:target.ack.grant_id,operation_id:randomId(),
+          descriptor:target.descriptor,voucher_b64url:target.voucher,
+          batch_digest:await c.batchDigest(policy,batch),blinded_requests_b64url:batch};
+        target.boundOp={items,request:req};
+      }
+      const op=target.boundOp;
+      if(!op.response){
+        event('voucher_bind_sent');
+        const response=c.decode<BindIssueResponse>('BindIssueResponse',await request(policy.issuer_origin+c.spec.routes_voucher_extension.bind_issue,c.encode('BindIssueRequest',op.request)));
+        live();await c.validateBindIssueResponse(response,op.request,policy);op.response=response;
+        event('issuance_response_received');
+      }
+      for(let i=0;i<op.items.length;i++){
+        const item=op.items[i];live();
+        try{
+          if(!item.token)item.token=Uint8Array.from((await item.client.finalize(publicVerif.TokenResponse.deserialize(c.unb64(op.response.responses_b64url[i],256)))).serialize());
+          if(item.token.length!==354||c.hex(item.token.slice(34,66))!==await c.hash(item.challenge)
+            ||!await new publicVerif.Origin(publicVerif.BlindRSAMode.PSS).verify(Token.deserialize(TOKEN_TYPES.BLIND_RSA,item.token),issuerKey))throw new Error('invalid token');
+        }catch{op.terminal=true;target.terminal=true;throw new TokenForgeError('FINALIZATION_FAILED');}
+      }
+      live();for(const item of op.items)c.validateTokenContext(policy,item.context,item.context?nonceValidationTime(item.context.not_before_ms,Date.now()):Date.now());
+      wallet.push(...op.items);
+      wallet.sort((a,b)=>(a.context?.expires_ms??policy.window_end_ms)-(b.context?.expires_ms??policy.window_end_ms));
+      target.used=true;lastVoucherState='USED';pruneVouchers(Date.now());
+      event('tokens_finalized');publish('usable');return op.items.length;
+    }catch(error){
+      if(!disposed){
+        const err=error instanceof TokenForgeError?error:new TokenForgeError('ACQUISITION_UNCERTAIN','same-issuance');
+        if(err.code==='EXPIRED'){target.expiredTested=true;target.boundOp=undefined;if(!isExpiredTest){target.used=false;expiredRetainedVoucher=target;}}
+        else if(err.retry==='none'){
+          if(target.boundOp)target.boundOp.terminal=true;
+          target.terminal=true;
+        }
+        publish(target.boundOp&&!target.boundOp.terminal?'issuance-retry-available':wallet.length?'usable':state==='expired'?'expired':'refused');
+        throw err;
+      }
+      throw error;
+    }
+  }
+  async function getTokens(options:{allowExpiredTest?:boolean}={}):Promise<number>{
+    if(busy)throw new TokenForgeError('CLIENT_BUSY');busy=true;
+    try{return await getTokensInternal(options);}finally{busy=false;}
   }
   async function acquire(options:{admit:Admit;count?:number}):Promise<number>{
     if(busy)throw new TokenForgeError('CLIENT_BUSY');live();
@@ -82,7 +221,14 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
     if(pending?.terminal)throw new TokenForgeError('PENDING_OPERATION_REFUSED');
     if(pending&&pending.descriptor.batch_count!==count)throw new TokenForgeError('PENDING_COUNT_CHANGED');
     publish('acquiring');
-      if(!pending)pending=await prepare(count,options.admit);
+      if(!pending){
+        const items=await prepareBatchItems(count);
+        const voucher=c.b64(crypto.getRandomValues(new Uint8Array(32))),batch=items.map(item=>item.blinded);
+        const descriptor:GrantDescriptor={profile:PROFILE,registration_id:randomId(),operation_id:randomId(),service_id:policy.service_id,
+          generation_id:policy.generation_id,quota_epoch_id:await c.quotaEpoch(policy,Date.now()),policy_digest:digest,issuer_key_id:policy.issuer_key_id,suite:c.spec.suite as GrantDescriptor['suite'],
+          batch_count:count,batch_digest:await c.batchDigest(policy,batch),voucher_commitment:await c.hash(c.unb64(voucher,32))};
+        pending={items,descriptor,voucher,admit:options.admit};
+      }
       live();const operation=pending;
       // Once admission may have run, every retry retains these exact values.
       if(!operation.ack){
@@ -106,7 +252,7 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
             ||!await new publicVerif.Origin(publicVerif.BlindRSAMode.PSS).verify(Token.deserialize(TOKEN_TYPES.BLIND_RSA,item.token),issuerKey))throw new Error('invalid token');
         }catch{operation.terminal=true;throw new TokenForgeError('FINALIZATION_FAILED');}
       }
-      live();for(const item of operation.items)c.validateTokenContext(policy,item.context,item.context?nonceValidationTime(item.context.not_before_ms,Date.now()):Date.now());wallet.push(...operation.items);pending=undefined;event('tokens_finalized');publish('usable');return operation.items.length;
+      live();for(const item of operation.items)c.validateTokenContext(policy,item.context,item.context?nonceValidationTime(item.context.not_before_ms,Date.now()):Date.now());wallet.push(...operation.items);wallet.sort((a,b)=>(a.context?.expires_ms??policy.window_end_ms)-(b.context?.expires_ms??policy.window_end_ms));pending=undefined;event('tokens_finalized');publish('usable');return operation.items.length;
     }catch(error){
       if(!disposed){
         const terminal=error instanceof TokenForgeError&&error.retry==='none';
@@ -121,9 +267,15 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
     // Positive control must use the exact credential that survived the probe.
     // Expiry cannot silently substitute the next token in the wallet.
     if(!probe&&holderProbeEntry){const same=wallet[0]===holderProbeEntry;holderProbeEntry=undefined;if(!same)throw new TokenForgeError('EXPIRED');}
-    if(!wallet.length)throw new TokenForgeError('WALLET_EMPTY');busy=true;
+    busy=true;
     let attempted=false,testedEntry:Entry|undefined;
     try{
+      if(!wallet.length){
+        if(!probe&&vouchers.some(v=>!v.used&&Date.now()<v.ack.expires_ms)){await getTokensInternal({allowExpiredTest:false});}
+        else if(!probe&&expiredRetainedVoucher){throw new TokenForgeError('VOUCHER_EXPIRED');}
+        else{throw new TokenForgeError('WALLET_EMPTY');}
+      }
+      if(!wallet.length)throw new TokenForgeError('WALLET_EMPTY');
       const entry=wallet[0],token=entry.token!;
       testedEntry=entry;
       const input={profile:PROFILE,policy_digest:digest,token_hash:await c.hash(token),holder_key_spki_b64url:entry.holder,...(entry.context?{token_context:entry.context}:{})};
@@ -158,7 +310,7 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
   // token bytes or holder keys; the unrelated signer is fresh and nonextractable.
   const checkHolderProof=()=>resourceAttempt(true);
   publish('ready');
-  return Object.freeze({get status(){return snapshot();},acquire,readResource,checkHolderProof,
-    dispose(){disposed=true;wallet=[];pending=undefined;holderProbeEntry=undefined;publish('disposed');}});
+  return Object.freeze({get status(){return snapshot();},acquire,getVoucher,getTokens,readResource,checkHolderProof,
+    dispose(){disposed=true;wallet=[];pending=undefined;pendingVoucher=undefined;vouchers.length=0;expiredRetainedVoucher=undefined;holderProbeEntry=undefined;publish('disposed');}});
 }
 export type TokenForgeClient=Awaited<ReturnType<typeof createClient>>;

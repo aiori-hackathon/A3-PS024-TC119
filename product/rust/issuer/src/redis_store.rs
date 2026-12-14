@@ -17,7 +17,8 @@ use std::{
     time::Duration,
 };
 use tokenforge_protocol::{
-    self as protocol, GrantAck, IssueRequest, IssueResponse, Policy, RegisterGrant,
+    self as protocol, BindIssueRequest, BindIssueResponse, GrantAck, IssueRequest, IssueResponse,
+    Policy, RegisterGrant, RegisterVoucher, VoucherAck,
 };
 
 const ANCHOR_FILE: &str = "issuer-redis-anchor.json";
@@ -58,6 +59,14 @@ const LUA_LIFECYCLE: &str = concat!(
 const LUA_REGISTER: &str = concat!(
     include_str!("lua/preamble.lua"),
     include_str!("lua/register.lua")
+);
+const LUA_REGISTER_VOUCHER: &str = concat!(
+    include_str!("lua/preamble.lua"),
+    include_str!("lua/register_voucher.lua")
+);
+const LUA_BIND_RESERVE: &str = concat!(
+    include_str!("lua/preamble.lua"),
+    include_str!("lua/bind_reserve.lua")
 );
 const LUA_RESERVE: &str = concat!(
     include_str!("lua/preamble.lua"),
@@ -957,6 +966,103 @@ impl RedisLedger {
         Ok(ack)
     }
 
+    pub(crate) fn register_voucher(
+        &mut self,
+        request: &RegisterVoucher,
+        now: u64,
+    ) -> Result<VoucherAck> {
+        protocol::validate_voucher_registration(request, &self.policy)?;
+        self.check_ready(now)?;
+        let d = &request.descriptor;
+        let descriptor_bytes = protocol::encode(d)?;
+        let desc_json =
+            String::from_utf8(descriptor_bytes).map_err(|_| LedgerError::InvalidInput)?;
+        let desc_digest = protocol::voucher_descriptor_digest(d)?;
+        let new_grant_id = random_id()?;
+        let expires_ms = self
+            .policy
+            .rolling
+            .as_ref()
+            .map_or(self.policy.window_end_ms, |r| {
+                now.saturating_add(r.voucher_ttl_ms)
+                    .min(self.policy.window_end_ms)
+            });
+        let new_ack = VoucherAck {
+            profile: protocol::profile().into(),
+            registration_id: d.registration_id.clone(),
+            grant_id: new_grant_id.clone(),
+            policy_digest: d.policy_digest.clone(),
+            descriptor_digest: desc_digest.clone(),
+            authorized_count: d.authorized_count,
+            expires_ms,
+        };
+        let ack_json = self.map_fatal(
+            protocol::encode(&new_ack)
+                .map_err(LedgerError::from)
+                .and_then(|b| String::from_utf8(b).map_err(|_| LedgerError::Storage)),
+        )?;
+        let (cur_epoch_id, ep_start, ep_end) =
+            if let Ok(bounds) = protocol::quota_bounds(&self.policy, now) {
+                (
+                    protocol::quota_epoch(&self.policy, now)?,
+                    bounds.0,
+                    bounds.1,
+                )
+            } else {
+                (String::new(), 0, 0)
+            };
+        let ep_start_s = ep_start.to_string();
+        let ep_end_s = ep_end.to_string();
+        let quota_s = self.policy.quota.to_string();
+        let count_s = d.authorized_count.to_string();
+        let expires_s = expires_ms.to_string();
+        let now_s = now.to_string();
+        let pfx = prefix(&self.policy.service_id);
+        let run_id = self.redis_run_id.clone();
+        let dep_id = self.deployment_id.clone();
+        let lineage = self.store_lineage.clone();
+        let svc = self.policy.service_id.clone();
+        let gen_id = self.policy.generation_id.clone();
+        let inj = inject_flag();
+
+        let items = self.run_eval(
+            LUA_REGISTER_VOUCHER,
+            &[
+                &pfx,
+                &run_id,
+                &dep_id,
+                &lineage,
+                &svc,
+                &gen_id,
+                &d.quota_epoch_id,
+                &ep_start_s,
+                &ep_end_s,
+                &quota_s,
+                &d.registration_id,
+                &d.voucher_commitment,
+                &request.admission_principal,
+                &count_s,
+                &desc_digest,
+                &desc_json,
+                &new_grant_id,
+                &ack_json,
+                &expires_s,
+                &now_s,
+                inj,
+                &cur_epoch_id,
+            ],
+        )?;
+        let ack = self.map_fatal((|| -> Result<VoucherAck> {
+            let ack_raw = value_string(items.get(1).ok_or(LedgerError::Storage)?)?;
+            let ack = protocol::decode::<VoucherAck>(ack_raw.as_bytes())
+                .map_err(|_| LedgerError::Storage)?;
+            protocol::validate_voucher_ack(&ack, d, &self.policy)
+                .map_err(|_| LedgerError::Storage)?;
+            Ok(ack)
+        })())?;
+        Ok(ack)
+    }
+
     pub(crate) fn reserve(&mut self, request: &IssueRequest, now: u64) -> Result<ReserveOutcome> {
         let (outcome, _) = self.reserve_or_lookup(request, now)?;
         Ok(outcome)
@@ -1099,6 +1205,159 @@ impl RedisLedger {
                 &gen_id,
                 &request.grant_id,
                 &request.descriptor.operation_id,
+                &op_digest,
+                &batch_json,
+                &wire,
+                &resp_digest,
+                &now_s,
+                inj,
+            ],
+        )?;
+        if let Err(error) =
+            crate::checkpoints::reach(crate::checkpoints::Point::ResponseCommitted, 0, None)
+        {
+            return self.map_fatal(Err(error));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn bind_completed(
+        &mut self,
+        request: &BindIssueRequest,
+        now: u64,
+    ) -> Result<Option<BindIssueResponse>> {
+        let (outcome, cached) = self.bind_reserve_or_lookup(request, now)?;
+        if outcome == ReserveOutcome::Reserved
+            && let Err(err) =
+                crate::checkpoints::reach(crate::checkpoints::Point::ReservationCommitted, 0, None)
+        {
+            return self.map_fatal(Err(err));
+        }
+        match cached {
+            None => Ok(None),
+            Some(wire) => {
+                let parsed = self.map_fatal((|| -> Result<BindIssueResponse> {
+                    let resp = protocol::decode::<BindIssueResponse>(wire.as_bytes())
+                        .map_err(|_| LedgerError::Storage)?;
+                    protocol::validate_bind_issue_response(&resp, request, &self.policy)
+                        .map_err(|_| LedgerError::Storage)?;
+                    Ok(resp)
+                })())?;
+                Ok(Some(parsed))
+            }
+        }
+    }
+
+    fn bind_reserve_or_lookup(
+        &mut self,
+        request: &BindIssueRequest,
+        now: u64,
+    ) -> Result<(ReserveOutcome, Option<String>)> {
+        protocol::validate_bind_issue(request, &self.policy)?;
+        self.check_ready(now)?;
+        let desc_json = String::from_utf8(protocol::encode(&request.descriptor)?)
+            .map_err(|_| LedgerError::InvalidInput)?;
+        let digest = protocol::bind_operation_digest(request, &self.policy)?;
+        let batch_json = String::from_utf8(protocol::canonical(&serde_json::json!(
+            request.blinded_requests_b64url
+        ))?)
+        .map_err(|_| LedgerError::InvalidInput)?;
+        let now_s = now.to_string();
+        let pfx = prefix(&self.policy.service_id);
+        let run_id = self.redis_run_id.clone();
+        let dep_id = self.deployment_id.clone();
+        let lineage = self.store_lineage.clone();
+        let svc = self.policy.service_id.clone();
+        let gen_id = self.policy.generation_id.clone();
+        let inj = inject_flag();
+
+        crate::checkpoints::reach(
+            crate::checkpoints::Point::BeforeRedisReservationDispatch,
+            0,
+            None,
+        )?;
+        let items = self.run_eval(
+            LUA_BIND_RESERVE,
+            &[
+                &pfx,
+                &run_id,
+                &dep_id,
+                &lineage,
+                &svc,
+                &gen_id,
+                &request.grant_id,
+                &request.operation_id,
+                &request.descriptor.voucher_commitment,
+                &desc_json,
+                &digest,
+                &batch_json,
+                &now_s,
+                inj,
+            ],
+        )?;
+        let decoded = self.map_fatal((|| -> Result<(bool, ReserveOutcome, Option<String>)> {
+            let code = value_string(&items[0])?;
+            match code.as_str() {
+                "OK_RESERVED" => Ok((true, ReserveOutcome::Reserved, None)),
+                "OK_PENDING" => Ok((false, ReserveOutcome::Pending, None)),
+                "OK_COMPLETED" => {
+                    let wire = value_string(items.get(1).ok_or(LedgerError::Storage)?)?;
+                    Ok((false, ReserveOutcome::Pending, Some(wire)))
+                }
+                _ => Err(LedgerError::Storage),
+            }
+        })())?;
+        if decoded.0
+            && let Err(error) = crate::checkpoints::reach(
+                crate::checkpoints::Point::AfterRedisReservationReplyUnobserved,
+                0,
+                None,
+            )
+        {
+            return self.map_fatal(Err(error));
+        }
+        Ok((decoded.1, decoded.2))
+    }
+
+    pub(crate) fn bind_complete(
+        &mut self,
+        request: &BindIssueRequest,
+        response: &BindIssueResponse,
+        now: u64,
+    ) -> Result<()> {
+        protocol::validate_bind_issue_response(response, request, &self.policy)?;
+        self.check_ready(now)?;
+        let wire_bytes = protocol::encode(response)?;
+        let resp_digest = protocol::hash(&wire_bytes);
+        let wire = String::from_utf8(wire_bytes).map_err(|_| LedgerError::InvalidInput)?;
+        let op_digest = protocol::bind_operation_digest(request, &self.policy)?;
+        let batch_json = String::from_utf8(protocol::canonical(&serde_json::json!(
+            request.blinded_requests_b64url
+        ))?)
+        .map_err(|_| LedgerError::InvalidInput)?;
+        let now_s = now.to_string();
+        let pfx = prefix(&self.policy.service_id);
+        let run_id = self.redis_run_id.clone();
+        let dep_id = self.deployment_id.clone();
+        let lineage = self.store_lineage.clone();
+        let gen_id = self.policy.generation_id.clone();
+        let inj = inject_flag();
+
+        crate::checkpoints::reach(
+            crate::checkpoints::Point::BeforeRedisResponseDispatch,
+            0,
+            None,
+        )?;
+        self.run_eval(
+            LUA_COMPLETE,
+            &[
+                &pfx,
+                &run_id,
+                &dep_id,
+                &lineage,
+                &gen_id,
+                &request.grant_id,
+                &request.operation_id,
                 &op_digest,
                 &batch_json,
                 &wire,

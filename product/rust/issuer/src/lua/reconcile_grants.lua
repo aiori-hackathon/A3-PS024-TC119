@@ -23,24 +23,36 @@ for _, gid in ipairs(redis.call('SMEMBERS', k(pfx, 'generations'))) do
       local gv = redis.call(
         'HMGET', k(pfx, 'grant:' .. grant_id),
         'registration_id', 'operation_id', 'voucher_commitment', 'service_id',
-        'epoch_id', 'principal', 'generation_id', 'expires_ms', 'count', 'state', 'ack_json', 'descriptor_json'
+        'epoch_id', 'principal', 'generation_id', 'expires_ms', 'count', 'state', 'ack_json', 'descriptor_json', 'grant_mode'
       )
-      local reg_id, op_id, vcomm, svc, ep_id, prin, g_gen, exp_ms, cnt_s, gst, ack_j, desc_j =
-        gv[1], gv[2], gv[3], gv[4], gv[5], gv[6], gv[7], gv[8], gv[9], gv[10], gv[11], gv[12]
+      local reg_id, op_id, vcomm, svc, ep_id, prin, g_gen, exp_ms, cnt_s, gst, ack_j, desc_j, gmode =
+        gv[1], gv[2], gv[3], gv[4], gv[5], gv[6], gv[7], gv[8], gv[9], gv[10], gv[11], gv[12], gv[13]
       local cnt = parse_u64(cnt_s)
       local exp_ms_n = parse_u64(exp_ms)
-      if not is_hex(reg_id, 32) or not is_hex(op_id, 32) or not is_hex(vcomm, 64) or svc ~= exp_service or
+      if (gmode ~= 'batch_bound' and gmode ~= 'voucher_unbound') or not is_hex(reg_id, 32) or not is_hex(vcomm, 64) or svc ~= exp_service or
          not is_hex(ep_id, 64) or not is_hex(prin, 32) or g_gen ~= gid or not cnt or cnt < 1 or cnt > 64 or
          not exp_ms_n or type(ack_j) ~= 'string' or #ack_j == 0 or type(desc_j) ~= 'string' or #desc_j == 0 then
         return err('ERR_STORAGE', 'corrupt-grant-fields')
+      end
+      local expect_unbound_op = (gmode == 'voucher_unbound' and gst == 'REGISTERED')
+      if expect_unbound_op then
+        if op_id ~= '' then
+          return err('ERR_STORAGE', 'unbound-grant-has-op-id')
+        end
+      elseif not is_hex(op_id, 32) then
+        return err('ERR_STORAGE', 'corrupt-grant-op-id')
       end
       if rtype(k(pfx, 'epoch:' .. ep_id)) ~= 'hash' then
         return err('ERR_STORAGE', 'dangling-grant-epoch')
       end
       if rtype(k(pfx, 'idx:reg:' .. reg_id)) ~= 'string' or redis.call('GET', k(pfx, 'idx:reg:' .. reg_id)) ~= grant_id or
-         rtype(k(pfx, 'idx:op:' .. op_id)) ~= 'string' or redis.call('GET', k(pfx, 'idx:op:' .. op_id)) ~= grant_id or
          rtype(k(pfx, 'idx:vcomm:' .. vcomm)) ~= 'string' or redis.call('GET', k(pfx, 'idx:vcomm:' .. vcomm)) ~= grant_id then
         return err('ERR_STORAGE', 'grant-index-mismatch')
+      end
+      if not expect_unbound_op then
+        if rtype(k(pfx, 'idx:op:' .. op_id)) ~= 'string' or redis.call('GET', k(pfx, 'idx:op:' .. op_id)) ~= grant_id then
+          return err('ERR_STORAGE', 'grant-op-index-mismatch')
+        end
       end
       local ag_key = k(pfx, 'alloc_grants:' .. ep_id .. ':' .. prin)
       if rtype(ag_key) ~= 'set' or redis.call('SISMEMBER', ag_key, grant_id) ~= 1 then

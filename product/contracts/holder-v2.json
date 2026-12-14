@@ -23,6 +23,11 @@
     "nonce": "/v2/holder/nonce",
     "redeem": "/v2/holder/redeem"
   },
+  "routes_voucher_extension": {
+    "admit_voucher": "/app/admit-voucher",
+    "register_voucher": "/v2/private/register-voucher",
+    "bind_issue": "/v2/holder/bind-issue"
+  },
   "domains": {
     "policy": "TF-HOLDER-2.0.0/policy",
     "epoch": "TF-HOLDER-2.0.0/quota-epoch",
@@ -32,7 +37,9 @@
     "context": "TF-HOLDER-2.0.0/holder-context",
     "nonce": "TF-HOLDER-2.0.0/nonce",
     "proof": "TF-HOLDER-2.0.0/proof",
-    "spend": "TF-HOLDER-2.0.0/spend"
+    "spend": "TF-HOLDER-2.0.0/spend",
+    "voucher_descriptor": "tf-holder-2:voucher-descriptor:v1",
+    "bind_operation": "tf-holder-2:bind-operation:v1"
   },
   "errors": {
     "INVALID_REQUEST": {"status": 400, "retry": "none"},

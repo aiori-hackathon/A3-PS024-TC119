@@ -157,3 +157,53 @@ export type TokenContext = {
   readonly not_before_ms: number;
   readonly expires_ms: number;
 };
+
+export type VoucherDescriptor = {
+  readonly profile: "TF-HOLDER-2.0.0";
+  readonly version: 1;
+  readonly registration_id: string;
+  readonly service_id: string;
+  readonly generation_id: string;
+  readonly quota_epoch_id: string;
+  readonly policy_digest: string;
+  readonly issuer_key_id: string;
+  readonly suite: "RSABSSA-SHA384-PSS-Deterministic";
+  readonly authorized_count: number;
+  readonly voucher_commitment: string;
+};
+
+export type RegisterVoucher = {
+  readonly profile: "TF-HOLDER-2.0.0";
+  readonly admission_principal: string;
+  readonly descriptor: VoucherDescriptor;
+};
+
+export type VoucherAck = {
+  readonly profile: "TF-HOLDER-2.0.0";
+  readonly registration_id: string;
+  readonly grant_id: string;
+  readonly policy_digest: string;
+  readonly descriptor_digest: string;
+  readonly authorized_count: number;
+  readonly expires_ms: number;
+};
+
+export type BindIssueRequest = {
+  readonly profile: "TF-HOLDER-2.0.0";
+  readonly grant_id: string;
+  readonly operation_id: string;
+  readonly descriptor: VoucherDescriptor;
+  readonly voucher_b64url: string;
+  readonly batch_digest: string;
+  readonly blinded_requests_b64url: readonly string[];
+};
+
+export type BindIssueResponse = {
+  readonly profile: "TF-HOLDER-2.0.0";
+  readonly grant_id: string;
+  readonly operation_id: string;
+  readonly policy_digest: string;
+  readonly descriptor_digest: string;
+  readonly batch_digest: string;
+  readonly responses_b64url: readonly string[];
+};

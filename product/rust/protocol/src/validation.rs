@@ -257,6 +257,82 @@ pub fn validate_issue_response(
     }
     Ok(())
 }
+pub fn voucher_descriptor_digest(d: &VoucherDescriptor) -> Result<String> {
+    validate_shape(d)?;
+    Ok(hash(&frame("voucher_descriptor", vec![value(d)?])?))
+}
+pub fn validate_voucher_descriptor(d: &VoucherDescriptor, p: &Policy) -> Result<()> {
+    validate_shape(d)?;
+    ensure(
+        d.service_id == p.service_id
+            && d.generation_id == p.generation_id
+            && (p.rolling.is_some() || d.quota_epoch_id == p.quota_epoch_id)
+            && d.policy_digest == policy_digest(p)?
+            && d.issuer_key_id == p.issuer_key_id
+            && d.authorized_count <= p.quota,
+    )
+}
+pub fn validate_voucher_registration(r: &RegisterVoucher, p: &Policy) -> Result<()> {
+    validate_shape(r)?;
+    validate_voucher_descriptor(&r.descriptor, p)
+}
+pub fn validate_voucher_ack(a: &VoucherAck, d: &VoucherDescriptor, p: &Policy) -> Result<()> {
+    validate_shape(a)?;
+    validate_voucher_descriptor(d, p)?;
+    ensure(
+        a.registration_id == d.registration_id
+            && a.policy_digest == d.policy_digest
+            && a.descriptor_digest == voucher_descriptor_digest(d)?
+            && a.authorized_count == d.authorized_count
+            && if p.rolling.is_some() {
+                a.expires_ms > p.window_start_ms && a.expires_ms <= p.window_end_ms
+            } else {
+                a.expires_ms == p.window_end_ms
+            },
+    )
+}
+pub fn validate_bind_issue(r: &BindIssueRequest, p: &Policy) -> Result<()> {
+    validate_shape(r)?;
+    validate_voucher_descriptor(&r.descriptor, p)?;
+    ensure(
+        r.descriptor.voucher_commitment == hash(&unb64(&r.voucher_b64url, 32)?)
+            && r.descriptor.authorized_count as usize == r.blinded_requests_b64url.len()
+            && r.batch_digest == batch_digest(p, &r.blinded_requests_b64url)?,
+    )
+}
+pub fn bind_operation_digest(r: &BindIssueRequest, p: &Policy) -> Result<String> {
+    validate_bind_issue(r, p)?;
+    Ok(hash(&frame(
+        "bind_operation",
+        vec![
+            json!(r.grant_id),
+            json!(r.operation_id),
+            value(&r.descriptor)?,
+            json!(r.batch_digest),
+            json!(r.blinded_requests_b64url),
+        ],
+    )?))
+}
+pub fn validate_bind_issue_response(
+    r: &BindIssueResponse,
+    request: &BindIssueRequest,
+    p: &Policy,
+) -> Result<()> {
+    validate_shape(r)?;
+    validate_bind_issue(request, p)?;
+    ensure(
+        r.grant_id == request.grant_id
+            && r.operation_id == request.operation_id
+            && r.policy_digest == policy_digest(p)?
+            && r.descriptor_digest == voucher_descriptor_digest(&request.descriptor)?
+            && r.batch_digest == request.batch_digest
+            && r.responses_b64url.len() == request.descriptor.authorized_count as usize,
+    )?;
+    for response in &r.responses_b64url {
+        unb64(response, 256)?;
+    }
+    Ok(())
+}
 pub fn holder_key_hash(spki: &str) -> Result<String> {
     let bytes = unb64(spki, 91)?;
     let key = p256::PublicKey::from_public_key_der(&bytes).map_err(|_| ContractError)?;

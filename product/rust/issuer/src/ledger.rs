@@ -6,8 +6,12 @@ use std::{
     path::{Path, PathBuf},
 };
 use tokenforge_protocol::{
-    self as protocol, GrantAck, IssueRequest, IssueResponse, Policy, RegisterGrant,
+    self as protocol, BindIssueRequest, BindIssueResponse, GrantAck, IssueRequest, IssueResponse,
+    Policy, RegisterGrant, RegisterVoucher, VoucherAck,
 };
+
+type PriorGrantRow = (String, String, Vec<u8>, Vec<u8>, String);
+type BindGrantRow = (String, String, String, Vec<u8>, String, Option<String>);
 
 const MAX_GRANTS: u64 = 10000;
 const SCHEMA: &str = include_str!("schema.sql");
@@ -201,7 +205,7 @@ impl SqliteLedger {
             ],
         )?;
         tx.execute("INSERT INTO generations(generation_id,service_id,epoch_id,policy_digest,policy_json,state) VALUES(?1,?2,?3,?4,?5,'CURRENT')",params![policy.generation_id,policy.service_id,policy.quota_epoch_id,protocol::policy_digest(policy)?,protocol::encode(policy)?])?;
-        tx.execute("INSERT INTO metadata(singleton,schema_version,deployment_id,current_generation,schema_fingerprint,last_now_ms,faulted) VALUES(1,2,?1,?2,?3,?4,0)",params![random_id()?,policy.generation_id,storage::fingerprint(&tx)?,sql_integer(now)?])?;
+        tx.execute("INSERT INTO metadata(singleton,schema_version,deployment_id,current_generation,schema_fingerprint,last_now_ms,faulted) VALUES(1,3,?1,?2,?3,?4,0)",params![random_id()?,policy.generation_id,storage::fingerprint(&tx)?,sql_integer(now)?])?;
         tx.commit()?;
         parent.sync_all().map_err(|_| LedgerError::Storage)?;
         let ledger = Self {
@@ -229,7 +233,7 @@ impl SqliteLedger {
             directory,
             &parent,
             false,
-            if separated { 3 } else { storage::VERSION },
+            if separated { 4 } else { storage::VERSION },
         )?;
         let mut ledger = Self {
             conn,
@@ -249,7 +253,7 @@ impl SqliteLedger {
         let version: i64 = self
             .conn
             .pragma_query_value(None, "user_version", |r| r.get(0))?;
-        if app != storage::APP_ID || version != if self.separated { 3 } else { storage::VERSION } {
+        if app != storage::APP_ID || version != if self.separated { 4 } else { storage::VERSION } {
             return Err(LedgerError::Uninitialized);
         }
         let quick: String = self
@@ -397,15 +401,18 @@ impl SqliteLedger {
         );
         self.transact(now, true, false, |conn, p| {
             let d = &request.descriptor;
-            let prior: Option<(String, Vec<u8>, Vec<u8>, String)> = conn
+            let prior: Option<PriorGrantRow> = conn
                 .query_row(
-                    "SELECT principal,descriptor_json,ack_json,grant_id FROM grants WHERE registration_id=?1",
+                    "SELECT principal,grant_mode,descriptor_json,ack_json,grant_id FROM grants WHERE registration_id=?1",
                     [&d.registration_id],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
                 )
                 .optional()?;
-            if let Some((principal, binding, ack, grant_id)) = prior {
-                if principal != request.admission_principal || binding != descriptor {
+            if let Some((principal, grant_mode, binding, ack, grant_id)) = prior {
+                if grant_mode != "batch_bound"
+                    || principal != request.admission_principal
+                    || binding != descriptor
+                {
                     return Err(LedgerError::Conflict);
                 }
                 let ack = protocol::decode::<GrantAck>(&ack).map_err(|_| LedgerError::Storage)?;
@@ -486,7 +493,7 @@ impl SqliteLedger {
                 }),
             };
             conn.execute(
-                "INSERT INTO grants(registration_id,operation_id,grant_id,voucher_commitment,service_id,epoch_id,principal,generation_id,descriptor_digest,descriptor_json,ack_json,count,state) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,'REGISTERED')",
+                "INSERT INTO grants(registration_id,operation_id,grant_id,voucher_commitment,grant_mode,service_id,epoch_id,principal,generation_id,descriptor_digest,descriptor_json,ack_json,count,state) VALUES(?1,?2,?3,?4,'batch_bound',?5,?6,?7,?8,?9,?10,?11,?12,'REGISTERED')",
                 params![
                     d.registration_id,
                     d.operation_id,
@@ -505,6 +512,126 @@ impl SqliteLedger {
             Ok(ack)
         })
     }
+    pub(crate) fn register_voucher(
+        &mut self,
+        request: &RegisterVoucher,
+        now: u64,
+    ) -> Result<VoucherAck> {
+        protocol::validate_voucher_registration(request, &self.policy)?;
+        let descriptor = protocol::encode(&request.descriptor)?;
+        self.transact(now, true, false, |conn, p| {
+            let d = &request.descriptor;
+            let prior: Option<PriorGrantRow> = conn
+                .query_row(
+                    "SELECT principal,grant_mode,descriptor_json,ack_json,grant_id FROM grants WHERE registration_id=?1",
+                    [&d.registration_id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+                )
+                .optional()?;
+            if let Some((principal, grant_mode, binding, ack, grant_id)) = prior {
+                if grant_mode != "voucher_unbound"
+                    || principal != request.admission_principal
+                    || binding != descriptor
+                {
+                    return Err(LedgerError::Conflict);
+                }
+                let ack =
+                    protocol::decode::<VoucherAck>(&ack).map_err(|_| LedgerError::Storage)?;
+                protocol::validate_voucher_ack(&ack, d, p).map_err(|_| LedgerError::Storage)?;
+                if ack.grant_id != grant_id {
+                    return Err(LedgerError::Storage);
+                }
+                if now >= ack.expires_ms {
+                    return Err(LedgerError::WindowClosed);
+                }
+                return Ok(ack);
+            }
+            let duplicate: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM grants WHERE voucher_commitment=?1)",
+                params![d.voucher_commitment],
+                |r| r.get(0),
+            )?;
+            if duplicate {
+                return Err(LedgerError::Conflict);
+            }
+            let total: u64 = conn.query_row("SELECT COUNT(*) FROM grants", [], |r| unsigned(r, 0))?;
+            if total >= MAX_GRANTS {
+                return Err(LedgerError::Capacity);
+            }
+            if d.quota_epoch_id != protocol::quota_epoch(p, now)? {
+                return Err(LedgerError::Denied);
+            }
+            let (start, end) = protocol::quota_bounds(p, now)?;
+            conn.execute(
+                "INSERT INTO epochs(service_id,epoch_id,start_ms,end_ms,quota) VALUES(?1,?2,?3,?4,?5) ON CONFLICT DO NOTHING",
+                params![
+                    p.service_id,
+                    d.quota_epoch_id,
+                    sql_integer(start)?,
+                    sql_integer(end)?,
+                    sql_integer(p.quota)?
+                ],
+            )?;
+            let bounds: (u64, u64, u64) = conn.query_row(
+                "SELECT start_ms,end_ms,quota FROM epochs WHERE service_id=?1 AND epoch_id=?2",
+                params![p.service_id, d.quota_epoch_id],
+                |r| Ok((unsigned(r, 0)?, unsigned(r, 1)?, unsigned(r, 2)?)),
+            )?;
+            if bounds != (start, end, p.quota) {
+                return Err(LedgerError::Storage);
+            }
+            conn.execute(
+                "INSERT INTO allocations(service_id,epoch_id,principal,quota,allocated) VALUES(?1,?2,?3,?4,0) ON CONFLICT DO NOTHING",
+                params![
+                    p.service_id,
+                    d.quota_epoch_id,
+                    request.admission_principal,
+                    sql_integer(p.quota)?
+                ],
+            )?;
+            let updated = conn.execute(
+                "UPDATE allocations SET allocated=allocated+?1 WHERE service_id=?2 AND epoch_id=?3 AND principal=?4 AND quota=?5 AND allocated<=quota-?1",
+                params![
+                    sql_integer(d.authorized_count)?,
+                    p.service_id,
+                    d.quota_epoch_id,
+                    request.admission_principal,
+                    sql_integer(p.quota)?
+                ],
+            )?;
+            if updated != 1 {
+                return Err(LedgerError::Denied);
+            }
+            let ack = VoucherAck {
+                profile: protocol::profile().into(),
+                registration_id: d.registration_id.clone(),
+                grant_id: random_id()?,
+                policy_digest: d.policy_digest.clone(),
+                descriptor_digest: protocol::voucher_descriptor_digest(d)?,
+                authorized_count: d.authorized_count,
+                expires_ms: p.rolling.as_ref().map_or(p.window_end_ms, |r| {
+                    now.saturating_add(r.voucher_ttl_ms).min(p.window_end_ms)
+                }),
+            };
+            conn.execute(
+                "INSERT INTO grants(registration_id,operation_id,grant_id,voucher_commitment,grant_mode,service_id,epoch_id,principal,generation_id,descriptor_digest,descriptor_json,ack_json,count,state) VALUES(?1,NULL,?2,?3,'voucher_unbound',?4,?5,?6,?7,?8,?9,?10,?11,'REGISTERED')",
+                params![
+                    d.registration_id,
+                    ack.grant_id,
+                    d.voucher_commitment,
+                    p.service_id,
+                    d.quota_epoch_id,
+                    request.admission_principal,
+                    p.generation_id,
+                    ack.descriptor_digest,
+                    descriptor,
+                    protocol::encode(&ack)?,
+                    sql_integer(d.authorized_count)?
+                ],
+            )?;
+            Ok(ack)
+        })
+    }
     pub(crate) fn reserve(&mut self, request: &IssueRequest, now: u64) -> Result<ReserveOutcome> {
         protocol::validate_issue(request, &self.policy)?;
         let descriptor = protocol::encode(&request.descriptor)?;
@@ -515,14 +642,17 @@ impl SqliteLedger {
             crate::storage_measurement::Stage::Reservation,
         );
         self.transact(now, true, false, |conn, p| {
-            let row: Option<(String, String, Vec<u8>, String)> = conn
+            let row: Option<(String, String, String, Vec<u8>, String)> = conn
                 .query_row(
-                    "SELECT generation_id,voucher_commitment,descriptor_json,state FROM grants WHERE grant_id=?1",
+                    "SELECT generation_id,grant_mode,voucher_commitment,descriptor_json,state FROM grants WHERE grant_id=?1",
                     [&request.grant_id],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
                 )
                 .optional()?;
-            let (generation, commitment, binding, state) = row.ok_or(LedgerError::Denied)?;
+            let (generation, grant_mode, commitment, binding, state) = row.ok_or(LedgerError::Denied)?;
+            if grant_mode != "batch_bound" {
+                return Err(LedgerError::Conflict);
+            }
             if commitment != request.descriptor.voucher_commitment {
                 return Err(LedgerError::Denied);
             }
@@ -665,6 +795,155 @@ impl SqliteLedger {
             return Err(error);
         }
         Ok(())
+    }
+    pub(crate) fn bind_reserve(
+        &mut self,
+        request: &BindIssueRequest,
+        now: u64,
+    ) -> Result<ReserveOutcome> {
+        protocol::validate_bind_issue(request, &self.policy)?;
+        let descriptor = protocol::encode(&request.descriptor)?;
+        let digest = protocol::bind_operation_digest(request, &self.policy)?;
+        let batch = protocol::canonical(&serde_json::json!(request.blinded_requests_b64url))?;
+        self.transact(now, true, false, |conn, p| {
+            let row: Option<BindGrantRow> = conn
+                .query_row(
+                    "SELECT generation_id,grant_mode,voucher_commitment,descriptor_json,state,operation_id FROM grants WHERE grant_id=?1",
+                    [&request.grant_id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+                )
+                .optional()?;
+            let (generation, grant_mode, commitment, binding, state, existing_op) =
+                row.ok_or(LedgerError::Denied)?;
+            if grant_mode != "voucher_unbound" {
+                return Err(LedgerError::Conflict);
+            }
+            if generation != p.generation_id {
+                return Err(LedgerError::Retired);
+            }
+            if commitment != request.descriptor.voucher_commitment {
+                return Err(LedgerError::Denied);
+            }
+            if binding != descriptor {
+                return Err(LedgerError::Conflict);
+            }
+            let ack_bytes: Vec<u8> = conn.query_row(
+                "SELECT ack_json FROM grants WHERE grant_id=?1",
+                [&request.grant_id],
+                |r| r.get(0),
+            )?;
+            let ack = protocol::decode::<VoucherAck>(&ack_bytes).map_err(|_| LedgerError::Storage)?;
+            protocol::validate_voucher_ack(&ack, &request.descriptor, p)
+                .map_err(|_| LedgerError::Storage)?;
+            if now >= ack.expires_ms {
+                return Err(LedgerError::WindowClosed);
+            }
+            let prior: Option<(String, String, Vec<u8>)> = conn
+                .query_row(
+                    "SELECT operation_id,operation_digest,requests_json FROM issuance_operations WHERE grant_id=?1",
+                    [&request.grant_id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()?;
+            if let Some((prior_op, previous, requests)) = prior {
+                if state != "RESERVED" || existing_op.as_deref() != Some(prior_op.as_str()) {
+                    return Err(LedgerError::Storage);
+                }
+                if prior_op != request.operation_id || previous != digest || requests != batch {
+                    return Err(LedgerError::Conflict);
+                }
+                return Ok(ReserveOutcome::Pending);
+            }
+            if state != "REGISTERED" || existing_op.is_some() {
+                return Err(LedgerError::Storage);
+            }
+            let op_used: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM grants WHERE operation_id=?1) OR EXISTS(SELECT 1 FROM issuance_operations WHERE operation_id=?1)",
+                [&request.operation_id],
+                |r| r.get(0),
+            )?;
+            if op_used {
+                return Err(LedgerError::Conflict);
+            }
+            conn.execute(
+                "UPDATE grants SET state='RESERVED',operation_id=?1 WHERE grant_id=?2 AND state='REGISTERED' AND grant_mode='voucher_unbound' AND operation_id IS NULL",
+                params![request.operation_id, request.grant_id],
+            )?;
+            conn.execute(
+                "INSERT INTO issuance_operations(operation_id,grant_id,operation_digest,requests_json,state,response_json) VALUES(?1,?2,?3,?4,'RESERVED',NULL)",
+                params![request.operation_id, request.grant_id, digest, batch],
+            )?;
+            Ok(ReserveOutcome::Reserved)
+        })
+    }
+    pub(crate) fn bind_completed(
+        &mut self,
+        request: &BindIssueRequest,
+        now: u64,
+    ) -> Result<Option<BindIssueResponse>> {
+        let _reserved = self.bind_reserve(request, now)?;
+        let result = (|| {
+            let wire: Option<Vec<u8>> = self.conn.query_row(
+                "SELECT response_json FROM issuance_operations WHERE grant_id=?1",
+                [&request.grant_id],
+                |r| r.get(0),
+            )?;
+            wire.map(|wire| {
+                let response = protocol::decode::<BindIssueResponse>(&wire)
+                    .map_err(|_| LedgerError::Storage)?;
+                protocol::validate_bind_issue_response(&response, request, &self.policy)
+                    .map_err(|_| LedgerError::Storage)?;
+                Ok(response)
+            })
+            .transpose()
+        })();
+        if result.is_err() {
+            self.fault();
+        }
+        result
+    }
+    pub(crate) fn bind_complete(
+        &mut self,
+        request: &BindIssueRequest,
+        response: &BindIssueResponse,
+        now: u64,
+    ) -> Result<()> {
+        protocol::validate_bind_issue_response(response, request, &self.policy)?;
+        let wire = protocol::encode(response)?;
+        let digest = protocol::bind_operation_digest(request, &self.policy)?;
+        let batch = protocol::canonical(&serde_json::json!(request.blinded_requests_b64url))?;
+        self.transact(now, true, false, |conn, _| {
+            let ack_bytes: Vec<u8> = conn.query_row(
+                "SELECT ack_json FROM grants WHERE grant_id=?1",
+                [&request.grant_id],
+                |r| r.get(0),
+            )?;
+            let ack =
+                protocol::decode::<VoucherAck>(&ack_bytes).map_err(|_| LedgerError::Storage)?;
+            if now >= ack.expires_ms {
+                return Err(LedgerError::WindowClosed);
+            }
+            let prior: Option<Vec<u8>> = conn.query_row(
+                "SELECT response_json FROM issuance_operations WHERE grant_id=?1 AND operation_id=?2 AND operation_digest=?3 AND requests_json=?4",
+                params![request.grant_id, request.operation_id, digest, batch],
+                |r| r.get(0),
+            )?;
+            if let Some(previous) = prior {
+                return if previous == wire {
+                    Ok(())
+                } else {
+                    Err(LedgerError::Storage)
+                };
+            }
+            if conn.execute(
+                "UPDATE issuance_operations SET response_json=?1,state='COMPLETED' WHERE grant_id=?2 AND state='RESERVED'",
+                params![wire, request.grant_id],
+            )? != 1
+            {
+                return Err(LedgerError::Storage);
+            }
+            Ok(())
+        })
     }
     pub(crate) fn fault(&mut self) {
         self.failed = true;
@@ -885,6 +1164,13 @@ impl Ledger {
         }
     }
 
+    pub fn register_voucher(&mut self, request: &RegisterVoucher, now: u64) -> Result<VoucherAck> {
+        match &mut self.backend {
+            LedgerBackend::Sqlite(s) => s.register_voucher(request, now),
+            LedgerBackend::Redis(r) => r.register_voucher(request, now),
+        }
+    }
+
     pub fn reserve(&mut self, request: &IssueRequest, now: u64) -> Result<ReserveOutcome> {
         match &mut self.backend {
             LedgerBackend::Sqlite(s) => s.reserve(request, now),
@@ -912,6 +1198,29 @@ impl Ledger {
         match &mut self.backend {
             LedgerBackend::Sqlite(s) => s.complete(request, response, now),
             LedgerBackend::Redis(r) => r.complete(request, response, now),
+        }
+    }
+
+    pub(crate) fn bind_completed(
+        &mut self,
+        request: &BindIssueRequest,
+        now: u64,
+    ) -> Result<Option<BindIssueResponse>> {
+        match &mut self.backend {
+            LedgerBackend::Sqlite(s) => s.bind_completed(request, now),
+            LedgerBackend::Redis(r) => r.bind_completed(request, now),
+        }
+    }
+
+    pub(crate) fn bind_complete(
+        &mut self,
+        request: &BindIssueRequest,
+        response: &BindIssueResponse,
+        now: u64,
+    ) -> Result<()> {
+        match &mut self.backend {
+            LedgerBackend::Sqlite(s) => s.bind_complete(request, response, now),
+            LedgerBackend::Redis(r) => r.bind_complete(request, response, now),
         }
     }
 

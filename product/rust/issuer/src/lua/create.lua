@@ -52,7 +52,7 @@ redis.call(
 redis.call(
   'HSET', k(pfx, 'meta'),
   'schema_version', '1',
-  'format_version', '2',
+  'format_version', '3',
   'service_id', service_id,
   'deployment_id', dep_id,
   'store_lineage', lineage,

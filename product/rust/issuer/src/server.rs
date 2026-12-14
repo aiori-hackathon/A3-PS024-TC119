@@ -16,7 +16,9 @@ use std::{
     sync::{Arc, Mutex},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tokenforge_protocol::{self as protocol, IssueRequest, Policy, RegisterGrant};
+use tokenforge_protocol::{
+    self as protocol, BindIssueRequest, IssueRequest, Policy, RegisterGrant, RegisterVoucher,
+};
 use tokio::{net::UnixListener, sync::Semaphore};
 
 type Reply = Response<Full<Bytes>>;
@@ -161,7 +163,8 @@ async fn handle(
     if !headers_valid(&request, &state, post) {
         return Ok(error("INVALID_REQUEST"));
     }
-    let path = request.uri().path();
+    let route = request.uri().path().to_owned();
+    let path = route.as_str();
     if request.method() == hyper::Method::GET && !state.private {
         return Ok(match path {
             "/v2/holder/config" => reply(
@@ -176,12 +179,12 @@ async fn handle(
             _ => error("INVALID_REQUEST"),
         });
     }
-    let expected = if state.private {
-        "/v2/private/register-grant"
+    let allowed = if state.private {
+        ["/v2/private/register-grant", "/v2/private/register-voucher"].contains(&path)
     } else {
-        "/v2/holder/issue"
+        ["/v2/holder/issue", "/v2/holder/bind-issue"].contains(&path)
     };
-    if !post || path != expected {
+    if !post || !allowed {
         return Ok(error("INVALID_REQUEST"));
     }
     let body = match tokio::time::timeout(
@@ -216,13 +219,25 @@ async fn handle(
         let mut issuer = state.issuer.lock().map_err(|_| LedgerError::Faulted)?;
         #[cfg(feature = "storage-measurement")]
         let queue_wait = queued.elapsed();
-        if private {
+        if private && route == "/v2/private/register-voucher" {
+            let request = protocol::decode::<RegisterVoucher>(&body)?;
+            let ack = issuer.register_voucher(&request, now()?)?;
+            protocol::demo_events::emit(protocol::demo_events::Step::VoucherRegistered);
+            Ok(protocol::encode(&ack)?)
+        } else if private {
             let request = protocol::decode::<RegisterGrant>(&body)?;
             #[cfg(feature = "storage-measurement")]
             crate::storage_measurement::queue_for_next_scope(queue_wait);
             let ack = issuer.register(&request, now()?)?;
             protocol::demo_events::emit(protocol::demo_events::Step::GrantRegistered);
             Ok(protocol::encode(&ack)?)
+        } else if route == "/v2/holder/bind-issue" {
+            let request = protocol::decode::<BindIssueRequest>(&body)?;
+            protocol::demo_events::emit(protocol::demo_events::Step::RequestReceived);
+            let result = issuer.bind_issue(&request, now)?;
+            protocol::demo_events::emit(protocol::demo_events::Step::VoucherBound);
+            protocol::demo_events::emit(protocol::demo_events::Step::IssuanceCompleted);
+            Ok(protocol::encode(&result)?)
         } else {
             let request = protocol::decode::<IssueRequest>(&body)?;
             protocol::demo_events::emit(protocol::demo_events::Step::RequestReceived);
