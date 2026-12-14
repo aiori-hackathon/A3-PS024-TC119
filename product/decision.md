@@ -894,3 +894,25 @@ unimplemented design and contract before Step 2 implementation:
   `rolling.quota_anchor_ms`/`quota_period_ms` rather than modulo real-hour horizon waits), and
   prefix-owned Docker leftover tracking (`owned_prefixes` only, never touching unrelated containers).
   Controller/HTTP checks remain separate from human desktop browser click rehearsal.
+## 2026-12-14 — Issuer Redis Step 4 Correctness & Recovery Design Choices
+
+- **Isolated Step 4 build & `fault-injection` separation (`build-issuer-redis-step4.mjs`, `verify-issuer-redis-step4.mjs`):**
+  Built standard runtime artifacts offline into `product/rust/target/step4-redis/debug` and
+  test-only `fault-injection` examples (`step4-fault-worker`, `step4-redis-harness`, plus
+  `tokenforge-gateway`) into `product/rust/target/step4-recovery/debug`, keeping
+  `product/rust/target/debug/` untouched and excluding `fault-injection` from runtime images
+  and normal binaries (`normal_binaries_unchanged: true`). Enforced clean frozen product trees,
+  SHA-256 source/binary manifests, image digests, secret-key scan, prefix-owned cleanup checks,
+  and all 16 non-skippable `RED-01..RED-16` IDs in `verify-issuer-redis-step4.mjs`.
+- **Background checkpoint pump & deterministic Phase-3 `SIGKILL` (`step4-fault-worker.rs`, `step4-redis-harness.rs`):**
+  `/v2/private/register-grant` invokes `inject_flag()` (`BeforeRedisPhase3Commit`), so bypassing
+  worker stdout/stdin checkpoints caused a hung `spawn_blocking` task holding the single `worker`
+  permit (`503 BUSY`). Pumping all worker checkpoints on a dedicated thread across every `POST`
+  request, synchronizing `RED-01` drop on the first response byte before reading status/`GrantAck`,
+  and returning `Err(LedgerError::Storage)` directly on `b'P'` (`BeforeRedisPhase3Commit` ->
+  `LUA_REGISTER` Phase-3 abort -> `BeforeAnchorWrite` `SIGKILL` in `RED-14`) eliminates timing
+  races across `RED-01`, `RED-02`, `RED-03`, `RED-05`, `RED-10`, `RED-11`, and `RED-14`.
+- **Honest fault-boundary classification (`RED-02`, `RED-07`, `RED-09`, `RED-10`):**
+  - `before-redis-response-dispatch` precedes `LUA_COMPLETE` and rolls back cleanly (`503` -> retry `200`, matching SQLite `BeforeResponseCommit`), whereas `response-committed` (`map_fatal`) permanently latches `faulted = true` (`503` retry + restart exit `78`).
+  - Under real `2 MiB` `noeviction` Redis OOM (`RED-10`), Redis rejects `HSET faulted 1` as `CMD_DENYOOM`; local disk `issuer-redis-anchor.json` (`terminal_faulted: true`) is what enforces durable failure across OOM freeing and restart (`exit 78`).
+  - In `RED-09`, empty-store replacement keeps disk `anchor` unsealed (`terminal_faulted: false`, exit `78` on startup/SQLite/pre-horizon staging) until `retire-faulted-separated-after-stop` writes `terminal_reason: "retired-history-lost"`; refused `stage-separated-successor-after-stop` advances `write_seq` during `open_version`'s clock check while keeping `generations_count: 1` and `current_generation` untouched.

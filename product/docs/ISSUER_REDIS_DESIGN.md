@@ -435,7 +435,7 @@ Optional **Profile D** (persistent/replicated Redis) is explicitly **unimplement
 
 ## 7. Finite verification matrix and benchmark handoff (Section F)
 
-### 7.1 Finite correctness test matrix (Step 4 — unimplemented specifications)
+### 7.1 Finite correctness test matrix (Step 4 — verified cleanly on `271e9d3`, see [ISSUER_REDIS_CORRECTNESS_RESULTS.md](ISSUER_REDIS_CORRECTNESS_RESULTS.md))
 
 All tests run in isolated local synthetic fixtures with no public ports or production fault endpoints:
 

@@ -52,10 +52,12 @@ Unix-socket container with coordinator continuity supervision) is now wired and
 verified in [ISSUER_REDIS_DEPLOYMENT.md](docs/ISSUER_REDIS_DEPLOYMENT.md)
 ([accepted clean-source receipt](docs/step3-issuer-redis-acceptance-receipt.json))
 alongside the [Step 1 design](docs/ISSUER_REDIS_DESIGN.md),
-[Step 2 backend guide](docs/ISSUER_REDIS_IMPLEMENTATION.md), and contract
-[issuer-redis-store-1.json](contracts/issuer-redis-store-1.json). The full
-`RED-01..RED-16` adversarial matrix (Step 4) and matched `--release` benchmarks
-(Step 5) have not yet started (`runtime_migration_implemented: false`).
+[Step 2 backend guide](docs/ISSUER_REDIS_IMPLEMENTATION.md), the **Step 4**
+[correctness and recovery campaign results](docs/ISSUER_REDIS_CORRECTNESS_RESULTS.md)
+([verified `RED-01..RED-16` receipt](docs/step4-issuer-redis-correctness-receipt.json),
+`16/16 PASS` on clean commit `271e9d3`), and contract
+[issuer-redis-store-1.json](contracts/issuer-redis-store-1.json). Matched `--release`
+benchmarks (Step 5) remain unstarted (`runtime_migration_implemented: false`).
 
 From the prepared checkout, with Docker Linux running:
 

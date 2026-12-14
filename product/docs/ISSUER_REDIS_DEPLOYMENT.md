@@ -3,8 +3,10 @@
 **Status:** Step 3 integrated 15-container coordinator, Compose runtime, and
 five-client controller support implemented and verified (`13 December 2026`,
 `TF-ISSUER-REDIS-STORE-1.1.0`). **SQLite WAL/FULL (`14` containers) remains the
-default deployment.** Full `RED-01..RED-16` adversarial verification (Step 4)
-and matched `--release` benchmarks (Step 5) have not yet run.
+default deployment.** Bounded Step 4 correctness/recovery verification
+(`RED-01..RED-16`, `16/16 PASS` on `271e9d3`) is recorded in
+[ISSUER_REDIS_CORRECTNESS_RESULTS.md](ISSUER_REDIS_CORRECTNESS_RESULTS.md); matched
+`--release` benchmarks (Step 5) remain unstarted.
 
 Related specifications and prior steps:
 
@@ -119,4 +121,5 @@ node product/scripts/verify-issuer-redis-step3.mjs product/docs/step3-issuer-red
 - **Honest continuity bounds:** `coordinator_issuer_store_check` samples periodically; a sub-interval memory rollback preserving `run_id` and `write_seq >= observed_write_seq` or a simultaneous VM snapshot revert of Redis RAM, Coordinator RAM, and `/issuer-state` is out of band.
 - **Same-process client/UI note:** Controller UI presentation fields (`issuer_storage`, `issuer-redis` service badge, degraded issuer outage observation) were verified end-to-end across HTTP/SSE and simulated outage unit checks (`check-five-control.mjs`) plus headless Docker/CLI controller driving (`check-issuer-redis-integration.mjs`). Those HTTP/controller checks are **not** a desktop human-browser click rehearsal of the UI panel, which remains a separate Step 6 presentation check.
 - **Step 3 clean-source acceptance outcome ([step3-issuer-redis-acceptance-receipt.json](step3-issuer-redis-acceptance-receipt.json), SHA-256 [step3-issuer-redis-acceptance-receipt.sha256](step3-issuer-redis-acceptance-receipt.sha256)):** `55/55` assertions `PASS` (`tf-issuer-redis-step3-2`) built from clean commit `01408424d2460ef3cf0bb163596ad56177649065` (`dirty: false`, `unchanged_at_finish: true`, `normal_binaries_unchanged: true`, verifying `product/rust/target/step3-redis/debug` mounts on the 14-container SQLite smoke lane as well as the 15-container Redis lanes, plus 0/0/0 leftover inspection across all 3 owned Docker prefixes). Earlier pre-follow-up development runs (`product/evidence/issuer-redis-step3-1a270bbecd0/report.json` under `3422e00` `dirty: true` and diagnostic failures `1a270b4ab41`, `1a270b6d800`, `1a270fc31c9`) are retained locally in `product/evidence/` as historical development records rather than clean-commit acceptance.
-- **Next stage (`Step 4`):** Full `RED-01..RED-16` adversarial fault-injection matrix (crash checkpoints, OOM, clock faults, mid-script failures, split anchor writes) and `--release` S-vs-R benchmarks (`Step 5`) remain unexecuted.
+- **Step 4 correctness & recovery (`14 December 2026`, [ISSUER_REDIS_CORRECTNESS_RESULTS.md](ISSUER_REDIS_CORRECTNESS_RESULTS.md)):** Bounded verification of `RED-01..RED-16` (`16/16 PASS` on clean commit `271e9d34d56f9ea07fb1c8f76130fbbc2f238f38`, receipt [step4-issuer-redis-correctness-receipt.json](step4-issuer-redis-correctness-receipt.json), SHA-256 `f876ed4ebd6f06c031b1182e79dede47b17c71dc5be972dc8b0c6bcf374c1a66`) completed across component tests, process `SIGKILL`/HTTP recovery, and 15-container `SIGKILL`/continuity fixtures, reusing frozen Step 3 `0140842` for `RED-04`, lost-history `RED-07`, and empty-swap `RED-08`.
+- **Next stage (`Step 5`):** Matched `--release` S-vs-R throughput/latency benchmarks and `Profile R` delta evaluation remain unstarted.

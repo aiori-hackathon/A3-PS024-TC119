@@ -2,9 +2,11 @@
 
 **Status:** Step 2 Rust backend complete (`13 December 2026`, `TF-ISSUER-REDIS-STORE-1.1.0`);
 **Step 3 opt-in 15-container coordinator/Compose/controller integration** is now complete in
-[ISSUER_REDIS_DEPLOYMENT.md](ISSUER_REDIS_DEPLOYMENT.md). **SQLite WAL/FULL (`14` containers)
-remains the default deployment**; full `RED-01..RED-16` fault verification (Step 4) and
-matched `--release` benchmarks (Step 5) remain unstarted.
+[ISSUER_REDIS_DEPLOYMENT.md](ISSUER_REDIS_DEPLOYMENT.md), and **Step 4 correctness &
+recovery verification (`RED-01..RED-16`, `16/16 PASS`)** is complete in
+[ISSUER_REDIS_CORRECTNESS_RESULTS.md](ISSUER_REDIS_CORRECTNESS_RESULTS.md).
+**SQLite WAL/FULL (`14` containers) remains the default deployment**; matched
+`--release` benchmarks (Step 5) remain unstarted.
 
 Design and policy baseline: [ISSUER_REDIS_DESIGN.md](ISSUER_REDIS_DESIGN.md) ·
 Contract: [issuer-redis-store-1.json](../contracts/issuer-redis-store-1.json).
@@ -172,11 +174,12 @@ Verified behaviors in this step:
 
 ## 4. Scope limits and Step 3 integration points
 
-- **Not yet integrated or run:** The 15th `issuer-redis` container in
-  `separated-runtime.mjs` / `five-client-runtime.mjs` / `five-compose.mjs`,
-  live coordinator sampling in `admin/src/separated.rs`, the 16 full-topology
-  `RED-01..RED-16` campaigns (Step 4), and matched `--release` benchmarks (Step 5)
-  remain pending. Normal demo topology stays at 14 SQLite containers.
+- **Status update (`14 December 2026`):** The Step 3 15-container opt-in wiring and
+  the Step 4 bounded `RED-01..RED-16` campaign are now complete (`16/16 PASS` on
+  `271e9d3`; see [ISSUER_REDIS_DEPLOYMENT.md](ISSUER_REDIS_DEPLOYMENT.md) and
+  [ISSUER_REDIS_CORRECTNESS_RESULTS.md](ISSUER_REDIS_CORRECTNESS_RESULTS.md));
+  matched `--release` benchmarks (Step 5) remain pending, and normal demo topology
+  stays at 14 SQLite containers.
 - **Required Step 3 wiring:**
   1. Extend `admin/src/separated.rs` role/maintenance config to accept optional
      issuer Redis socket selection (`StorageConfig::Redis { socket }`) and map

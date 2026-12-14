@@ -2353,3 +2353,42 @@ and unstarted Step 4 (`RED-01..RED-16`) / Step 5 (`--release` benchmarks).
   `node product/scripts/check-five-compose.mjs` (`17` checks), both preserved T07 SQLite `verify-issuer-storage-pilot.mjs --require-pass`
   receipts (`PASS`, 15 samples each), untouched SHA-256 across all 5 `product/rust/target/debug/` binaries,
   contract JSON, Markdown links, `git diff --check`, and secret scan (`0` hits).
+## 2026-12-14 — Issuer Redis Step 4 Verification & Evidence (`271e9d3` / `1a2734c3cae`)
+
+- **Frozen Step 4 correctness plan & documentation:**
+  Created [ISSUER_REDIS_CORRECTNESS_PLAN.md](docs/ISSUER_REDIS_CORRECTNESS_PLAN.md) and
+  [ISSUER_REDIS_CORRECTNESS_RESULTS.md](docs/ISSUER_REDIS_CORRECTNESS_RESULTS.md); updated
+  status in [README.md](README.md), [ISSUER_REDIS_DEPLOYMENT.md](docs/ISSUER_REDIS_DEPLOYMENT.md),
+  [ISSUER_REDIS_IMPLEMENTATION.md](docs/ISSUER_REDIS_IMPLEMENTATION.md),
+  [ISSUER_REDIS_DESIGN.md](docs/ISSUER_REDIS_DESIGN.md), and
+  [issuer-redis-store-1.json](contracts/issuer-redis-store-1.json) (`default_mode: "sqlite"`,
+  `runtime_migration_implemented: false`, Step 5 benchmarks unstarted).
+- **Offline verifier & negative suite (`check-issuer-redis-verifier-step4.mjs`):**
+  `node product/scripts/check-issuer-redis-verifier-step4.mjs` — **11/11 checks `PASS`**.
+- **Clean-source Step 4 build (`271e9d34d56f9ea07fb1c8f76130fbbc2f238f38`, `dirty: false`):**
+  `node product/scripts/build-issuer-redis-step4.mjs` — `tf-issuer-redis-step4-build-1`,
+  `product_source_sha256: 231bcc5c43fdc94ddf156466ce8b867e24d69a26547d1ad74cda41a6899c93a2`,
+  `normal_binaries_unchanged: true`.
+- **Clean-source Step 4 campaign (`product/evidence/issuer-redis-step4-1a2734c3cae/report.json`, tracked copy [step4-issuer-redis-correctness-receipt.json](docs/step4-issuer-redis-correctness-receipt.json), SHA-256 `f876ed4ebd6f06c031b1182e79dede47b17c71dc5be972dc8b0c6bcf374c1a66`):**
+  `PASS` across **`16/16` (`RED-01`..`RED-16`)** in `243534ms` (`all_removed: true`, `0/0/0`
+  leftovers across all `9` owned prefixes; `unchanged_at_finish: true`, `normal_binaries_unchanged: true`):
+  - **Phase A (`check-issuer-redis.mjs`):** `14/14` live-Redis feature tests + `1/1` default-features
+    empty-restart test (`cleanup_pending: false`), covering `RED-05` injected clocks, `RED-07` EOF/structural
+    latches, `RED-10` constants + real 2 MiB OOM, `RED-13` `Allocation.reserved` parity, `RED-14` `pending_mutation`,
+    `RED-15` 6 accounting/dangling-index invariants, and `RED-16` split anchor failures across
+    `create`, `enable_separated`, and `stage_successor`.
+  - **Phase B (`step4-redis-harness`):** `RED-01` dropped `/v2/private/register-grant` + exact retry + `409`;
+    `RED-02` OS `SIGKILL` across all 9 checkpoints (`batch=1` and `batch=5`, `before-redis-response-dispatch` 3x,
+    `mid-delivery` 64-byte truncation -> `0` re-signings after `response-committed`, exact origin arrivals) plus
+    `410 EXPIRED` / `410 GENERATION_RETIRED` / `before-redis-response-dispatch` `503` recovery / `response-committed` `503` latch;
+    `RED-03` `400`/`403`/`409` classifications (`allocated=1`); `RED-05` `8838ms` real wall-clock rollover + Epoch-1 token redemption + Epoch-2 grant;
+    `RED-10` `503 BUSY` at `grants_count=10000` + live 2 MiB `noeviction` OOM (`0` evicted, disk anchor latched, restart `exit 78` after `oom-free`);
+    `RED-11` managed `Authority::drain` (`active_work_before_drain: 1`, `108ms`, `503 DEPENDENCY_UNCERTAIN`) + stale worker resume after `RETIRED` (`410 GENERATION_RETIRED`);
+    `RED-14` `BeforeRedisPhase3Commit` + `BeforeAnchorWrite` `SIGKILL` -> `pending_mutation_exists: true`, restart `exit 78`, `RedisAndAnchorRetired`.
+  - **Phase C (containers & Step 3 reuse):** Reused verified Step 3 `0140842` for `RED-04`, lost-Redis `RED-07`, and empty-swap `RED-08`;
+    verified `RED-06` 15-container `docker kill --signal SIGKILL` + reattach, `RED-07` intact `redis-records-retired`,
+    `RED-08` `write_seq` `16 -> 1` regression detection, `RED-09` dual loss + `retired-history-lost` seal + pre-horizon + quota tamper + SQLite `exit 78`,
+    and `RED-12` all 4 continuity-loss cases under `--issuer-storage redis`.
+- **Preserved pre-PASS diagnostic attempts:** All 14 earlier failed/inconclusive attempts (`05a8acd`..`9387678`, dirs
+  `1a27317903c`..`1a27348c75e` under `product/evidence/`) are preserved intact and documented in
+  [ISSUER_REDIS_CORRECTNESS_RESULTS.md](docs/ISSUER_REDIS_CORRECTNESS_RESULTS.md).

@@ -2,7 +2,7 @@
   "version": "TF-ISSUER-REDIS-STORE-1.1.0",
   "revision_note": "Unimplemented Step 1 follow-up corrections before Step 2: restored Allocation.reserved SQLite parity, added pending_mutation crash-consistency marker, resolved timeout latching vs issuer-restart policy and faulted offline retirement, added bounded cross-record invariants, unified write_seq/observed_write_seq continuity rules, and corrected 400/403/409 conflict mapping, HA/WAIT/run_id wording, and memory estimation notes.",
   "prior_unimplemented_version": "TF-ISSUER-REDIS-STORE-1.0.0",
-  "status": "Step 2 Rust adapter and Step 3 opt-in 15-container coordinator/Compose/controller integration complete with SQLite (14 containers) preserved as default; full RED-01..RED-16 adversarial campaign (Step 4) and matched release benchmarks (Step 5) remain unstarted",
+  "status": "Step 2 Rust adapter, Step 3 opt-in 15-container integration (0140842), and Step 4 bounded RED-01..RED-16 correctness/recovery campaign (16/16 PASS on 271e9d3) complete with SQLite (14 containers) preserved as default; matched release benchmarks (Step 5) remain unstarted",
   "supersedes_historical_evaluation_contract": false,
   "companion_evaluation_contract": "TF-ISSUER-STORE-EVALUATION-1.0.0",
   "public_wire_contract_unchanged": "TF-HOLDER-2.0.0",
