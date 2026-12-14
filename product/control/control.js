@@ -14,7 +14,7 @@ function render(s){if(snapshot&&s.revision<snapshot.revision)return;snapshot=s;c
   const hc=s.holder_check;
   $('compose-project').hidden=!s.compose_project;$('compose-project').textContent=s.compose_project?'Docker Compose project: '+s.compose_project:'';
   const isRedis=s.issuer_storage==='redis';
-  if($('backend-mode'))$('backend-mode').textContent='Issuer backend: '+(isRedis?'separate memory-only Redis (15 services, immutable)':'durable SQLite WAL (14 services, immutable)');
+  if($('backend-mode'))$('backend-mode').textContent='Issuer backend: '+(isRedis?'separate memory-only Redis (15 roles · terminal closure on store loss · one active issuer)':'durable SQLite WAL/FULL (14 roles · intact-ledger recovery · one active issuer)');
   if($('topology-summary'))$('topology-summary').textContent='Five SDK containers · one proxy · separate issuer and resource · two Rust gateways · shared replay Redis · '+(isRedis?'separate issuer Redis':'issuer SQLite');
   $('holder-result').textContent=hc?hc.state+'\nUnrelated key: '+(hc.probe??'pending')+'\nOwner: '+(hc.owner??'pending')+(hc.evidence?'\n\nOrigin arrivals / spends\nBefore: '+hc.evidence.before.origin_arrivals+' / '+hc.evidence.before.spends+'\nAfter probe: '+hc.evidence.after_probe.origin_arrivals+' / '+hc.evidence.after_probe.spends+'\nAfter owner: '+(hc.evidence.after_owner?.origin_arrivals??'?')+' / '+(hc.evidence.after_owner?.spends??'?'):''):'Ready when services are running.';
   for(const [id,key]of [['arrivals','origin_arrivals'],['served','origin_served'],['spends','spends']])$(id).textContent=s.observation?.[key]??'—';

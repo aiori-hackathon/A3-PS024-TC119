@@ -31,7 +31,9 @@ async function topologyReceipt(){
   }
   return {recorded:false};
 }
-export async function createControlServer({issuerStorage='sqlite',binariesDir=null,controller=new FiveClientController({issuerStorage,binariesDir}),port=8787,observeMs=15000}={}){
+export const CHECKOUT_RELEASE_BIN_DIR='product/rust/target/step5-storage/release';
+const BUILD_RECEIPT_REL='product/.runtime/issuer-redis-step5-build.json';
+export async function createControlServer({issuerStorage=packaged?'sqlite':'redis',binariesDir=packaged?null:CHECKOUT_RELEASE_BIN_DIR,controller=new FiveClientController({issuerStorage,binariesDir}),port=8787,observeMs=15000}={}){
   if(packaged)await verifyFiveRelease(fileURLToPath(new URL('../../',import.meta.url)));
   const bootstrap=randomBytes(32).toString('hex'),session=randomBytes(32).toString('hex'),csrf=randomBytes(32).toString('hex');
   const content=new Map();for(const [path,name,type]of [['/','index.html','text/html'],['/control.js','control.js','text/javascript'],['/control.css','control.css','text/css']])content.set(path,{body:await readFile(new URL(name,assets)),type});
@@ -79,8 +81,8 @@ export async function createControlServer({issuerStorage='sqlite',binariesDir=nu
   return {origin,url:origin+'/#'+bootstrap,controller,
     async close(){closing=true;clearInterval(timer);clearInterval(heartbeat);unsubscribe();for(const res of streams)res.end();streams.clear();try{await controller.close();}finally{server.closeAllConnections();await new Promise(done=>server.close(done));}}};
 }
-export function parseServeArgs(argv){
-  let issuerStorage='sqlite',binariesDir=null,seenStorage=false,seenBin=false;
+export function parseServeArgs(argv,{isPackaged=Boolean(packaged)}={}){
+  let issuerStorage=isPackaged?'sqlite':'redis',binariesDir=null,seenStorage=false,seenBin=false;
   for(let i=0;i<argv.length;i++){
     const arg=argv[i];
     if(arg==='--issuer-storage'){
@@ -93,28 +95,61 @@ export function parseServeArgs(argv){
       if(!binariesDir||binariesDir.startsWith('/')||binariesDir.includes('..')||!binariesDir.startsWith('product/rust/target/'))throw Error('invalid-args');
     }else throw Error('invalid-args');
   }
-  if(packaged&&issuerStorage!=='sqlite')throw Error('packaged-sqlite-only');
-  return {issuerStorage,binariesDir};
+  if(isPackaged){
+    if(issuerStorage!=='sqlite')throw Error('packaged-sqlite-only');
+    if(seenBin)throw Error('packaged-binaries-fixed');
+    return {issuerStorage,binariesDir:null,explicitBinariesDir:false};
+  }
+  return {issuerStorage,binariesDir:binariesDir??CHECKOUT_RELEASE_BIN_DIR,explicitBinariesDir:seenBin};
+}
+export async function verifyCheckoutBinaries(cli,repoRoot=fileURLToPath(new URL('../../',import.meta.url))){
+  const binRoot=resolve(repoRoot,cli.binariesDir);
+  for(const rel of ['tokenforge-admin','tokenforge-issuer','tokenforge-gateway','tokenforge-example-app','tokenforge-operator','examples/separated-fixture']){
+    if(!existsSync(resolve(binRoot,rel)))throw Error('missing-binary:'+cli.binariesDir+'/'+rel);
+  }
+  if(!cli.explicitBinariesDir){
+    const receiptPath=resolve(repoRoot,BUILD_RECEIPT_REL);
+    if(!existsSync(receiptPath))throw Error('missing-build-receipt');
+    const [{computeStep3SourceHashes},{readStep5BinaryHashes,validateStep5BuildReceipt}]=await Promise.all([
+      import('./verify-issuer-redis-step3.mjs'),
+      import('./verify-issuer-redis-step5.mjs'),
+    ]);
+    const build=validateStep5BuildReceipt(JSON.parse(await readFile(receiptPath,'utf8')),{requireClean:false});
+    const sourceHashes=await computeStep3SourceHashes(repoRoot);
+    if(sourceHashes.product_source_sha256!==build.source.product_source_sha256){
+      throw Error('stale-build-source-mismatch');
+    }
+    const {step5Bins}=await readStep5BinaryHashes(repoRoot);
+    if(JSON.stringify(step5Bins)!==JSON.stringify(build.step5_binaries)){
+      throw Error('stale-build-binary-mismatch');
+    }
+  }
 }
 if(process.argv[1]&&resolve(process.argv[1]).toLowerCase()===fileURLToPath(import.meta.url).toLowerCase()){
   let cli;try{cli=parseServeArgs(process.argv.slice(2));}catch(err){
     console.error(err?.message==='packaged-sqlite-only'
       ?'Packaged offline kit supports only the default sqlite issuer backend.'
-      :'Usage: node product/scripts/serve-five-clients.mjs [--issuer-storage sqlite|redis] [--binaries-dir product/rust/target/<dir>/debug]');
+      :err?.message==='packaged-binaries-fixed'
+        ?'Packaged offline kit does not accept --binaries-dir overrides.'
+        :'Usage: node product/scripts/serve-five-clients.mjs [--issuer-storage redis|sqlite] [--binaries-dir product/rust/target/<dir>/<release|debug>]');
     process.exitCode=1;cli=null;
   }
   if(cli){
-    let binariesDir=cli.binariesDir;
-    if(!packaged&&cli.issuerStorage==='redis'&&!binariesDir)binariesDir='product/rust/target/step3-redis/debug';
-    const binRoot=resolve(fileURLToPath(new URL('../../',import.meta.url)),binariesDir??'product/rust/target/debug');
-    if(!packaged&&(!existsSync(resolve(binRoot,'tokenforge-admin'))||!existsSync(resolve(binRoot,'examples/separated-fixture')))){
-      console.error('Expected isolated binaries not found under '+(binariesDir??'product/rust/target/debug'));
-      process.exitCode=1;
-    }else{
+    let ready=true;
+    if(!packaged){
+      try{await verifyCheckoutBinaries(cli);}catch{
+        console.error('Prepared checkout release binaries are missing or out of date under '+cli.binariesDir+'. Run: node product/scripts/build-issuer-redis-step5.mjs');
+        process.exitCode=1;ready=false;
+      }
+    }
+    if(ready){
       const dir=new URL('../.runtime/',import.meta.url),path=new URL('five-control.lock',dir);await mkdir(dir,{recursive:true});
       let lock,service;try{
-        lock=await open(path,'wx',0o600);await lock.writeFile(String(process.pid));service=await createControlServer({issuerStorage:cli.issuerStorage,binariesDir});
-        console.log('Open this local operator window ('+cli.issuerStorage+' issuer storage; keep the fragment private):\n'+service.url);
+        lock=await open(path,'wx',0o600);await lock.writeFile(String(process.pid));service=await createControlServer({issuerStorage:cli.issuerStorage,binariesDir:cli.binariesDir});
+        const modeDesc=packaged
+          ?'packaged sqlite offline kit (14 roles)'
+          :(cli.issuerStorage==='redis'?'redis primary checkout storage, 15 roles':'explicit sqlite checkout storage, 14 roles');
+        console.log('Open this local operator window ('+modeDesc+'; keep the fragment private):\n'+service.url);
         let stopping=false;for(const signal of ['SIGINT','SIGTERM'])process.on(signal,async()=>{if(stopping)return;stopping=true;
           try{await service.close();}catch{console.error('Shutdown could not be confirmed; inspect owned runtime before restarting.');process.exitCode=1;}
           finally{await lock.close();await unlink(path);}});

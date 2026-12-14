@@ -97,9 +97,13 @@ try{
   check('state serialization omits credentials',!JSON.stringify(h.controller.snapshot()).includes('test-public-ca')&&!JSON.stringify(h.controller.snapshot()).includes('codes'));
 }finally{await service.close();}
 check('server unsubscribes its observer on close',h.controller.listeners.size===0);
-check('CLI defaults to sqlite',parseServeArgs([]).issuerStorage==='sqlite'&&parseServeArgs(['--issuer-storage','sqlite']).issuerStorage==='sqlite');
-check('CLI selects opt-in redis',parseServeArgs(['--issuer-storage','redis']).issuerStorage==='redis');
-assert.throws(()=>parseServeArgs(['--issuer-storage','mysql']));assert.throws(()=>parseServeArgs(['--unknown']));assert.throws(()=>parseServeArgs(['--binaries-dir','../escape']));checks+=3;
+check('checkout CLI defaults to redis release',parseServeArgs([],{isPackaged:false}).issuerStorage==='redis'&&parseServeArgs([],{isPackaged:false}).binariesDir==='product/rust/target/step5-storage/release');
+check('checkout CLI explicit sqlite uses release binaries',parseServeArgs(['--issuer-storage','sqlite'],{isPackaged:false}).issuerStorage==='sqlite'&&parseServeArgs(['--issuer-storage','sqlite'],{isPackaged:false}).binariesDir==='product/rust/target/step5-storage/release');
+check('checkout CLI explicit redis',parseServeArgs(['--issuer-storage','redis'],{isPackaged:false}).issuerStorage==='redis');
+check('packaged CLI defaults to sqlite only',parseServeArgs([],{isPackaged:true}).issuerStorage==='sqlite'&&parseServeArgs([],{isPackaged:true}).binariesDir===null);
+assert.throws(()=>parseServeArgs(['--issuer-storage','redis'],{isPackaged:true}),/packaged-sqlite-only/);
+assert.throws(()=>parseServeArgs(['--binaries-dir','product/rust/target/debug'],{isPackaged:true}),/packaged-binaries-fixed/);
+assert.throws(()=>parseServeArgs(['--issuer-storage','mysql'],{isPackaged:false}));assert.throws(()=>parseServeArgs(['--unknown'],{isPackaged:false}));assert.throws(()=>parseServeArgs(['--binaries-dir','../escape'],{isPackaged:false}));assert.throws(()=>parseServeArgs(['--binaries-dir','/abs/path'],{isPackaged:false}));checks+=6;
 const rf=fixture();rf.runtime.issuerRedis={name:'issuer-redis'};let observedArgs=null,issuerRunning=true,issuerAvailable=true;
 rf.runtime.control=async()=>({state:'ACTIVE',issuer_available:issuerAvailable});
 rf.runtime.observeNetwork=async opts=>{observedArgs=opts;return {origin_arrivals:0,origin_served:0,origin_active:0,spends:0};};
