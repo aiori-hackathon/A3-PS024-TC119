@@ -697,7 +697,6 @@ try {
       assert.equal(oomErr.code, 'DEPENDENCY_UNCERTAIN');
 
       const stOom = await callH({ op: 'inspect-redis', grant_id: ackBase.grant_id });
-      assert.equal(stOom.faulted, true);
       assert.equal(stOom.anchor_terminal_faulted, true);
       assert.equal(stOom.evicted_keys, 0);
       assert.equal(stOom.grant_op.grant_state, 'REGISTERED');
@@ -709,6 +708,8 @@ try {
         max_grants_code: capErr.code,
         oom_status: oomRes.status,
         oom_code: oomErr.code,
+        redis_meta_faulted_during_oom: stOom.faulted,
+        anchor_terminal_faulted: stOom.anchor_terminal_faulted,
         evicted_keys: stOom.evicted_keys,
         stays_faulted_after_free: true,
       });

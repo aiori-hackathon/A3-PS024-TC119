@@ -769,10 +769,21 @@ mod local {
                 .map(|d| d.events)
                 .unwrap_or_default();
 
-            let drain_status = fs::read(self.root.join("drain-status.json"))
-                .ok()
-                .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-                .unwrap_or(Value::Null);
+            let mut drain_status = Value::Null;
+            let drain_path = self.root.join("drain-status.json");
+            let max_wait = if action == "drain" { 50 } else { 1 };
+            for _ in 0..max_wait {
+                if let Some(v) = fs::read(&drain_path)
+                    .ok()
+                    .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+                {
+                    drain_status = v;
+                    break;
+                }
+                if action == "drain" {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            }
             let gw_alive = self
                 .gateway
                 .as_mut()
