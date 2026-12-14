@@ -187,12 +187,15 @@ async function command(op,input){
     return {adopted:true,generation_id:policy.generation_id};
   }
   if(op==='test-retired'){
-    const probe=retiredProbes.at(-1);
-    if(!probe)return {tested:false,reason:'NO_RETIRED_MATERIAL'};
-    const spent_token=await probe.testOldSpentToken(policy);
-    const unspent_token=await probe.testOldUnspentToken(policy);
-    const old_voucher=await probe.testOldVoucherBind(policy);
-    return {tested:true,has_spent:probe.hasSpentToken,has_unspent:probe.hasUnspentToken,has_voucher:probe.hasVoucher,spent_token,unspent_token,old_voucher};
+    if(!retiredProbes.length)return {tested:false,reason:'NO_RETIRED_MATERIAL'};
+    const rev=[...retiredProbes].reverse();
+    const spentProbe=rev.find(p=>p.hasSpentToken)??null;
+    const unspentProbe=rev.find(p=>p.hasUnspentToken)??null;
+    const voucherProbe=rev.find(p=>p.hasVoucher)??null;
+    const spent_token=spentProbe?await spentProbe.testOldSpentToken(policy):null;
+    const unspent_token=unspentProbe?await unspentProbe.testOldUnspentToken(policy):null;
+    const old_voucher=voucherProbe?await voucherProbe.testOldVoucherBind(policy):null;
+    return {tested:true,has_spent:!!spentProbe,has_unspent:!!unspentProbe,has_voucher:!!voucherProbe,spent_token,unspent_token,old_voucher};
   }
   if(op==='stats')return {anonymous_credentials:anonymousCredentials,tls_verified:tlsVerified,available:client.status.available};
   throw Error('unknown command');

@@ -69,7 +69,7 @@ function syncSelectedControls(){
   }
   if(!snapshot)return;
   const s=snapshot,now=Date.now()+delta;
-  const live=streamHealthy&&s.phase==='RUNNING'&&!s.busy&&(!s.policy||now<s.policy.end);
+  const live=streamHealthy&&['RUNNING','ISSUER_OUTAGE'].includes(s.phase)&&!s.busy&&(!s.policy||now<s.policy.end);
   const c=s.clients.find(x=>x.label===sel);
   const v=c?.voucher;
   const availVoucher=v&&v.state==='AVAILABLE'&&v.expiresMs&&now<v.expiresMs;
@@ -84,7 +84,7 @@ function syncSelectedControls(){
   $('access').disabled=!live||c?.state==='unavailable';
   $('same-token-race').disabled=!live||c?.state==='unavailable';
   $('race-scope').textContent='Client '+sel+': concurrent redeem of one valid token across Gateway A (:8444) and Gateway B (:8445) with distinct nonces and proofs.';
-  const canRecover=streamHealthy&&['RUNNING','FENCED','REPLAY_LOST'].includes(s.phase)&&!s.busy;
+  const canRecover=streamHealthy&&['RUNNING','FENCED','REPLAY_LOST','ISSUER_OUTAGE'].includes(s.phase)&&!s.busy;
   $('restart-issuer').disabled=!live;
   $('lose-replay-redis').disabled=!live;
   $('recover-generation').disabled=!canRecover;
@@ -92,8 +92,8 @@ function syncSelectedControls(){
 }
 function render(s){if(snapshot&&s.revision<snapshot.revision)return;snapshot=s;csrf=s.csrf;delta=s.server_now-Date.now();$('phase').textContent=s.phase+(s.busy?' · working':'');
   $('start').disabled=!streamHealthy||s.phase!=='IDLE'||s.busy;$('stop').disabled=!streamHealthy||['IDLE','STOPPED'].includes(s.phase)||s.busy||s.cleanup.removed;
-  $('observe').disabled=!streamHealthy||!['RUNNING','EXPIRED','FENCED'].includes(s.phase)||s.busy;
-  const live=streamHealthy&&s.phase==='RUNNING'&&!s.busy;$('alias').disabled=!live||s.clients[0].available!==0;
+  $('observe').disabled=!streamHealthy||!['RUNNING','EXPIRED','FENCED','ISSUER_OUTAGE','REPLAY_LOST'].includes(s.phase)||s.busy;
+  const live=streamHealthy&&['RUNNING','ISSUER_OUTAGE'].includes(s.phase)&&!s.busy;$('alias').disabled=!live||s.clients[0].available!==0;
   $('holder-check').disabled=!live;
   const resource=s.resource;
   $('resource-body').hidden=!resource?.body;$('resource-body').textContent=resource?.body??'';

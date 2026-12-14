@@ -228,19 +228,16 @@ console.log(JSON.stringify({ ok: true }));
       await page.click('#start');
       await page.waitForFunction(() => document.getElementById('phase')?.textContent?.startsWith('RUNNING'), undefined, { timeout: 60000 });
       ownedPrefixes.push(ctrl.run);
-      const rem = policyEpochRemainingMs(ctrl.runtime.seed.policy).epochRemainingMs;
-      if (rem < 52000) await sleep(rem + 300);
+      const rem0 = policyEpochRemainingMs(ctrl.runtime.seed.policy).epochRemainingMs;
+      if (rem0 < 20000) await sleep(rem0 + 300);
 
-      // Client A: 5 tokens, spend 2 (3 left). Client C: 1 unbound voucher.
+      // Client A: 5 tokens, spend 2 (3 left) for issuer-outage redeem test.
       await page.selectOption('#selected', 'A');
       await clickAction(page, '#get-voucher', 25000);
       await clickAction(page, '#get-tokens', 25000);
       await page.fill('#count', '2');
       await clickAction(page, '#access', 25000);
       assert.equal(ctrl.snapshot().clients[0].available, 3);
-
-      await page.selectOption('#selected', 'C');
-      await clickAction(page, '#get-voucher', 25000);
 
       // 1. Issuer outage -> redeem during outage -> acquisition refused -> UI restart -> reattached
       const idBeforeOutage = await ctrl.runtime.runtimeIdentity();
@@ -269,6 +266,17 @@ console.log(JSON.stringify({ ok: true }));
       assert.equal(idAfterRestart.replay_redis_id, idBeforeOutage.replay_redis_id);
       assert.equal(idAfterRestart.issuer_redis_id, idBeforeOutage.issuer_redis_id);
       assert.equal(idAfterRestart.issuer_redis_run_id, idBeforeOutage.issuer_redis_run_id);
+
+      // Wait for a fresh 60s quota epoch so A's exhaustion + C's unbound voucher + lose-replay-redis + recover-generation stay in one epoch.
+      const rem = policyEpochRemainingMs(ctrl.runtime.seed.policy).epochRemainingMs;
+      if (rem < 56000) await sleep(rem + 300);
+      await page.selectOption('#selected', 'A');
+      await clickAction(page, '#get-voucher', 25000);
+      if (ctrl.snapshot().last === 'VOUCHER_ACQUIRED') {
+        await clickAction(page, '#get-tokens', 25000);
+      }
+      await page.selectOption('#selected', 'C');
+      await clickAction(page, '#get-voucher', 25000);
 
       // 2. Lose replay Redis -> closed authority -> old gen refused -> Recover generation
       await clickAction(page, '#lose-replay-redis', 45000);

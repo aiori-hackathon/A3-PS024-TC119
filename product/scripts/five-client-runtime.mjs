@@ -136,9 +136,14 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
     await this.removeSockets([...this.sub('issuer-public', '/issuer-public'), ...this.sub('admission', '/admission'), ...this.sub('issuer-control', '/issuer-control')],
       'rm -f /issuer-public/issuer.sock /admission/admission.sock /issuer-control/control.sock');
     const suffix = `-r${++this.issuerRestartCount}`;
-    this.issuer = await this.start('issuer', rust, this.issuerMounts(),
-      ['/binaries/tokenforge-admin', 'serve-separated-role', '--role', 'issuer', ...this.storageArgs()],
-      'issuer-managed-started', false, { suffix });
+    try {
+      this.issuer = await this.start('issuer', rust, this.issuerMounts(),
+        ['/binaries/tokenforge-admin', 'serve-separated-role', '--role', 'issuer', ...this.storageArgs()],
+        'issuer-managed-started', false, { suffix });
+    } catch {
+      const status = await this.control({ action: 'status' }).catch(() => ({ issuer_available: false, issuer_store_faulted: true }));
+      return { refused: true, status, identity: await this.runtimeIdentity() };
+    }
     const deadline = Date.now() + 12000;
     let status = await this.control({ action: 'status' });
     while (!status.issuer_available && !status.issuer_store_faulted && status.state === 'ACTIVE' && Date.now() < deadline) {
@@ -183,18 +188,6 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
     return { before_id: beforeId, before_run_id: beforeRunId, after_id: afterId, after_run_id: afterRunId, status, online_fence_complete: onlineFenceComplete };
   }
   async recoverGeneration({ faultInject = null } = {}) {
-    // 1. Stop all old authority-serving processes (keep issuer-redis running in R).
-    this.supervising = false;
-    await this.heartbeat?.catch(() => {});
-    for (const item of [this.coordinator, this.a, this.b, this.issuer, this.origin, this.app, this.tls]) {
-      if (!item) continue;
-      const running = (await docker('inspect', '--format', '{{.State.Running}}', item.name)).stdout.trim() === 'true';
-      if (running) await this.stop(item);
-    }
-    // 2. Acquire kernel locks & offline-retire old generation in intact ledger.
-    await this.offline('retire-separated-after-stop');
-
-    // 3. Read/reuse or prepare resumable candidate in candidates/<candidate_generation_id>/
     const readMarker = async () => {
       const raw = (await docker('run', '--rm', ...common(), '--mount', `type=volume,source=${this.volume},target=/fixture,readonly`,
         '--entrypoint', 'sh', rust, '-euc', 'if [ -f /fixture/recovery-candidate.json ]; then cat /fixture/recovery-candidate.json; fi')).stdout.trim();
@@ -209,14 +202,35 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
 
     let marker = await readMarker();
     const oldGen = this.seed.policy.generation_id;
-    let candDir, nextPolicy;
-    if (marker && marker.old_generation_id === oldGen && ['PREPARED', 'STAGED'].includes(marker.phase)) {
-      candDir = `candidates/${marker.candidate_generation_id}`;
+    const hasResumableCandidate = Boolean(marker && marker.old_generation_id === oldGen && ['PREPARED', 'STAGED'].includes(marker.phase));
+    if (!hasResumableCandidate) {
+      const remHorizon = this.seed.policy.window_end_ms - Date.now();
+      if (remHorizon < 120000) throw Error('HORIZON_EXHAUSTED');
+    }
+
+    // 1. Stop all old authority-serving processes (keep issuer-redis running in R).
+    this.supervising = false;
+    await this.heartbeat?.catch(() => {});
+    for (const item of [this.coordinator, this.a, this.b, this.issuer, this.origin, this.app, this.tls]) {
+      if (!item) continue;
+      const running = (await docker('inspect', '--format', '{{.State.Running}}', item.name)).stdout.trim() === 'true';
+      if (running) await this.stop(item);
+    }
+    let candDir = hasResumableCandidate ? `candidates/${marker.candidate_generation_id}` : null;
+    const checkStaged = async dir => docker('run', '--rm', ...common(), ...this.bin(), ...this.sub(`${dir}/config`, '/config', true),
+      ...this.sub('state', '/state'), ...(this.issuerStorage === 'redis' ? this.sub('issuer-redis', '/issuer-redis') : []),
+      rust, '/binaries/examples/separated-fixture', 'allocation', ...this.storageArgs()).then(() => true, () => false);
+    let alreadyStaged = hasResumableCandidate ? await checkStaged(candDir) : false;
+
+    // 2. Acquire kernel locks & offline-retire old generation in intact ledger (skip if candidate already staged).
+    if (!alreadyStaged) await this.offline('retire-separated-after-stop');
+
+    // 3. Read/reuse or prepare resumable candidate in candidates/<candidate_generation_id>/
+    let nextPolicy;
+    if (hasResumableCandidate) {
       nextPolicy = JSON.parse((await docker('run', '--rm', ...common(), ...this.sub(`${candDir}/config`, '/cfg', true),
         '--entrypoint', 'cat', rust, '/cfg/policy.json')).stdout);
     } else {
-      const remHorizon = this.seed.policy.window_end_ms - Date.now();
-      if (remHorizon < 120000) throw Error('HORIZON_EXHAUSTED');
       await docker('run', '--rm', ...common(), '--mount', `type=volume,source=${this.volume},target=/fixture`,
         '--entrypoint', 'sh', rust, '-euc', 'rm -rf /fixture/next-config /fixture/next-issuer-key /fixture/next-holder');
       await this.helper('prepare-successor', ['--mount', `type=volume,source=${this.volume},target=/fixture`]);
@@ -234,24 +248,17 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
     if (faultInject === 'after-prepare') throw Error('INJECTED_INTERRUPTION_AFTER_PREPARE');
 
     if (marker.phase === 'PREPARED') {
-      // Check ledger current_generation before staging in case interrupted right after ledger commit.
-      const stOut = await docker('run', '--rm', ...common(), ...this.bin(), ...this.sub(`${candDir}/config`, '/cfg', true),
-        ...this.sub('state', '/state', true), ...(this.issuerStorage === 'redis' ? this.sub('issuer-redis', '/issuer-redis') : []),
-        rust, '/binaries/examples/separated-fixture', 'allocation', ...this.storageArgs()).catch(() => null);
-      let alreadyStaged = false;
-      try {
-        await this.offline('stage-separated-successor-after-stop', [
-          ...this.sub(`${candDir}/config`, '/next-config', true),
-          ...this.sub(`${candDir}/issuer-key`, '/next-issuer-key', true),
-          ...this.sub(`${candDir}/holder`, '/next-holder', true),
-        ]);
-      } catch (e) {
-        // Reconcile if already staged on candidate policy
-        const checkAlready = await docker('run', '--rm', ...common(), ...this.bin(), ...this.sub(`${candDir}/config`, '/config', true),
-          ...this.sub('state', '/state', true), ...(this.issuerStorage === 'redis' ? this.sub('issuer-redis', '/issuer-redis') : []),
-          rust, '/binaries/examples/separated-fixture', 'allocation', ...this.storageArgs()).then(() => true, () => false);
-        if (!checkAlready) throw e;
-        alreadyStaged = true;
+      if (!alreadyStaged) {
+        try {
+          await this.offline('stage-separated-successor-after-stop', [
+            ...this.sub(`${candDir}/config`, '/next-config'),
+            ...this.sub(`${candDir}/issuer-key`, '/next-issuer-key'),
+            ...this.sub(`${candDir}/holder`, '/next-holder'),
+          ]);
+        } catch (e) {
+          if (!(await checkStaged(candDir))) throw e;
+          alreadyStaged = true;
+        }
       }
       if (faultInject === 'after-ledger-stage') throw Error('INJECTED_INTERRUPTION_AFTER_LEDGER_STAGE');
       marker = { ...marker, phase: 'STAGED', staged_at_ms: Date.now(), reconciled: alreadyStaged };
@@ -264,7 +271,7 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
         ...this.sub('issuer-public', '/issuer-public'), ...this.sub('admission', '/admission'),
         ...this.sub('issuer-control', '/issuer-control'), ...this.sub('a-control', '/a-control'), ...this.sub('b-control', '/b-control'),
         ...this.sub('coordinator', '/coordinator'), ...this.sub('origin', '/origin'), ...this.sub('origin-observer', '/origin-observer')],
-      'rm -f /app/app.sock /gateway/gateway.sock /gateway-b/gateway.sock /issuer-public/issuer.sock /admission/admission.sock /issuer-control/control.sock /a-control/control.sock /b-control/control.sock /coordinator/control.sock /origin/origin.sock /origin-observer/observer.sock',
+      'rm -f /app/app.sock /gateway/gateway.sock /gateway-b/gateway.sock /issuer-public/issuer.sock /admission/admission.sock /issuer-control/control.sock /a-control/control.sock /b-control/control.sock /coordinator/control.sock /origin/resource.sock /origin-observer/resource.sock',
     );
     this.activeCandidateDir = candDir;
     this.generationIndex++;
