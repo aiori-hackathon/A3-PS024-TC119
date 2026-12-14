@@ -18,19 +18,35 @@ mod local {
         path::{Path, PathBuf},
         process::{Child, Command, Stdio},
         sync::{
-            Arc,
-            atomic::{AtomicU64, Ordering},
+            Arc, Mutex,
+            atomic::{AtomicBool, AtomicU64, Ordering},
             mpsc,
         },
+        thread::JoinHandle,
         time::Duration,
     };
     use tokenforge_gateway::replay;
     use tokenforge_issuer::{Ledger, StorageConfig, generate_key, server};
     use tokenforge_protocol as p;
 
+    struct ActiveDrive {
+        target: String,
+        index: usize,
+        action: String,
+        pfx: String,
+        gen_id: String,
+        ir_sock: PathBuf,
+        acted: bool,
+        killed: Arc<AtomicBool>,
+        events: Vec<Value>,
+        mid_pr: Option<mpsc::Receiver<usize>>,
+        mid_rs: Option<mpsc::Sender<()>>,
+    }
+
     struct Worker {
-        child: Child,
-        events: BufReader<std::process::ChildStdout>,
+        child: Arc<Mutex<Option<Child>>>,
+        drive: Arc<Mutex<Option<ActiveDrive>>>,
+        pump: Option<JoinHandle<()>>,
         managed: bool,
     }
 
@@ -418,8 +434,15 @@ mod local {
 
         fn stop_worker(&mut self) {
             if let Some(mut w) = self.worker.take() {
-                let _ = w.child.kill();
-                let _ = w.child.wait();
+                if let Ok(mut guard) = w.child.lock()
+                    && let Some(mut c) = guard.take()
+                {
+                    let _ = c.kill();
+                    let _ = c.wait();
+                }
+                if let Some(h) = w.pump.take() {
+                    let _ = h.join();
+                }
             }
             for p in ["public/issuer.sock", "private/admission.sock"] {
                 let _ = fs::remove_file(self.root.join(p));
@@ -451,10 +474,117 @@ mod local {
                 assert_eq!(st.code(), Some(78), "refusal exit code 78 expected");
                 return false;
             }
-            let events = BufReader::new(child.stdout.take().unwrap());
+            let mut events = BufReader::new(child.stdout.take().unwrap());
+            let mut stdin = child.stdin.take().unwrap();
+            let child_arc = Arc::new(Mutex::new(Some(child)));
+            let drive_arc: Arc<Mutex<Option<ActiveDrive>>> = Arc::new(Mutex::new(None));
+            let c_clone = child_arc.clone();
+            let d_clone = drive_arc.clone();
+            let pump = std::thread::spawn(move || {
+                loop {
+                    let mut raw_line = String::new();
+                    let Ok(n) = events.read_line(&mut raw_line) else {
+                        break;
+                    };
+                    if n == 0 {
+                        break;
+                    }
+                    let Ok(ev) = serde_json::from_str::<Value>(&raw_line) else {
+                        break;
+                    };
+                    let point = ev["point"].as_str().unwrap_or("").to_owned();
+                    let at = ev["index"].as_u64().unwrap_or(0) as usize;
+                    let mut kill_now = false;
+                    let mut wait_mid = None;
+                    let mut ctrl = b'C';
+
+                    {
+                        let mut guard = d_clone.lock().unwrap();
+                        if let Some(d) = guard.as_mut() {
+                            d.events.push(ev);
+                            let hit =
+                                !d.acted && point == d.target && (d.index == 0 || d.index == at);
+                            if (hit && d.action == "kill")
+                                || (d.acted
+                                    && d.action == "phase3-kill"
+                                    && point == "before-anchor-write")
+                            {
+                                d.killed.store(true, Ordering::SeqCst);
+                                kill_now = true;
+                            } else {
+                                if hit {
+                                    d.acted = true;
+                                    match d.action.as_str() {
+                                        "expire" => ctrl = b'E',
+                                        "storage-error" => ctrl = b'F',
+                                        "phase3-kill" => ctrl = b'P',
+                                        "drain" => ctrl = b'D',
+                                        "retire" | "stale-retire" => {
+                                            let mut conn = redis::Client::open(
+                                                ConnectionAddr::Unix(d.ir_sock.clone()),
+                                            )
+                                            .unwrap()
+                                            .get_connection()
+                                            .unwrap();
+                                            let _: i64 = redis::cmd("HSET")
+                                                .arg(format!("{}:generation:{}", d.pfx, d.gen_id))
+                                                .arg("state")
+                                                .arg("RETIRED")
+                                                .query(&mut conn)
+                                                .unwrap();
+                                            let _: i64 = redis::cmd("HSET")
+                                                .arg(format!("{}:authority:{}", d.pfx, d.gen_id))
+                                                .arg("fenced")
+                                                .arg("1")
+                                                .query(&mut conn)
+                                                .unwrap();
+                                        }
+                                        "none" | "continue" => {}
+                                        other => panic!("unknown step4 action {other}"),
+                                    }
+                                }
+                                if d.target == "mid-delivery" && point == "before-success-headers" {
+                                    wait_mid = Some((
+                                        d.mid_pr.take().unwrap(),
+                                        d.mid_rs.take().unwrap(),
+                                        d.killed.clone(),
+                                    ));
+                                }
+                            }
+                        }
+                    }
+
+                    if kill_now {
+                        if let Ok(mut g) = c_clone.lock()
+                            && let Some(mut c) = g.take()
+                        {
+                            let _ = c.kill();
+                            let _ = c.wait();
+                        }
+                        break;
+                    }
+                    if stdin.write_all(&[ctrl]).is_err() || stdin.flush().is_err() {
+                        break;
+                    }
+                    if let Some((pr, rs, killed_flag)) = wait_mid {
+                        let got = pr.recv_timeout(Duration::from_secs(10)).unwrap();
+                        assert!(got > 0);
+                        if let Ok(mut g) = c_clone.lock()
+                            && let Some(mut c) = g.take()
+                        {
+                            let _ = c.kill();
+                            let _ = c.wait();
+                        }
+                        killed_flag.store(true, Ordering::SeqCst);
+                        let _ = rs.send(());
+                        break;
+                    }
+                }
+            });
             self.worker = Some(Worker {
-                child,
-                events,
+                child: child_arc,
+                drive: drive_arc,
+                pump: Some(pump),
                 managed,
             });
             true
@@ -567,120 +697,76 @@ mod local {
                     .unwrap()
                     .to_string()
             };
-            let pfx = format!("tf:issuer:v1:{}", self.policy.service_id);
-            let gen_id = self.policy.generation_id.clone();
-            let ir_sock = self.issuer_redis.clone();
-            let mut events = Vec::new();
-            let mut acted = false;
-            let mut killed = false;
+            let (ps, pr) = mpsc::channel();
+            let (rs, rr) = mpsc::channel();
+            let killed_flag = Arc::new(AtomicBool::new(false));
+            let drive_arc = self.worker.as_ref().expect("worker running").drive.clone();
+            {
+                let mut guard = drive_arc.lock().unwrap();
+                *guard = Some(ActiveDrive {
+                    target: target.to_string(),
+                    index,
+                    action: action.to_string(),
+                    pfx: format!("tf:issuer:v1:{}", self.policy.service_id),
+                    gen_id: self.policy.generation_id.clone(),
+                    ir_sock: self.issuer_redis.clone(),
+                    acted: false,
+                    killed: killed_flag.clone(),
+                    events: Vec::new(),
+                    mid_pr: if target == "mid-delivery" {
+                        Some(pr)
+                    } else {
+                        None
+                    },
+                    mid_rs: if target == "mid-delivery" {
+                        Some(rs)
+                    } else {
+                        None
+                    },
+                });
+            }
 
-            let http_res = std::thread::scope(|scope| {
-                let (ps, pr) = mpsc::channel();
-                let (rs, rr) = mpsc::channel();
+            let http_res = if drop_client_immediately {
+                let mut stream = UnixStream::connect(&sock).unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(30)))
+                    .unwrap();
+                write!(
+                    stream,
+                    "POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+                stream.flush().unwrap();
+                let mut first_byte = [0u8; 1];
+                let _ = stream.read(&mut first_byte);
+                drop(stream);
+                HttpResult {
+                    status: 0,
+                    body: vec![],
+                    complete: false,
+                    received: 0,
+                }
+            } else {
                 let partial = if target == "mid-delivery" {
                     Some((ps, rr))
                 } else {
                     None
                 };
-                let body_own = body.to_string();
-                let path_own = path.to_string();
-                let job = scope.spawn(move || {
-                    if drop_client_immediately {
-                        let mut stream = UnixStream::connect(&sock).unwrap();
-                        write!(
-                            stream,
-                            "POST {path_own} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body_own}",
-                            body_own.len()
-                        )
-                        .unwrap();
-                        stream.flush().unwrap();
-                        drop(stream);
-                        return HttpResult {
-                            status: 0,
-                            body: vec![],
-                            complete: false,
-                            received: 0,
-                        };
-                    }
-                    raw_http(&sock, &host, "POST", &path_own, &body_own, partial)
-                });
+                raw_http(&sock, &host, "POST", path, body, partial)
+            };
 
-                loop {
-                    let w = self.worker.as_mut().unwrap();
-                    let mut line = String::new();
-                    let n = w.events.read_line(&mut line).unwrap();
-                    assert!(n > 0, "checkpoint stream ended unexpectedly");
-                    let ev: Value = serde_json::from_str(&line).unwrap();
-                    let point = ev["point"].as_str().unwrap().to_owned();
-                    let at = ev["index"].as_u64().unwrap() as usize;
-                    events.push(ev);
-
-                    let hit = !acted && point == target && (index == 0 || index == at);
-                    if (hit && action == "kill")
-                        || (acted && action == "phase3-kill" && point == "before-anchor-write")
-                    {
-                        self.stop_worker();
-                        killed = true;
-                        break;
-                    }
-                    let mut ctrl = b'C';
-                    if hit {
-                        acted = true;
-                        match action {
-                            "expire" => ctrl = b'E',
-                            "storage-error" => ctrl = b'F',
-                            "phase3-kill" => ctrl = b'P',
-                            "drain" => ctrl = b'D',
-                            "retire" | "stale-retire" => {
-                                let mut conn =
-                                    redis::Client::open(ConnectionAddr::Unix(ir_sock.clone()))
-                                        .unwrap()
-                                        .get_connection()
-                                        .unwrap();
-                                let _: i64 = redis::cmd("HSET")
-                                    .arg(format!("{pfx}:generation:{gen_id}"))
-                                    .arg("state")
-                                    .arg("RETIRED")
-                                    .query(&mut conn)
-                                    .unwrap();
-                                let _: i64 = redis::cmd("HSET")
-                                    .arg(format!("{pfx}:authority:{gen_id}"))
-                                    .arg("fenced")
-                                    .arg("1")
-                                    .query(&mut conn)
-                                    .unwrap();
-                            }
-                            "none" | "continue" => {}
-                            _ => panic!("unknown step4 action {action}"),
-                        }
-                    }
-                    w.child.stdin.as_mut().unwrap().write_all(&[ctrl]).unwrap();
-                    w.child.stdin.as_mut().unwrap().flush().unwrap();
-
-                    if point == "before-success-headers"
-                        || point == "operation-refused"
-                        || (private && action != "phase3-kill")
-                    {
-                        // Registration calls hit zero checkpoints on valid path unless BeforeRedisPhase3Commit fires.
-                        if target == "mid-delivery" && point == "before-success-headers" {
-                            let got = pr.recv_timeout(Duration::from_secs(10)).unwrap();
-                            assert!(got > 0);
-                            self.stop_worker();
-                            killed = true;
-                            rs.send(()).unwrap();
-                        }
-                        if point == "before-success-headers" || point == "operation-refused" {
-                            break;
-                        }
-                    }
-                }
-                job.join().unwrap()
-            });
-
-            if drop_client_immediately {
-                // Allow server worker thread to complete commit before inspecting Redis.
-                std::thread::sleep(Duration::from_millis(60));
+            let killed = killed_flag.load(Ordering::SeqCst);
+            if killed {
+                self.stop_worker();
             }
+            let events = drive_arc
+                .lock()
+                .unwrap()
+                .take()
+                .map(|d| d.events)
+                .unwrap_or_default();
+
             let drain_status = fs::read(self.root.join("drain-status.json"))
                 .ok()
                 .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
@@ -718,44 +804,19 @@ mod local {
                     let body = cmd["body"].as_str().unwrap_or("");
                     let target = cmd["target"].as_str().unwrap_or("none");
                     let action = cmd["action"].as_str().unwrap_or("none");
-                    if private && target == "none" {
-                        // Registration without checkpoint stops cleanly without blocking on stdout loop
-                        let sock = self.root.join("private/admission.sock");
-                        let res = if drop_now {
-                            let mut s = UnixStream::connect(&sock).unwrap();
-                            s.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
-                            write!(
-                                s,
-                                "POST {path} HTTP/1.1\r\nHost: issuer-admission.local\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                                body.len()
-                            ).unwrap();
-                            s.flush().unwrap();
-                            // Wait for server response start without reading status or GrantAck body, then drop socket.
-                            let mut first_byte = [0u8; 1];
-                            let _ = s.read(&mut first_byte);
-                            drop(s);
-                            HttpResult {
-                                status: 0,
-                                body: vec![],
-                                complete: false,
-                                received: 0,
-                            }
+                    let method = cmd["method"].as_str().unwrap_or("POST");
+                    if method != "POST" {
+                        let sock = self.root.join(if private {
+                            "private/admission.sock"
                         } else {
-                            raw_http(&sock, "issuer-admission.local", "POST", path, body, None)
+                            "public/issuer.sock"
+                        });
+                        let host = if private {
+                            "issuer-admission.local"
+                        } else {
+                            self.policy.issuer_origin.strip_prefix("https://").unwrap()
                         };
-                        return json!({"status": res.status, "complete": res.complete, "body": String::from_utf8(res.body).unwrap_or_default()});
-                    }
-                    if !private && target == "none" && action == "none" && !path.contains("issue") {
-                        let sock = self.root.join("public/issuer.sock");
-                        let host = self.policy.issuer_origin.strip_prefix("https://").unwrap();
-                        let res = raw_http(
-                            &sock,
-                            host,
-                            cmd["method"].as_str().unwrap_or("POST"),
-                            path,
-                            body,
-                            None,
-                        );
+                        let res = raw_http(&sock, host, method, path, body, None);
                         return json!({"status": res.status, "complete": res.complete, "body": String::from_utf8(res.body).unwrap_or_default()});
                     }
                     self.drive_http_with_worker(FaultDrive {

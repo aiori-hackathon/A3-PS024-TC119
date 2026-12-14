@@ -60,10 +60,7 @@ fn main() {
                 checkpoints::set_clock(end);
                 Ok(())
             }
-            b'P' => {
-                checkpoints::arm_redis_phase3_fault();
-                Ok(())
-            }
+            b'P' => Err(LedgerError::Storage),
             b'D' => {
                 if let Some(auth) = auth_hook.clone() {
                     let out_path = drain_root.join("drain-status.json");
