@@ -1,0 +1,393 @@
+// Focused Step 2 SDK regression suite with controlled crypto/HTTP transport fixtures.
+import assert from 'node:assert/strict';
+import { createHash, randomBytes, webcrypto } from 'node:crypto';
+import { publicVerif, TokenChallenge, TOKEN_TYPES } from '../web/node_modules/@cloudflare/privacypass-ts/lib/src/index.js';
+import { createClient, TokenForgeError } from '../web/src/sdk.ts';
+import * as c from '../web/src/protocol.ts';
+
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
+
+const sha256Hex = buf => createHash('sha256').update(buf).digest('hex');
+const randomHex16 = () => randomBytes(16).toString('hex');
+
+const { publicKey: issuerPub, privateKey: issuerPriv } = await webcrypto.subtle.generateKey(
+  { name: 'RSA-PSS', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-384' },
+  true,
+  ['sign', 'verify'],
+);
+const spkiPss = Uint8Array.from(publicVerif.convertEncToRSASSAPSS(new Uint8Array(await webcrypto.subtle.exportKey('spki', issuerPub))));
+const issuerSpkiB64 = c.b64(spkiPss);
+const issuerKeyId = sha256Hex(spkiPss);
+
+const now = Date.now();
+const quotaPeriod = 60000;
+const anchor = Math.floor(now / quotaPeriod) * quotaPeriod;
+// Ensure plenty of time in current epoch for all assertions
+const policy = {
+  profile: c.spec.profile,
+  service_id: randomHex16(),
+  generation_id: randomHex16(),
+  window_start_ms: anchor,
+  window_end_ms: anchor + 3600000,
+  quota: 3,
+  quota_epoch_id: '',
+  rolling: {
+    version: 1,
+    quota_anchor_ms: anchor,
+    quota_period_ms: quotaPeriod,
+    voucher_ttl_ms: 30000,
+    token_ttl_ms: 120000,
+  },
+  issuer_origin: 'https://issuer.localhost:8443',
+  gateway_origin: 'https://gateway.localhost:8443',
+  resource_id: 'research-brief',
+  issuer_key_id: issuerKeyId,
+  issuer_key_spki_b64url: issuerSpkiB64,
+};
+policy.quota_epoch_id = await c.quotaEpoch(policy, now);
+const policyDig = await c.policyDigest(policy);
+const issuerOrigin = new publicVerif.Origin(publicVerif.BlindRSAMode.PSS);
+const issuerSigner = new publicVerif.Issuer(publicVerif.BlindRSAMode.PSS, 'issuer.localhost:8443', issuerPriv, issuerPub);
+const ppIssuerName = 'issuer.localhost:8443';
+const ppOriginName = 'gateway.localhost:8443';
+
+async function makeChallengeBytes() {
+  return c.challengeWithContext(policy, Uint8Array.from(randomBytes(32)));
+}
+
+let checks = 0;
+const check = (name, ok) => { assert.ok(ok, name); checks++; };
+
+async function withFixture(handler, fn) {
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const u = new URL(String(url));
+    if (u.pathname === c.spec.routes.config) {
+      return new Response(c.encode('Policy', policy), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    try {
+      return await handler(u, init);
+    } catch (e) {
+      if (!String(e?.message).includes('network reset')) console.error('FIXTURE_ERR:', u.pathname, e);
+      throw e;
+    }
+  };
+  try {
+    return await fn();
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+}
+
+function makeStandardHandlers(state) {
+  return async (u, init) => {
+    const body = init?.body ? Buffer.from(init.body) : Buffer.alloc(0);
+    if (u.pathname === c.spec.routes.prepare) {
+      const req = c.decode('PrepareRequest', body);
+      const challenge = await makeChallengeBytes();
+      const t = Date.now();
+      const resp = {
+        profile: c.spec.profile,
+        policy_digest: policyDig,
+        holder_key_hash: await c.holderKeyHash(req.holder_key_spki_b64url),
+        challenge_b64url: c.b64(challenge),
+        token_context: {
+          version: 1,
+          not_before_ms: t,
+          expires_ms: t + policy.rolling.token_ttl_ms,
+        },
+      };
+      try { return new Response(c.encode('PrepareResponse', resp), { status: 200 }); }
+      catch (err) { console.error('PREP_ENC_ERR', Object.entries(resp).map(([k,v])=>[k, JSON.stringify(v).length])); throw err; }
+    }
+    if (u.pathname === c.spec.routes_voucher_extension.bind_issue) {
+      state.bindCalls++;
+      if (state.bindOverride) {
+        const res = await state.bindOverride(body);
+        if (res) return res;
+      }
+      const req = c.decode('BindIssueRequest', body);
+      if (state.seenOps.has(req.operation_id)) {
+        return new Response(state.seenOps.get(req.operation_id), { status: 200 });
+      }
+      state.signCalls++;
+      const responses = [];
+      for (const b64 of req.blinded_requests_b64url) {
+        const rawReq = Uint8Array.from(Buffer.from(b64, 'base64url'));
+        const tokReq = publicVerif.TokenRequest.deserialize(TOKEN_TYPES.BLIND_RSA, rawReq);
+        const signed = await issuerSigner.issue(tokReq);
+        responses.push(c.b64(signed.serialize()));
+      }
+      const respBytes = c.encode('BindIssueResponse', {
+        profile: c.spec.profile,
+        grant_id: req.grant_id,
+        operation_id: req.operation_id,
+        policy_digest: policyDig,
+        descriptor_digest: await c.voucherDescriptorDigest(req.descriptor),
+        batch_digest: req.batch_digest,
+        responses_b64url: responses,
+      });
+      state.seenOps.set(req.operation_id, respBytes);
+      return new Response(respBytes, { status: 200 });
+    }
+    if (u.pathname === c.spec.routes.nonce) {
+      const req = c.decode('NonceRequest', body);
+      const t = Date.now();
+      const nonce = {
+        body: {
+          profile: c.spec.profile,
+          nonce: randomBytes(16).toString('hex'),
+          issued_ms: t,
+          expires_ms: t + 30000,
+          policy_digest: policyDig,
+          token_hash: req.token_hash,
+          holder_key_hash: sha256Hex(Buffer.from(req.holder_key_spki_b64url, 'utf8')),
+          ...(req.token_context ? { token_context: req.token_context } : {}),
+        },
+        signature_b64url: c.b64(randomBytes(64)),
+      };
+      // Wait: validateNonce checks gateway HMAC or Ed25519? Let's check protocol.ts validateNonce!
+      return new Response(c.encode('Nonce', nonce), { status: 200 });
+    }
+    throw Error(`unexpected route ${u.pathname}`);
+  };
+}
+
+const makeAck = async (desc, overrides = {}) => ({
+  profile: c.spec.profile,
+  grant_id: randomHex16(),
+  registration_id: desc.registration_id,
+  policy_digest: policyDig,
+  descriptor_digest: await c.voucherDescriptorDigest(desc),
+  authorized_count: desc.authorized_count,
+  expires_ms: Date.now() + 25000,
+  ...overrides,
+});
+
+// ---------------------------------------------------------------------------
+// 1. Partial voucher retention: 3 count-1 admissions all retained & usable,
+//    plus pre-admission capacity refusal (no extra charge), exact retry & no
+//    quota refund on expiry.
+// ---------------------------------------------------------------------------
+{
+  const state = { bindCalls: 0, signCalls: 0, seenOps: new Map(), admitCalls: 0, alloc: 0 };
+  const seenRegs = new Map();
+  await withFixture(makeStandardHandlers(state), async () => {
+    const client = await createClient({ policy });
+    const admitVoucher = async desc => {
+      state.admitCalls++;
+      if (seenRegs.has(desc.registration_id)) return seenRegs.get(desc.registration_id);
+      if (state.alloc + desc.authorized_count > policy.quota) {
+        throw new TokenForgeError('ADMISSION_DENIED', 'none');
+      }
+      state.alloc += desc.authorized_count;
+      const ack = await makeAck(desc);
+      seenRegs.set(desc.registration_id, ack);
+      return ack;
+    };
+
+    // Three legitimate count-1 admissions in the same epoch
+    await client.getVoucher({ admitVoucher, count: 1 });
+    await client.getVoucher({ admitVoucher, count: 1 });
+    await client.getVoucher({ admitVoucher, count: 1 });
+    check('3 count-1 admissions charged quota=3', state.alloc === 3 && state.admitCalls === 3);
+
+    // Quota is now full (3/3): 4th admission in same epoch is refused without refund
+    await assert.rejects(() => client.getVoucher({ admitVoucher, count: 1 }), e => e instanceof TokenForgeError && e.code === 'ADMISSION_DENIED' && e.retry === 'none');
+    check('quota exhausted after 3 count-1 admissions', state.alloc === 3);
+
+    // All 3 count-1 vouchers MUST still be retained and usable FIFO!
+    const n1 = await client.getTokens();
+    const n2 = await client.getTokens();
+    const n3 = await client.getTokens();
+    check('all 3 count-1 vouchers produced 1 token each (total 3)', n1 === 1 && n2 === 1 && n3 === 1 && client.status.available === 3);
+
+    // Pre-admission capacity refusal test (allow quota=10 in mock server, client maxRetainedVouchers = 3*2 = 6)
+    const stateCap = { admitCalls: 0 };
+    const clientCap = await createClient({ policy });
+    const unlimitedAdmit = async desc => {
+      stateCap.admitCalls++;
+      return makeAck(desc);
+    };
+    for (let i = 0; i < 6; i++) {
+      await clientCap.getVoucher({ admitVoucher: unlimitedAdmit, count: 1 });
+    }
+    check('6 overlapping-bound vouchers admitted', stateCap.admitCalls === 6);
+    await assert.rejects(
+      () => clientCap.getVoucher({ admitVoucher: unlimitedAdmit, count: 1 }),
+      e => e instanceof TokenForgeError && e.code === 'VOUCHER_CAPACITY_REACHED' && e.retry === 'none',
+    );
+    check('7th blocked pre-admission with zero extra admit call', stateCap.admitCalls === 6);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 2. Exact retry after interrupted admitVoucher (no extra admission) &
+//    expiry does not refund quota.
+// ---------------------------------------------------------------------------
+{
+  const state = { bindCalls: 0, signCalls: 0, seenOps: new Map(), admitCalls: 0, alloc: 0 };
+  const seenRegs = new Map();
+  let dropFirstAdmit = true;
+  await withFixture(makeStandardHandlers(state), async () => {
+    const client = await createClient({ policy });
+    const seenIds = [];
+    const admitVoucher = async desc => {
+      state.admitCalls++;
+      seenIds.push(desc.registration_id);
+      if (seenRegs.has(desc.registration_id)) {
+        const ack = seenRegs.get(desc.registration_id);
+        return ack;
+      }
+      state.alloc += desc.authorized_count;
+      const ack = await makeAck(desc);
+      seenRegs.set(desc.registration_id, ack);
+      if (dropFirstAdmit) {
+        dropFirstAdmit = false;
+        throw new Error('simulated TCP drop after admit commit');
+      }
+      return ack;
+    };
+
+    await assert.rejects(() => client.getVoucher({ admitVoucher, count: 2 }), e => e instanceof TokenForgeError && e.retry === 'same-issuance');
+    check('pending voucher preserved on interrupted transport', client.status.voucher.state === 'PENDING_ADMISSION');
+    const ack = await client.getVoucher({ admitVoucher, count: 2 });
+    check('retry used exact registration_id with no extra charge', ack.authorizedCount === 2 && seenIds[0] === seenIds[1] && state.alloc === 2);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 3. Invalid completed responses -> INVALID_RESPONSE / none (terminal),
+//    subsequent click does NOT create a replacement operation.
+// ---------------------------------------------------------------------------
+// 3a. Invalid admission acknowledgement
+{
+  const state = { bindCalls: 0, signCalls: 0, seenOps: new Map(), admitCalls: 0 };
+  await withFixture(makeStandardHandlers(state), async () => {
+    const client = await createClient({ policy });
+    const badAckAdmit = async desc => {
+      state.admitCalls++;
+      return makeAck(desc, { registration_id: randomHex16() });
+    };
+    await assert.rejects(
+      () => client.getVoucher({ admitVoucher: badAckAdmit, count: 1 }),
+      e => e instanceof TokenForgeError && e.code === 'INVALID_RESPONSE' && e.retry === 'none',
+    );
+    check('bad VoucherAck sets TERMINAL_UNCERTAIN', client.status.voucher.state === 'TERMINAL_UNCERTAIN');
+    await assert.rejects(
+      () => client.getVoucher({ admitVoucher: badAckAdmit, count: 1 }),
+      e => e instanceof TokenForgeError && e.code === 'PENDING_OPERATION_REFUSED' && e.retry === 'none',
+    );
+    check('subsequent getVoucher does not replace terminal operation', state.admitCalls === 1);
+  });
+}
+
+// 3b. Malformed/noncanonical completed error body & mismatched BindIssueResponse
+{
+  const state = { bindCalls: 0, signCalls: 0, seenOps: new Map() };
+  state.bindOverride = async () => new Response(Buffer.from('{"code":"BUSY"'), { status: 503 }); // malformed JSON error body!
+  await withFixture(makeStandardHandlers(state), async () => {
+    const client = await createClient({ policy });
+    await client.getVoucher({
+      admitVoucher: desc => makeAck(desc),
+      count: 1,
+    });
+    await assert.rejects(
+      () => client.getTokens(),
+      e => e instanceof TokenForgeError && e.code === 'INVALID_RESPONSE' && e.retry === 'none',
+    );
+    check('malformed 503 error body -> INVALID_RESPONSE/none (not TRANSPORT_UNCERTAIN)', client.status.voucher.state === 'TERMINAL_UNCERTAIN');
+    await assert.rejects(
+      () => client.getTokens(),
+      e => e instanceof TokenForgeError && e.code === 'PENDING_OPERATION_REFUSED' && e.retry === 'none',
+    );
+    check('subsequent getTokens does not retry after INVALID_RESPONSE', state.bindCalls === 1);
+  });
+}
+
+// 3c. Mismatched BindIssueResponse (200 OK with wrong operation_id)
+{
+  const state = { bindCalls: 0, signCalls: 0, seenOps: new Map() };
+  state.bindOverride = async body => {
+    const req = c.decode('BindIssueRequest', body);
+    return new Response(c.encode('BindIssueResponse', {
+      profile: c.spec.profile,
+      grant_id: req.grant_id,
+      operation_id: randomHex16(), // wrong operation_id!
+      policy_digest: policyDig,
+      descriptor_digest: await c.voucherDescriptorDigest(req.descriptor),
+      batch_digest: req.batch_digest,
+      responses_b64url: [c.b64(randomBytes(256))],
+    }), { status: 200 });
+  };
+  await withFixture(makeStandardHandlers(state), async () => {
+    const client = await createClient({ policy });
+    await client.getVoucher({
+      admitVoucher: desc => makeAck(desc),
+      count: 1,
+    });
+    await assert.rejects(
+      () => client.getTokens(),
+      e => e instanceof TokenForgeError && e.code === 'INVALID_RESPONSE' && e.retry === 'none',
+    );
+    await assert.rejects(
+      () => client.getTokens(),
+      e => e instanceof TokenForgeError && e.code === 'PENDING_OPERATION_REFUSED' && e.retry === 'none',
+    );
+    check('mismatched BindIssueResponse is terminal without retry', state.bindCalls === 1);
+  });
+}
+
+// 3d. Interrupted bind-issue transport -> exact envelope retry (same operation_id, batch_digest, no second signing)
+{
+  const state = { bindCalls: 0, signCalls: 0, seenOps: new Map() };
+  const seenBindOps = [];
+  let dropFirstBind = true;
+  state.bindOverride = async body => {
+    const req = c.decode('BindIssueRequest', body);
+    seenBindOps.push({ op: req.operation_id, bd: req.batch_digest });
+    if (dropFirstBind) {
+      dropFirstBind = false;
+      throw new TypeError('network reset during bind-issue');
+    }
+    return null; // fall through to standard handler
+  };
+  await withFixture(makeStandardHandlers(state), async () => {
+    const client = await createClient({ policy });
+    await client.getVoucher({
+      admitVoucher: desc => makeAck(desc),
+      count: 2,
+    });
+    await assert.rejects(
+      () => client.getTokens(),
+      e => e instanceof TokenForgeError && e.code === 'TRANSPORT_UNCERTAIN' && e.retry === 'same-issuance',
+    );
+    check('interrupted bind-issue keeps BOUND_PENDING', client.status.voucher.state === 'BOUND_PENDING');
+    const count = await client.getTokens();
+    check('retry bind-issue uses identical operation_id & batch_digest', count === 2 && seenBindOps.length === 2 && seenBindOps[0].op === seenBindOps[1].op && seenBindOps[0].bd === seenBindOps[1].bd && state.signCalls === 1);
+  });
+}
+
+// 3e. Valid terminal wire error (503 DEPENDENCY_UNCERTAIN retry:none) remains terminal
+{
+  const state = { bindCalls: 0, signCalls: 0, seenOps: new Map() };
+  state.bindOverride = async () => new Response(c.encode('Error', { profile: c.spec.profile, code: 'DEPENDENCY_UNCERTAIN', retry: 'none' }), { status: 503 });
+  await withFixture(makeStandardHandlers(state), async () => {
+    const client = await createClient({ policy });
+    await client.getVoucher({
+      admitVoucher: desc => makeAck(desc),
+      count: 1,
+    });
+    await assert.rejects(
+      () => client.getTokens(),
+      e => e instanceof TokenForgeError && e.code === 'DEPENDENCY_UNCERTAIN' && e.retry === 'none',
+    );
+    await assert.rejects(
+      () => client.getTokens(),
+      e => e instanceof TokenForgeError && e.code === 'PENDING_OPERATION_REFUSED' && e.retry === 'none',
+    );
+    check('DEPENDENCY_UNCERTAIN retry:none stays terminal', state.bindCalls === 1);
+  });
+}
+
+console.log(JSON.stringify({ suite: 'demo-flow-step2-sdk', checks, passed: true }));

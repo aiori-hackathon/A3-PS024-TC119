@@ -83,26 +83,24 @@ async function login(code){
   if(!r.ok)throw Error('login refused');cookie=r.headers.get('set-cookie')?.split(';')[0]??'';if(!cookie)throw Error('cookie unavailable');
   const s=await fetch(app('/app/session'),{headers:{cookie},redirect:'error'});if(!s.ok)throw Error('session unavailable');csrf=(await s.json()).csrf;
 }
-const admit=async descriptor=>{
-  const r=await fetch(app('/app/admit'),{method:'POST',headers:{cookie,'content-type':'application/json','x-tokenforge-csrf':csrf},body:c.encode('GrantDescriptor',descriptor),redirect:'error'});
-  lastAdmissionStatus=r.status;
+const postAdmit=async(path,encodeKind,ackKind,descriptor)=>{
+  let r,bytes;
+  try{
+    r=await fetch(app(path),{method:'POST',headers:{cookie,'content-type':'application/json','x-tokenforge-csrf':csrf},body:c.encode(encodeKind,descriptor),redirect:'error'});
+    lastAdmissionStatus=r.status;
+    bytes=new Uint8Array(await r.arrayBuffer());
+  }catch(e){if(e instanceof TokenForgeError)throw e;throw new TokenForgeError('TRANSPORT_UNCERTAIN','same-issuance');}
   if(!r.ok){
-    const bytes=new Uint8Array(await r.arrayBuffer());
-    try{const err=c.decode('Error',bytes);c.validateError(err,r.status);throw new TokenForgeError(err.code,err.retry);}
-    catch(e){if(e instanceof TokenForgeError)throw e;throw new TokenForgeError('TRANSPORT_UNCERTAIN','same-issuance');}
+    let err;
+    try{err=c.decode('Error',bytes);c.validateError(err,r.status);}
+    catch{throw new TokenForgeError('INVALID_RESPONSE','none');}
+    throw new TokenForgeError(err.code,err.retry);
   }
-  return r.json();
+  try{return c.decode(ackKind,bytes);}
+  catch{throw new TokenForgeError('INVALID_RESPONSE','none');}
 };
-const admitVoucher=async descriptor=>{
-  const r=await fetch(app(c.spec.routes_voucher_extension.admit_voucher),{method:'POST',headers:{cookie,'content-type':'application/json','x-tokenforge-csrf':csrf},body:c.encode('VoucherDescriptor',descriptor),redirect:'error'});
-  lastAdmissionStatus=r.status;
-  if(!r.ok){
-    const bytes=new Uint8Array(await r.arrayBuffer());
-    try{const err=c.decode('Error',bytes);c.validateError(err,r.status);throw new TokenForgeError(err.code,err.retry);}
-    catch(e){if(e instanceof TokenForgeError)throw e;throw new TokenForgeError('TRANSPORT_UNCERTAIN','same-issuance');}
-  }
-  return r.json();
-};
+const admit=descriptor=>postAdmit('/app/admit','GrantDescriptor','GrantAck',descriptor);
+const admitVoucher=descriptor=>postAdmit(c.spec.routes_voucher_extension.admit_voucher,'VoucherDescriptor','VoucherAck',descriptor);
 async function probeDirect(host,port){return new Promise(resolvePromise=>{let done=false;const socket=tcpConnect({host,port});const finish=connected=>{if(done)return;done=true;socket.destroy();resolvePromise({connected});};socket.once('connect',()=>finish(true));socket.once('error',()=>finish(false));socket.setTimeout(1500,()=>finish(false));});}
 async function command(op,input){
   if(op==='setup'){

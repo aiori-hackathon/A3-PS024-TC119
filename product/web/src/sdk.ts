@@ -30,14 +30,24 @@ async function bounded(response:Response):Promise<Uint8Array<ArrayBuffer>> {
 }
 async function request(url:string,body?:Uint8Array<ArrayBuffer>):Promise<Uint8Array<ArrayBuffer>> {
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
+  let response:Response,bytes:Uint8Array<ArrayBuffer>;
   try{
-    const response=await fetch(url,{method:body?'POST':'GET',body,headers:body?{'content-type':'application/json'}:undefined,
+    response=await fetch(url,{method:body?'POST':'GET',body,headers:body?{'content-type':'application/json'}:undefined,
       credentials:'omit',cache:'no-store',redirect:'error',mode:'cors',referrerPolicy:'no-referrer',signal:controller.signal});
-    const bytes=await bounded(response);
-    if(!response.ok){const error=c.decode<WireError>('Error',bytes);c.validateError(error,response.status);throw new TokenForgeError(error.code,error.retry);}
-    return bytes;
+    bytes=await bounded(response);
   }catch(error){if(error instanceof TokenForgeError)throw error;throw new TokenForgeError('TRANSPORT_UNCERTAIN','same-issuance');}
   finally{clearTimeout(timer);}
+  if(!response.ok){
+    let error:WireError;
+    try{error=c.decode<WireError>('Error',bytes);c.validateError(error,response.status);}
+    catch{throw new TokenForgeError('INVALID_RESPONSE','none');}
+    throw new TokenForgeError(error.code,error.retry);
+  }
+  return bytes;
+}
+async function decodeResponse<T>(kind:string,bytes:Uint8Array<ArrayBuffer>,validate:(value:T)=>void|Promise<void>):Promise<T>{
+  try{const value=c.decode<T>(kind,bytes);await validate(value);return value;}
+  catch(error){if(error instanceof TokenForgeError)throw error;throw new TokenForgeError('INVALID_RESPONSE','none');}
 }
 
 /** Tab-local wallet. No Node runtime, key export, storage or automatic retries. */
@@ -54,11 +64,15 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
   const vouchers:RetainedVoucher[]=[];
   let expiredRetainedVoucher:RetainedVoucher|undefined;
   let lastVoucherState:VoucherState='NONE';
+  const maxRetainedVouchers=policy.rolling?policy.quota*(Math.ceil(policy.rolling.voucher_ttl_ms/policy.rolling.quota_period_ms)+1):policy.quota;
   function pruneVouchers(now:number){
-    while(vouchers.length&&(vouchers[0].used||now>=vouchers[0].ack.expires_ms)){
-      const item=vouchers.shift()!;
-      if(!item.used&&now>=item.ack.expires_ms&&!item.boundOp?.terminal){
-        expiredRetainedVoucher=item;
+    for(let i=vouchers.length-1;i>=0;i--){
+      const item=vouchers[i];
+      if(item.used||now>=item.ack.expires_ms){
+        vouchers.splice(i,1);
+        if(!item.used&&now>=item.ack.expires_ms&&!item.boundOp?.terminal&&!item.terminal){
+          expiredRetainedVoucher=item;
+        }
       }
     }
     if(vouchers.length===0&&expiredRetainedVoucher){
@@ -94,14 +108,14 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
       event('holder_key_prepared');
       const holder=c.b64(new Uint8Array(await crypto.subtle.exportKey('spki',key.publicKey)));
       const input={profile:PROFILE,policy_digest:digest,holder_key_spki_b64url:holder};
-      const response=c.decode<PrepareResponse>('PrepareResponse',await request(policy.gateway_origin+c.spec.routes.prepare,c.encode('PrepareRequest',input)));
-      await c.validatePrepareResponse(response,input,policy);live();
+      const raw=await request(policy.gateway_origin+c.spec.routes.prepare,c.encode('PrepareRequest',input));
+      const response=await decodeResponse<PrepareResponse>('PrepareResponse',raw,async r=>{await c.validatePrepareResponse(r,input,policy);c.validateTokenContext(policy,r.token_context,r.token_context?nonceValidationTime(r.token_context.not_before_ms,Date.now()):Date.now());});
+      live();
       event('challenge_received');
       const size=2+2+(policy.issuer_origin.length-8)+1+32+2+policy.gateway_origin.length;
       const challenge=c.unb64(response.challenge_b64url,size),client=new publicVerif.Client(publicVerif.BlindRSAMode.PSS);
       const blinded=c.b64((await client.createTokenRequest(TokenChallenge.deserialize(challenge),c.unb64(policy.issuer_key_spki_b64url,342))).serialize());
       event('request_blinded');
-      c.validateTokenContext(policy,response.token_context,response.token_context?nonceValidationTime(response.token_context.not_before_ms,Date.now()):Date.now());
       items.push({key,holder,challenge,client,blinded,...(response.token_context?{context:response.token_context}:{})});
     }
     return items;
@@ -115,6 +129,7 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
       if(pendingVoucher?.terminal&&policy.rolling&&pendingVoucher.descriptor.quota_epoch_id!==await c.quotaEpoch(policy,Date.now()))pendingVoucher=undefined;
       if(pendingVoucher?.terminal)throw new TokenForgeError('PENDING_OPERATION_REFUSED');
       if(pendingVoucher&&pendingVoucher.descriptor.authorized_count!==count)throw new TokenForgeError('PENDING_COUNT_CHANGED');
+      if(!pendingVoucher&&vouchers.length>=maxRetainedVouchers)throw new TokenForgeError('VOUCHER_CAPACITY_REACHED');
       publish('acquiring');
       if(!pendingVoucher){
         const voucher=c.b64(crypto.getRandomValues(new Uint8Array(32)));
@@ -127,10 +142,11 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
       }
       const attempt=pendingVoucher;
       const ack=await attempt.admitVoucher(Object.freeze(structuredClone(attempt.descriptor)));
-      live();await c.validateVoucherAck(ack,attempt.descriptor,policy);
+      live();
+      try{await c.validateVoucherAck(ack,attempt.descriptor,policy);}
+      catch(error){if(error instanceof TokenForgeError)throw error;throw new TokenForgeError('INVALID_RESPONSE','none');}
       pendingVoucher=undefined;
-      vouchers.push({descriptor:attempt.descriptor,voucher:attempt.voucher,ack});
-      if(vouchers.length>2)vouchers.shift();
+      vouchers.push({descriptor:attempt.descriptor,voucher:attempt.voucher,ack:structuredClone(ack)});
       expiredRetainedVoucher=undefined;lastVoucherState='AVAILABLE';
       event('voucher_admitted');
       publish(wallet.length?'usable':'ready');
@@ -174,8 +190,9 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
       const op=target.boundOp;
       if(!op.response){
         event('voucher_bind_sent');
-        const response=c.decode<BindIssueResponse>('BindIssueResponse',await request(policy.issuer_origin+c.spec.routes_voucher_extension.bind_issue,c.encode('BindIssueRequest',op.request)));
-        live();await c.validateBindIssueResponse(response,op.request,policy);op.response=response;
+        const raw=await request(policy.issuer_origin+c.spec.routes_voucher_extension.bind_issue,c.encode('BindIssueRequest',op.request));
+        const response=await decodeResponse<BindIssueResponse>('BindIssueResponse',raw,r=>c.validateBindIssueResponse(r,op.request,policy));
+        live();op.response=response;
         event('issuance_response_received');
       }
       for(let i=0;i<op.items.length;i++){
@@ -233,15 +250,18 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
       // Once admission may have run, every retry retains these exact values.
       if(!operation.ack){
         const ack=await operation.admit(Object.freeze(structuredClone(operation.descriptor)));live();
-        await c.validateAck(ack,operation.descriptor,policy);operation.ack=structuredClone(ack);
+        try{await c.validateAck(ack,operation.descriptor,policy);}
+        catch(error){if(error instanceof TokenForgeError)throw error;throw new TokenForgeError('INVALID_RESPONSE','none');}
+        operation.ack=structuredClone(ack);
         event('allowance_registered');
       }
       if(Date.now()>=operation.ack.expires_ms)throw new TokenForgeError('EXPIRED');
       if(!operation.request)operation.request={profile:PROFILE,grant_id:operation.ack.grant_id,descriptor:operation.descriptor,
         voucher_b64url:operation.voucher,blinded_requests_b64url:operation.items.map(item=>item.blinded)};
       if(!operation.response){
-        const response=c.decode<IssueResponse>('IssueResponse',await request(policy.issuer_origin+c.spec.routes.issue,c.encode('IssueRequest',operation.request)));
-        live();await c.validateIssueResponse(response,operation.request!,policy);operation.response=response;
+        const raw=await request(policy.issuer_origin+c.spec.routes.issue,c.encode('IssueRequest',operation.request));
+        const response=await decodeResponse<IssueResponse>('IssueResponse',raw,r=>c.validateIssueResponse(r,operation.request!,policy));
+        live();operation.response=response;
         event('issuance_response_received');
       }
       for(let i=0;i<operation.items.length;i++){
@@ -279,7 +299,8 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
       const entry=wallet[0],token=entry.token!;
       testedEntry=entry;
       const input={profile:PROFILE,policy_digest:digest,token_hash:await c.hash(token),holder_key_spki_b64url:entry.holder,...(entry.context?{token_context:entry.context}:{})};
-      const nonce=c.decode<Nonce>('Nonce',await request(policy.gateway_origin+c.spec.routes.nonce,c.encode('NonceRequest',input)));
+      const nonceBytes=await request(policy.gateway_origin+c.spec.routes.nonce,c.encode('NonceRequest',input));
+      let nonce:Nonce;try{nonce=c.decode<Nonce>('Nonce',nonceBytes);}catch{throw new TokenForgeError('INVALID_RESPONSE','none');}
       event('nonce_received');
       let nonceNow:number;try{nonceNow=nonceValidationTime(nonce.body.issued_ms,Date.now());}catch{throw new TokenForgeError('CLIENT_CLOCK_SKEW');}
       try{await c.validateNonce(nonce,policy,input.token_hash,await c.holderKeyHash(entry.holder),nonceNow);}

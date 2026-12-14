@@ -109,4 +109,55 @@ for (const [name, mutate] of [
   checks++;
 }
 
+const baseV2 = {
+  ...structuredClone(base),
+  schema: 'tf-demo-flow-step2-2',
+  retry_and_mutation_checks: {
+    exact_retry_voucher_ack: true,
+    exact_retry_bind_issue: true,
+    dependency_uncertain_retry_none_preserved: true,
+    redis_pending_mutation_marker_refused: {
+      passed: true,
+      marker_detection_only: true,
+      scope: 'manual pending_mutation hash injection + admission refusal; does not prove Lua partial-write rollback',
+    },
+  },
+  committed_response_loss_recovery: {
+    redis: {
+      voucher_registration: { route: '/app/admit-voucher', layer: 'sdk+app+issuer', passed: true, suppressed_commits: 1, alloc_unchanged: true, identical_ack: true },
+      bind_issuance: { route: '/v2/holder/bind-issue', layer: 'sdk+issuer', passed: true, suppressed_commits: 1, no_duplicate_wallet_tokens: true, identical_signed_response: true, no_second_signing: true },
+    },
+    sqlite: {
+      voucher_registration: { route: '/app/admit-voucher', layer: 'sdk+app+issuer', passed: true, suppressed_commits: 1, alloc_unchanged: true, identical_ack: true },
+      bind_issuance: { route: '/v2/holder/bind-issue', layer: 'sdk+issuer', passed: true, suppressed_commits: 1, no_duplicate_wallet_tokens: true, identical_signed_response: true, no_second_signing: true },
+    },
+  },
+  sdk_regression_checks: {
+    passed: true,
+    partial_admissions_retained_min: 3,
+    invalid_response_terminal_verified: true,
+    interrupted_transport_exact_retry_verified: true,
+    fixture_layer: 'sdk+controlled-http-transport',
+  },
+  step4_carry_forward: {
+    generation_retired_410_status: 'UNIMPLEMENTED_FAILS_CLOSED_AT_PROTOCOL',
+    deferred_to_step: 4,
+  },
+};
+
+check('valid Step 2 follow-up receipt passes', validateStep2Report(structuredClone(baseV2), { requirePass: true }).state === 'PASS');
+
+for (const [name, mutate] of [
+  ['v2 missing sqlite committed response loss rejected', r => { delete r.committed_response_loss_recovery.sqlite; }],
+  ['v2 marker_detection_only false rejected', r => { r.retry_and_mutation_checks.redis_pending_mutation_marker_refused.marker_detection_only = false; }],
+  ['v2 partial_admissions_retained_min < 3 rejected', r => { r.sdk_regression_checks.partial_admissions_retained_min = 2; }],
+  ['v2 invalid_response_terminal_verified false rejected', r => { r.sdk_regression_checks.invalid_response_terminal_verified = false; }],
+  ['v2 contradictory no_second_signing false rejected', r => { r.committed_response_loss_recovery.redis.bind_issuance.no_second_signing = false; }],
+]) {
+  const copy = structuredClone(baseV2);
+  mutate(copy);
+  assert.throws(() => validateStep2Report(copy, { requirePass: true }), name);
+  checks++;
+}
+
 console.log(JSON.stringify({ suite: 'demo-flow-step2-verifier', checks, passed: true }));

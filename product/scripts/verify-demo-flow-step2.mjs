@@ -7,6 +7,7 @@ import { assertNoSensitiveData } from './verify-issuer-redis-step5.mjs';
 import { DEMO_FLOW_BIN_DIR, DEMO_FLOW_BUILD_SCHEMA } from './build-demo-flow.mjs';
 
 export const STEP2_REPORT_SCHEMA = 'tf-demo-flow-step2-1';
+export const STEP2_FOLLOWUP_REPORT_SCHEMA = 'tf-demo-flow-step2-2';
 const exact = (obj, keys, label = 'object') => {
   assert.ok(obj && typeof obj === 'object' && !Array.isArray(obj), `${label} must be plain object`);
   assert.deepEqual(Object.keys(obj).sort(), keys.slice().sort(), `${label} keys mismatch`);
@@ -17,13 +18,18 @@ const isIsoTimestamp = v => typeof v === 'string' && !Number.isNaN(Date.parse(v)
 
 export function validateStep2Report(report, { requirePass = false } = {}) {
   assertNoSensitiveData(report);
-  exact(report, [
+  const isFollowup = report.schema === STEP2_FOLLOWUP_REPORT_SCHEMA;
+  assert.ok([STEP2_REPORT_SCHEMA, STEP2_FOLLOWUP_REPORT_SCHEMA].includes(report.schema), 'unsupported Step 2 report schema');
+  exact(report, isFollowup ? [
+    'schema', 'at', 'state', 'source', 'build', 'images', 'browser',
+    'mixed_accounting_checks', 'retry_and_mutation_checks', 'committed_response_loss_recovery',
+    'sdk_regression_checks', 'step4_carry_forward', 'live_r_15', 'live_s_14',
+    'cleanup', 'elapsed_ms', 'failure',
+  ] : [
     'schema', 'at', 'state', 'source', 'build', 'images', 'browser',
     'mixed_accounting_checks', 'retry_and_mutation_checks', 'live_r_15', 'live_s_14',
     'cleanup', 'elapsed_ms', 'failure',
   ], 'step2_report');
-
-  assert.equal(report.schema, STEP2_REPORT_SCHEMA);
   assert.ok(isIsoTimestamp(report.at), 'invalid timestamp');
   assert.ok(['PASS', 'FAIL', 'INCONCLUSIVE'].includes(report.state));
   assert.ok(isPosNum(report.elapsed_ms));
@@ -55,13 +61,60 @@ export function validateStep2Report(report, { requirePass = false } = {}) {
     ], 'mixed_accounting_checks');
     assert.ok(Object.values(report.mixed_accounting_checks).every(v => v === true));
 
-    exact(report.retry_and_mutation_checks, [
-      'response_loss_idempotent_voucher',
-      'response_loss_idempotent_bind',
-      'dependency_uncertain_retry_none_preserved',
-      'redis_bind_partial_mutation_refused',
-    ], 'retry_and_mutation_checks');
-    assert.ok(Object.values(report.retry_and_mutation_checks).every(v => v === true));
+    if (isFollowup) {
+      exact(report.retry_and_mutation_checks, [
+        'exact_retry_voucher_ack',
+        'exact_retry_bind_issue',
+        'dependency_uncertain_retry_none_preserved',
+        'redis_pending_mutation_marker_refused',
+      ], 'retry_and_mutation_checks');
+      assert.equal(report.retry_and_mutation_checks.exact_retry_voucher_ack, true);
+      assert.equal(report.retry_and_mutation_checks.exact_retry_bind_issue, true);
+      assert.equal(report.retry_and_mutation_checks.dependency_uncertain_retry_none_preserved, true);
+      const pm = report.retry_and_mutation_checks.redis_pending_mutation_marker_refused;
+      exact(pm, ['passed', 'marker_detection_only', 'scope'], 'redis_pending_mutation_marker_refused');
+      assert.equal(pm.passed, true);
+      assert.equal(pm.marker_detection_only, true, 'must explicitly mark manual pending_mutation injection as marker detection only');
+      assert.ok(typeof pm.scope === 'string' && pm.scope.length >= 16);
+
+      exact(report.committed_response_loss_recovery, ['redis', 'sqlite'], 'committed_response_loss_recovery');
+      for (const backend of ['redis', 'sqlite']) {
+        const entry = report.committed_response_loss_recovery[backend];
+        exact(entry, ['voucher_registration', 'bind_issuance'], `committed_response_loss_recovery.${backend}`);
+        exact(entry.voucher_registration, ['route', 'layer', 'passed', 'suppressed_commits', 'alloc_unchanged', 'identical_ack'], `${backend}.voucher_registration`);
+        assert.equal(entry.voucher_registration.route, '/app/admit-voucher');
+        assert.equal(entry.voucher_registration.passed, true);
+        assert.ok(isNonNegInt(entry.voucher_registration.suppressed_commits) && entry.voucher_registration.suppressed_commits >= 1);
+        assert.equal(entry.voucher_registration.alloc_unchanged, true);
+        assert.equal(entry.voucher_registration.identical_ack, true);
+
+        exact(entry.bind_issuance, ['route', 'layer', 'passed', 'suppressed_commits', 'no_duplicate_wallet_tokens', 'identical_signed_response', 'no_second_signing'], `${backend}.bind_issuance`);
+        assert.equal(entry.bind_issuance.route, '/v2/holder/bind-issue');
+        assert.equal(entry.bind_issuance.passed, true);
+        assert.ok(isNonNegInt(entry.bind_issuance.suppressed_commits) && entry.bind_issuance.suppressed_commits >= 1);
+        assert.equal(entry.bind_issuance.no_duplicate_wallet_tokens, true);
+        assert.equal(entry.bind_issuance.identical_signed_response, true);
+        assert.equal(entry.bind_issuance.no_second_signing, true);
+      }
+
+      exact(report.sdk_regression_checks, ['passed', 'partial_admissions_retained_min', 'invalid_response_terminal_verified', 'interrupted_transport_exact_retry_verified', 'fixture_layer'], 'sdk_regression_checks');
+      assert.equal(report.sdk_regression_checks.passed, true);
+      assert.ok(isNonNegInt(report.sdk_regression_checks.partial_admissions_retained_min) && report.sdk_regression_checks.partial_admissions_retained_min >= 3);
+      assert.equal(report.sdk_regression_checks.invalid_response_terminal_verified, true);
+      assert.equal(report.sdk_regression_checks.interrupted_transport_exact_retry_verified, true);
+
+      exact(report.step4_carry_forward, ['generation_retired_410_status', 'deferred_to_step'], 'step4_carry_forward');
+      assert.equal(report.step4_carry_forward.generation_retired_410_status, 'UNIMPLEMENTED_FAILS_CLOSED_AT_PROTOCOL');
+      assert.equal(report.step4_carry_forward.deferred_to_step, 4);
+    } else {
+      exact(report.retry_and_mutation_checks, [
+        'response_loss_idempotent_voucher',
+        'response_loss_idempotent_bind',
+        'dependency_uncertain_retry_none_preserved',
+        'redis_bind_partial_mutation_refused',
+      ], 'retry_and_mutation_checks');
+      assert.ok(Object.values(report.retry_and_mutation_checks).every(v => v === true));
+    }
 
     const r = report.live_r_15;
     exact(r, [

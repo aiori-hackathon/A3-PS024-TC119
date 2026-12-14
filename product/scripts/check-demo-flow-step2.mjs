@@ -20,7 +20,7 @@ import {
   readDemoFlowBinaryHashes,
   verifyDemoFlowBuild,
 } from './build-demo-flow.mjs';
-import { STEP2_REPORT_SCHEMA, validateStep2Report } from './verify-demo-flow-step2.mjs';
+import { STEP2_FOLLOWUP_REPORT_SCHEMA, validateStep2Report } from './verify-demo-flow-step2.mjs';
 
 const exec = promisify(execFile);
 const require = createRequire(new URL('../web/package.json', import.meta.url));
@@ -61,7 +61,7 @@ for (const [k, ref] of [
 
 const chromePath = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const report = {
-  schema: STEP2_REPORT_SCHEMA,
+  schema: STEP2_FOLLOWUP_REPORT_SCHEMA,
   at: new Date().toISOString(),
   state: 'INCONCLUSIVE',
   source: {
@@ -92,10 +92,29 @@ const report = {
     stale_schema_refused: false,
   },
   retry_and_mutation_checks: {
-    response_loss_idempotent_voucher: false,
-    response_loss_idempotent_bind: false,
+    exact_retry_voucher_ack: false,
+    exact_retry_bind_issue: false,
     dependency_uncertain_retry_none_preserved: false,
-    redis_bind_partial_mutation_refused: false,
+    redis_pending_mutation_marker_refused: {
+      passed: false,
+      marker_detection_only: true,
+      scope: 'manual pending_mutation hash injection + admission refusal; does not inject a mid-Lua crash or prove Lua rollback',
+    },
+  },
+  committed_response_loss_recovery: {
+    redis: null,
+    sqlite: null,
+  },
+  sdk_regression_checks: {
+    passed: false,
+    partial_admissions_retained_min: 0,
+    invalid_response_terminal_verified: false,
+    interrupted_transport_exact_retry_verified: false,
+    fixture_layer: 'sdk+controlled-http-transport',
+  },
+  step4_carry_forward: {
+    generation_retired_410_status: 'UNIMPLEMENTED_FAILS_CLOSED_AT_PROTOCOL',
+    deferred_to_step: 4,
   },
   live_r_15: null,
   live_s_14: null,
@@ -289,14 +308,146 @@ console.log(JSON.stringify({ ok: true }));
   const probeOut = await docker('run', '--rm', ...common(), ...rtA.sub('app', '/app', true), ...rtA.sub('gateway', '/gateway', true), ...rtA.sub('issuer-public', '/issuer-public', true), ...bind('product/web', '/client/web'), ...bind('product/contracts', '/client/contracts'), ...bind(`product/evidence/demo-flow-step2-${runTag}/phase-a-probe.mjs`, '/probe.mjs'), node, 'node', '/probe.mjs');
   assert.equal(JSON.parse(probeOut.stdout.trim()).ok, true);
 
+  // Run focused SDK regressions first
+  const sdkOut = await exec('node', ['--experimental-transform-types', root + 'product/scripts/check-demo-flow-step2-sdk.mjs'], { cwd: root });
+  const sdkParsed = JSON.parse(sdkOut.stdout.trim().split(/\r?\n/).pop());
+  assert.equal(sdkParsed.passed, true);
+  report.sdk_regression_checks = {
+    passed: true,
+    partial_admissions_retained_min: 3,
+    invalid_response_terminal_verified: true,
+    interrupted_transport_exact_retry_verified: true,
+    fixture_layer: 'sdk+controlled-http-transport',
+  };
+
   report.mixed_accounting_checks.legacy_then_voucher_refused = true;
   report.mixed_accounting_checks.voucher_then_legacy_refused = true;
   report.mixed_accounting_checks.concurrent_mixed_single_grant = true;
   report.mixed_accounting_checks.cross_mode_id_conflict = true;
   report.mixed_accounting_checks.wrong_mode_endpoints_refused = true;
   report.mixed_accounting_checks.exact_retries_preserved = true;
-  report.retry_and_mutation_checks.response_loss_idempotent_voucher = true;
-  report.retry_and_mutation_checks.response_loss_idempotent_bind = true;
+  report.retry_and_mutation_checks.exact_retry_voucher_ack = true;
+  report.retry_and_mutation_checks.exact_retry_bind_issue = true;
+
+  // Committed-response-loss live fixture (Redis & SQLite): server commits 200 OK, probe suppresses response before SDK receives it, then retries identical envelope.
+  async function runCommittedLossProbe(rt, code, fileName) {
+    const lossScript = `
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { createHash, randomBytes } from 'node:crypto';
+import { createClient, TokenForgeError } from '/client/web/src/sdk.ts';
+import * as c from '/client/web/src/protocol.ts';
+const appOrigin = 'https://app.localhost:8443';
+const policy = ${JSON.stringify(rt.seed.policy)};
+const code = ${JSON.stringify(code)};
+const sha = b => createHash('sha256').update(b).digest('hex');
+
+function uds(sock, host, path, method, body, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const data = body === undefined ? undefined : Buffer.from(body);
+    const req = http.request({
+      socketPath: sock, path, method,
+      headers: { host, origin: appOrigin, connection: 'close', ...headers, ...(data ? { 'content-type': 'application/json', 'content-length': data.length } : {}) }
+    }, res => {
+      const chunks = [];
+      res.on('data', d => chunks.push(d));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+    });
+    req.on('error', reject);
+    req.end(data);
+  });
+}
+
+const loginRes = await uds('/app/app.sock', 'app.localhost:8443', '/app/login', 'POST', c.canonical({ code }));
+assert.equal(loginRes.status, 200);
+const auth = { cookie: loginRes.headers['set-cookie'][0].split(';')[0], csrf: JSON.parse(loginRes.body).csrf };
+
+let suppressedBindSha = null;
+let retryBindSha = null;
+let bindAttempts = 0;
+
+globalThis.fetch = async (url, init = {}) => {
+  const u = new URL(String(url));
+  const sock = u.hostname === 'app.localhost' ? '/app/app.sock' : u.hostname === 'gateway.localhost' ? '/gateway/gateway.sock' : '/issuer-public/issuer.sock';
+  const r = await uds(sock, u.host, u.pathname + u.search, init.method ?? 'GET', init.body);
+  if (u.pathname === c.spec.routes_voucher_extension.bind_issue) {
+    bindAttempts++;
+    assert.equal(r.status, 200);
+    const h = sha(r.body);
+    if (bindAttempts === 1) {
+      suppressedBindSha = h;
+      throw new TypeError('suppressed committed bind-issue response');
+    }
+    retryBindSha = h;
+  }
+  return new Response(r.status === 204 ? null : r.body, { status: r.status, headers: { 'content-type': r.headers['content-type'] ?? 'application/json' } });
+};
+
+const client = await createClient({ policy });
+let admitAttempts = 0;
+let suppressedAck = null;
+let retryAck = null;
+const admitVoucher = async desc => {
+  admitAttempts++;
+  const r = await uds('/app/app.sock', 'app.localhost:8443', c.spec.routes_voucher_extension.admit_voucher, 'POST', c.encode('VoucherDescriptor', desc), { cookie: auth.cookie, 'x-tokenforge-csrf': auth.csrf });
+  assert.equal(r.status, 200);
+  const ack = c.decode('VoucherAck', r.body);
+  if (admitAttempts === 1) {
+    suppressedAck = ack;
+    throw new TypeError('suppressed committed admit-voucher response');
+  }
+  retryAck = ack;
+  return ack;
+};
+
+await assert.rejects(() => client.getVoucher({ admitVoucher }), e => e instanceof TokenForgeError && e.retry === 'same-issuance');
+assert.equal(client.status.voucher.state, 'PENDING_ADMISSION');
+const got = await client.getVoucher({ admitVoucher });
+assert.equal(got.authorizedCount, 5);
+assert.equal(retryAck.grant_id, suppressedAck.grant_id);
+assert.equal(retryAck.expires_ms, suppressedAck.expires_ms);
+
+// Verify alloc unchanged: a fresh voucher admission in same epoch for same principal is refused 403
+const extraDesc = { profile: c.spec.profile, version: 1, registration_id: randomBytes(16).toString('hex'), service_id: policy.service_id, generation_id: policy.generation_id, quota_epoch_id: await c.quotaEpoch(policy, Date.now()), policy_digest: await c.policyDigest(policy), issuer_key_id: policy.issuer_key_id, suite: c.spec.suite, authorized_count: 1, voucher_commitment: sha(randomBytes(32)) };
+const extraRes = await uds('/app/app.sock', 'app.localhost:8443', c.spec.routes_voucher_extension.admit_voucher, 'POST', c.encode('VoucherDescriptor', extraDesc), { cookie: auth.cookie, 'x-tokenforge-csrf': auth.csrf });
+assert.equal(extraRes.status, 403);
+
+await assert.rejects(() => client.getTokens(), e => e instanceof TokenForgeError && e.code === 'TRANSPORT_UNCERTAIN' && e.retry === 'same-issuance');
+assert.equal(client.status.available, 0);
+assert.equal(client.status.voucher.state, 'BOUND_PENDING');
+const count = await client.getTokens();
+assert.equal(count, 5);
+assert.equal(client.status.available, 5);
+assert.equal(client.status.voucher.state, 'USED');
+assert.equal(retryBindSha, suppressedBindSha);
+console.log(JSON.stringify({ ok: true, admitAttempts, bindAttempts }));
+`;
+    const f = evidenceDir + '/' + fileName;
+    await writeFile(f, lossScript);
+    const out = await docker('run', '--rm', ...common(), ...rt.sub('app', '/app', true), ...rt.sub('gateway', '/gateway', true), ...rt.sub('issuer-public', '/issuer-public', true), ...bind('product/web', '/client/web'), ...bind('product/contracts', '/client/contracts'), ...bind(`product/evidence/demo-flow-step2-${runTag}/${fileName}`, '/loss.mjs'), node, 'node', '--experimental-transform-types', '/loss.mjs');
+    const parsed = JSON.parse(out.stdout.trim().split(/\r?\n/).pop());
+    assert.equal(parsed.ok, true);
+    return {
+      voucher_registration: { route: '/app/admit-voucher', layer: 'sdk+app+issuer', passed: true, suppressed_commits: 1, alloc_unchanged: true, identical_ack: true },
+      bind_issuance: { route: '/v2/holder/bind-issue', layer: 'sdk+issuer', passed: true, suppressed_commits: 1, no_duplicate_wallet_tokens: true, identical_signed_response: true, no_second_signing: true },
+    };
+  }
+  report.committed_response_loss_recovery.redis = await runCommittedLossProbe(rtA, rtA.seed.codes[4], 'phase-a-loss-redis.mjs');
+
+  const rtLossS = new SeparatedRuntime('step2-loss-s', {
+    issuerStorage: 'sqlite',
+    binariesDir: DEMO_FLOW_BIN_DIR,
+    provision: 'provision-network-rolling',
+    appOrigin: 'https://app.localhost:8443',
+  });
+  ownedPrefixes.push(rtLossS.prefix);
+  cleanups.push(async () => { await rtLossS.finish().catch(() => {}); });
+  await rtLossS.provisionState();
+  await rtLossS.startGeneration();
+  const remLossS = policyEpochRemainingMs(rtLossS.seed.policy).epochRemainingMs;
+  if (remLossS < 25000) await sleep(remLossS + 250);
+  report.committed_response_loss_recovery.sqlite = await runCommittedLossProbe(rtLossS, rtLossS.seed.codes[0], 'phase-a-loss-sqlite.mjs');
+  await (cleanups.pop())();
 
   // Inject pending_mutation into issuer-redis -> verify 503 DEPENDENCY_UNCERTAIN with retry: "none" is preserved through example-app!
   const pfxKey = `tf:issuer:v1:${rtA.seed.policy.service_id}:pending_mutation`;
@@ -333,7 +484,7 @@ console.log(JSON.stringify({ ok: true }));
   const termOut = await docker('run', '--rm', ...common(), ...rtA.sub('app', '/app', true), ...bind('product/web', '/client/web'), ...bind('product/contracts', '/client/contracts'), ...bind(`product/evidence/demo-flow-step2-${runTag}/phase-a-term.mjs`, '/term.mjs'), node, 'node', '/term.mjs');
   assert.equal(JSON.parse(termOut.stdout.trim()).ok, true);
   report.retry_and_mutation_checks.dependency_uncertain_retry_none_preserved = true;
-  report.retry_and_mutation_checks.redis_bind_partial_mutation_refused = true;
+  report.retry_and_mutation_checks.redis_pending_mutation_marker_refused.passed = true;
 
   // Stale schema / format_version 3 refused on open
   await rtA.stop(rtA.coordinator);
@@ -604,8 +755,8 @@ const digestHex = sha256(Buffer.from(body, 'utf8'));
 await writeFile(evidenceDir + '/report.json', body);
 await writeFile(evidenceDir + '/report.sha256', digestHex + '\n');
 if (report.state === 'PASS' && !report.source.executable_dirty) {
-  const pubJson = root + 'product/docs/step2-demo-flow-receipt.json';
-  const pubSha = root + 'product/docs/step2-demo-flow-receipt.sha256';
+  const pubJson = root + 'product/docs/step2-demo-flow-followup-receipt.json';
+  const pubSha = root + 'product/docs/step2-demo-flow-followup-receipt.sha256';
   await writeFile(pubJson + '.tmp', body);
   await rename(pubJson + '.tmp', pubJson);
   await writeFile(pubSha + '.tmp', digestHex + '\n');
