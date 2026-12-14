@@ -48,7 +48,13 @@ test('preview serves fixed assets on loopback with honest empty state and disabl
   assert.equal((page.body.match(/<th scope="row">Client /g) ?? []).length, 5);
   assert.equal(page.headers['cache-control'], 'no-store');
   assert.match(page.headers['content-security-policy'], /script-src 'self'; connect-src 'self'/);
-  assert.equal((await fetchPortal(port, '/style.css')).status, 200);
+  const css = await fetchPortal(port, '/style.css');
+  assert.equal(css.status, 200);
+  assert.match(css.body, /#071321/);
+  assert.match(css.body, /#0e2033/);
+  assert.match(css.body, /#63e4cb/);
+  assert.match(css.body, /#66e3ca/);
+  assert.match(css.body, /selected-client/);
   assert.equal((await fetchPortal(port, '/app.js')).status, 200);
   assert.equal((await fetchPortal(port, '/', {}, 'HEAD')).body, '');
   assert.equal((await fetchPortal(port, '/api/status')).json().mode, 'preview');

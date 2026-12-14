@@ -50,9 +50,12 @@ function renderWindow() {
     : 'Allowance expired — stop the demo or explicitly start a new window.');
 }
 function renderClient() {
-  const client = status?.clients?.find(item => item.clientId === $('client').value);
+  const selectedId = $('client').value;
+  const client = status?.clients?.find(item => item.clientId === selectedId);
   setText('estimate', count(client?.estimatedUsesLeft));
   setText('client-state', client?.state ?? 'Awaiting run');
+  const rows = $('clients-body')?.children ?? [];
+  for (const row of rows) row.classList?.toggle('selected-client', row.firstElementChild?.textContent === `Client ${selectedId}`);
   updateControls();
 }
 function appendRow(body, values, header = false) {
@@ -64,6 +67,7 @@ function appendRow(body, values, header = false) {
     row.append(cell);
   });
   body.append(row);
+  return row;
 }
 function render(next) {
   if (!next || typeof next !== 'object') throw Error('status-invalid');
