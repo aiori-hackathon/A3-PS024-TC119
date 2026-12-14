@@ -144,7 +144,7 @@ function render(s){if(snapshot&&s.revision<snapshot.revision)return;snapshot=s;c
   renderTimeline();tick();
 }
 const stages={voucher_prepared:'Voucher secret & commitment prepared',voucher_admitted:'Voucher authorized (0 tokens)',voucher_expired_detected:'Testing expired voucher at issuer',voucher_bind_sent:'Sending BindIssueRequest to issuer',voucher_registered:'Voucher registered (unbound)',voucher_bound:'Voucher bound atomically to batch',holder_key_prepared:'Fresh holder key prepared',challenge_received:'Gateway challenge received',request_blinded:'Token request blinded',allowance_registered:'Allowance registered',issuance_response_received:'Issuer response received',tokens_finalized:'Tokens finalized in wallet',nonce_received:'Fresh nonce received',holder_proof_created:'Owner proof signed',unrelated_proof_created:'Unrelated-key proof created',unrelated_proof_refused:'Unrelated-key proof refused',resource_response_received:'Resource response received',request_received:'Request received',challenge_prepared:'Challenge prepared',nonce_prepared:'Fresh nonce prepared',proof_verified:'Holder proof verified',claim_confirmed:'Atomic spend confirmed',request_refused:'Request refused',origin_request_received:'Protected request received',resource_prepared:'Resource response prepared',resource_received:'Origin response received',grant_registered:'Grant registered',issuance_completed:'Issuance completed'};
-const statusClasses={PENDING:'ev-pending',CONFIRMED:'ev-confirmed',REFUSED:'ev-refused',UNCERTAIN:'ev-uncertain',INFO:'ev-info'};
+const statusClasses={PENDING:'ev-pending',CONFIRMED:'ev-confirmed',REFUSED:'ev-refused',FAILED:'ev-failed',UNCERTAIN:'ev-uncertain',INFO:'ev-info'};
 const roleNames={a:'Gateway A',b:'Gateway B',issuer:'Rust issuer',origin:'Protected resource',coordinator:'Coordinator',controller:'Controller'};
 function mergeEvents(s){
   if(Array.isArray(s.events)){
@@ -165,6 +165,7 @@ function matchesFilter(e){
   else if(src!=='all'){if(e.source!==src)return false;}
   if(cat==='all')return true;
   if(cat==='refusals')return e.status==='REFUSED';
+  if(cat==='failures')return e.status==='FAILED';
   return e.category===cat;
 }
 function renderTimeline(){

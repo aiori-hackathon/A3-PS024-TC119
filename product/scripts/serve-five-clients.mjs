@@ -79,6 +79,8 @@ export async function createControlServer({issuerStorage=packaged?'sqlite':'redi
   const timer=observeMs?setInterval(()=>{if(!controller.busy&&!controller.observing)controller.refreshDiagnostics();},observeMs):null;
   const heartbeat=setInterval(()=>{for(const res of streams)if(!res.write(': keepalive\n\n'))res.destroy();},15000);heartbeat.unref();
   return {origin,url:origin+'/#'+bootstrap,controller,
+    sseCount(){return streams.size;},
+    dropStreams(){for(const res of streams)res.destroy();streams.clear();},
     async close(){closing=true;clearInterval(timer);clearInterval(heartbeat);unsubscribe();for(const res of streams)res.end();streams.clear();try{await controller.close();}finally{server.closeAllConnections();await new Promise(done=>server.close(done));}}};
 }
 export function parseServeArgs(argv,{isPackaged=Boolean(packaged)}={}){

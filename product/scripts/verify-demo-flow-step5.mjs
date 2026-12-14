@@ -7,6 +7,7 @@ import { assertNoSensitiveData } from './verify-issuer-redis-step5.mjs';
 import { DEMO_FLOW_BIN_DIR, DEMO_FLOW_BUILD_SCHEMA } from './build-demo-flow.mjs';
 
 export const STEP5_REPORT_SCHEMA = 'tf-demo-flow-step5-1';
+export const STEP5_FOLLOWUP_REPORT_SCHEMA = 'tf-demo-flow-step5-2';
 const exact = (obj, keys, label = 'object') => {
   assert.ok(obj && typeof obj === 'object' && !Array.isArray(obj), `${label} must be plain object`);
   assert.deepEqual(Object.keys(obj).sort(), keys.slice().sort(), `${label} keys mismatch`);
@@ -42,6 +43,67 @@ function validateModeStep5(m, backend, roleCount, label) {
 
 export function validateStep5Report(report, { requirePass = false } = {}) {
   assertNoSensitiveData(report);
+  const isFollowup = report?.schema === STEP5_FOLLOWUP_REPORT_SCHEMA;
+  if (isFollowup) {
+    exact(report, [
+      'schema', 'at', 'state', 'source', 'build', 'browser',
+      'live_campaign_rerun', 'preserved_live_receipt',
+      'unit_checks', 'ui_fixture_checks', 'elapsed_ms', 'failure',
+    ], 'step5_followup_report');
+    assert.ok(isIsoTimestamp(report.at), 'invalid timestamp');
+    assert.ok(['PASS', 'FAIL', 'INCONCLUSIVE'].includes(report.state));
+    assert.ok(isPosNum(report.elapsed_ms));
+    if (report.state === 'PASS') {
+      assert.equal(report.failure, null);
+      assert.equal(report.source.executable_dirty, false, 'PASS requires clean executable/source files');
+      assert.equal(report.source.unchanged_at_finish, true);
+      assert.equal(report.source.step5_release_unchanged, true);
+      assert.equal(report.source.debug_binaries_unchanged, true);
+      assert.match(report.source.commit, /^[a-f0-9]{40}$/);
+      assert.equal(report.build.schema, DEMO_FLOW_BUILD_SCHEMA);
+      assert.equal(report.build.target_dir, DEMO_FLOW_BIN_DIR);
+      assert.equal(report.live_campaign_rerun, false);
+      exact(report.preserved_live_receipt, ['path', 'schema', 'sha256'], 'preserved_live_receipt');
+      assert.equal(report.preserved_live_receipt.schema, STEP5_REPORT_SCHEMA);
+      assert.match(report.preserved_live_receipt.sha256, /^[a-f0-9]{64}$/);
+      exact(report.browser, ['engine', 'executable_present', 'headless', 'viewport', 'human_visual_approval'], 'browser');
+      assert.equal(report.browser.executable_present, true);
+      assert.equal(report.browser.headless, true);
+      assert.equal(report.browser.viewport, '1440x900');
+      assert.equal(report.browser.human_visual_approval, false);
+      exact(report.unit_checks, ['timeline_unit_checks', 'monotonic_wall_jump_verified', 'failed_vs_refused_distinct'], 'unit_checks');
+      for (const k of Object.keys(report.unit_checks)) assert.equal(report.unit_checks[k], true, `unit_checks.${k}`);
+      exact(report.ui_fixture_checks, [
+        'unchanged_snapshot_no_duplicate_no_action',
+        'real_sse_disconnect_reconnect_with_missed_events',
+        'sse_reconnect_new_connection_observed',
+        'sse_reconnect_no_action_no_duplicate_preserves_filters_and_input',
+        'sse_reconnect_preserves_paused_autoscroll',
+        'stale_revision_frame_ignored',
+        'failed_badge_distinct_from_refused_and_filterable',
+        'ring_buffer_200_and_drop_count_preserved_across_filters',
+        'dynamic_text_escaped_no_secret_exposure',
+        'ui_page_errors',
+        'ui_horizontal_overflow',
+      ], 'ui_fixture_checks');
+      for (const k of [
+        'unchanged_snapshot_no_duplicate_no_action',
+        'real_sse_disconnect_reconnect_with_missed_events',
+        'sse_reconnect_new_connection_observed',
+        'sse_reconnect_no_action_no_duplicate_preserves_filters_and_input',
+        'sse_reconnect_preserves_paused_autoscroll',
+        'stale_revision_frame_ignored',
+        'failed_badge_distinct_from_refused_and_filterable',
+        'ring_buffer_200_and_drop_count_preserved_across_filters',
+        'dynamic_text_escaped_no_secret_exposure',
+      ]) assert.equal(report.ui_fixture_checks[k], true, `ui_fixture_checks.${k}`);
+      assert.equal(report.ui_fixture_checks.ui_page_errors, 0);
+      assert.equal(report.ui_fixture_checks.ui_horizontal_overflow, 0);
+    }
+    if (requirePass) assert.equal(report.state, 'PASS', `Step 5 report state must be PASS, got ${report.state}`);
+    return report;
+  }
+
   exact(report, [
     'schema', 'at', 'state', 'source', 'build', 'images', 'browser',
     'unit_checks', 'ui_fixture_checks', 'live_r_15', 'live_s_14',
