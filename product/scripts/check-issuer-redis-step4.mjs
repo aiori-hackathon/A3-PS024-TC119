@@ -338,7 +338,7 @@ try {
         const client = new publicVerif.Client(publicVerif.BlindRSAMode.PSS);
         const challenge = TokenChallenge.deserialize(Uint8Array.from(Buffer.from(prepBody.challenge_b64url, 'base64url')));
         const blinded = c.b64((await client.createTokenRequest(challenge, c.unb64(p.issuer_key_spki_b64url, 342))).serialize());
-        entries.push({ key, holder, client, blinded });
+        entries.push({ key, holder, client, blinded, token_context: prepBody.token_context });
       }
       const voucher = Uint8Array.from(randomBytes(32));
       const requests = entries.map(e => e.blinded);
@@ -372,7 +372,13 @@ try {
       const token = await entry.client.finalize(publicVerif.TokenResponse.deserialize(c.unb64(responseItemB64, 256)));
       assert.equal(await new publicVerif.Origin(publicVerif.BlindRSAMode.PSS).verify(token, issuerKey), true);
       const raw = token.serialize();
-      const nReq = { profile: c.spec.profile, policy_digest: digest, token_hash: await c.hash(raw), holder_key_spki_b64url: entry.holder };
+      const nReq = {
+        profile: c.spec.profile,
+        policy_digest: digest,
+        token_hash: await c.hash(raw),
+        holder_key_spki_b64url: entry.holder,
+        ...(entry.token_context ? { token_context: entry.token_context } : {}),
+      };
       const nRes = await callH({ op: 'gateway', path: '/v2/holder/nonce', body: td.decode(c.encode('NonceRequest', nReq)) });
       assert.equal(nRes.status, 200);
       const nonce = c.decode('Nonce', new TextEncoder().encode(nRes.body));
