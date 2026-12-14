@@ -745,7 +745,7 @@ if (baselineSOnly) {
     validateStep5BaselineReport(report, manifest);
   } catch (err) {
     report.state = err.code === 'ERR_ASSERTION' ? 'FAIL' : 'INCONCLUSIVE';
-    report.failure = { stage, reason: err.code ?? 'error' };
+    report.failure = { stage, reason: err.code ?? err.name ?? 'error' };
   } finally {
     for (const fn of cleanups) await fn().catch(() => {});
     await unlink(root + laneABundleRel).catch(() => {});
@@ -852,7 +852,7 @@ if (baselineSOnly) {
     validateStep5Report(report, manifest, { manifestSha256, requirePass: true });
   } catch (err) {
     report.state = err.code === 'ERR_ASSERTION' ? 'FAIL' : 'INCONCLUSIVE';
-    report.failure = { stage, reason: err.code ?? 'error' };
+    report.failure = { stage, reason: err.code ?? err.name ?? 'error' };
   } finally {
     for (const fn of cleanups) await fn().catch(() => {});
     await unlink(root + laneABundleRel).catch(() => {});

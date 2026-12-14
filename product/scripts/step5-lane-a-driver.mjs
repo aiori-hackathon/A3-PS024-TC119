@@ -19,7 +19,7 @@ const policy = c.decode('Policy', policyRaw);
 const pDigest = await c.policyDigest(policy);
 const issuerHost = policy.issuer_origin.slice('https://'.length);
 const spkiBytes = c.unb64(policy.issuer_key_spki_b64url, 342);
-const baseChallenge = new TokenChallenge(TOKEN_TYPES.BLIND_RSA, issuerHost, undefined, randomBytes(32));
+const baseChallenge = new TokenChallenge(TOKEN_TYPES.BLIND_RSA, issuerHost, randomBytes(32));
 
 function httpPostUnix(role, path, bodyBuffer, timeoutMs) {
   const socketPath = role === 'admission' ? '/admission/admission.sock' : '/issuer-public/issuer.sock';
