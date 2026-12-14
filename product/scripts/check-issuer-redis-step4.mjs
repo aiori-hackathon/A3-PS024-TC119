@@ -502,17 +502,18 @@ try {
         }
       }
 
-      // Terminal non-kill boundaries under live HTTP/Redis
+      // Terminal & storage-fault boundaries under live HTTP/Redis
       for (const tc of [
-        { name: 'expired-during-signing', target: 'batch-signed', action: 'expire', expectStatus: 410, expectCode: 'EXPIRED' },
-        { name: 'retired-during-signing', target: 'batch-signed', action: 'retire', expectStatus: 410, expectCode: 'GENERATION_RETIRED' },
-        { name: 'storage-error-before-complete', target: 'before-redis-response-dispatch', action: 'storage-error', expectStatus: 503, expectCode: 'DEPENDENCY_UNCERTAIN' },
+        { name: 'expired-during-signing', target: 'batch-signed', action: 'expire', expectStatus: 410, expectCode: 'EXPIRED', retryStatus: 410, expectLatch: false },
+        { name: 'retired-during-signing', target: 'batch-signed', action: 'retire', expectStatus: 410, expectCode: 'GENERATION_RETIRED', retryStatus: 410, expectLatch: false },
+        { name: 'pre-dispatch-storage-error-recovers', target: 'before-redis-response-dispatch', action: 'storage-error', expectStatus: 503, expectCode: 'DEPENDENCY_UNCERTAIN', retryStatus: 200, expectLatch: false },
+        { name: 'post-commit-storage-error-latches', target: 'response-committed', action: 'storage-error', expectStatus: 503, expectCode: 'DEPENDENCY_UNCERTAIN', retryStatus: 503, expectLatch: true },
       ]) {
         const { policy } = await callH({ op: 'fresh', rolling: false, quota: 64 });
         const prep = await prepareGrant(policy, 2);
         const regOk = await callH({ op: 'issuer-http', private: true, path: '/v2/private/register-grant', body: prep.regBody });
         const ack = c.decode('GrantAck', new TextEncoder().encode(regOk.body));
-        const { issueBody } = buildIssuePayload(prep, ack);
+        const { request, issueBody } = buildIssuePayload(prep, ack);
         const before = await callH({ op: 'stats' });
 
         const first = await callH({ op: 'issuer-http', private: false, path: '/v2/holder/issue', body: issueBody, target: tc.target, action: tc.action });
@@ -522,12 +523,20 @@ try {
         assert.equal(err.code, tc.expectCode);
 
         const retry = await callH({ op: 'issuer-http', private: false, path: '/v2/holder/issue', body: issueBody });
-        assert.equal(retry.status, tc.expectStatus);
+        assert.equal(retry.status, tc.retryStatus);
         const after = await callH({ op: 'stats' });
         assert.equal(after.origin_arrivals, before.origin_arrivals);
-        if (tc.action === 'storage-error') {
-          const st = await callH({ op: 'inspect-redis' });
-          assert.equal(st.faulted, true);
+        if (tc.retryStatus === 200) {
+          const recResp = c.decode('IssueResponse', new TextEncoder().encode(retry.body));
+          await c.validateIssueResponse(recResp, request, policy);
+          for (let i = 0; i < 2; i++) {
+            await redeemSingle(policy, prep.digest, prep.entries[i], recResp.responses_b64url[i]);
+          }
+          assert.equal((await callH({ op: 'stats' })).origin_arrivals - before.origin_arrivals, 2);
+        }
+        const st = await callH({ op: 'inspect-redis' });
+        assert.equal(st.faulted, tc.expectLatch);
+        if (tc.expectLatch) {
           assert.equal((await callH({ op: 'restart' })).started, false);
           recordSubcase('RED-07', 'http-storage-error-latches-fault-and-refuses-restart', 'http-process-fault', true, {
             status: first.status,
@@ -539,7 +548,9 @@ try {
         recordSubcase('RED-02', tc.name, 'process-http-terminal', true, {
           status: first.status,
           code: err.code,
-          origin_arrivals: 0,
+          retry_status: retry.status,
+          faulted: tc.expectLatch,
+          origin_arrivals: tc.retryStatus === 200 ? 2 : 0,
         });
       }
       finalizeRow('RED-02', '100% SIGKILL + HTTP recovery & terminal boundaries verified across batches 1 and 5');
