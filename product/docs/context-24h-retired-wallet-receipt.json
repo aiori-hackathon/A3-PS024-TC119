@@ -1,0 +1,35 @@
+{
+  "schema": "tf-unit-vouchers-1",
+  "source": "ee2ba0c2491e206f61460dd40525727508eb9029",
+  "scope": "recovery-compatibility",
+  "state": "PASS",
+  "modes": [
+    {
+      "backend": "redis",
+      "state": "PASS",
+      "issuer_restart": true,
+      "recovery": "SYNCHRONIZED",
+      "old_voucher_status": 410,
+      "successor_unit_wallet": true,
+      "retired_wallet_count": 1,
+      "voucher_ttl_ms": 45000,
+      "generation_ms": 86400000,
+      "token_ttl_ms": 600000,
+      "cleanup": true
+    },
+    {
+      "backend": "sqlite",
+      "state": "PASS",
+      "issuer_restart": true,
+      "recovery": "SYNCHRONIZED",
+      "old_voucher_status": 410,
+      "successor_unit_wallet": true,
+      "retired_wallet_count": 1,
+      "voucher_ttl_ms": 45000,
+      "generation_ms": 86400000,
+      "token_ttl_ms": 600000,
+      "cleanup": true
+    }
+  ],
+  "failure": null
+}
