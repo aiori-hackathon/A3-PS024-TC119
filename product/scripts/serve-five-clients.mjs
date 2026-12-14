@@ -136,7 +136,19 @@ if(process.argv[1]&&resolve(process.argv[1]).toLowerCase()===fileURLToPath(impor
     if(ready){
       const dir=new URL('../.runtime/',import.meta.url),path=new URL('five-control.lock',dir);await mkdir(dir,{recursive:true});
       let lock,service;try{
-        lock=await open(path,'wx',0o600);await lock.writeFile(String(process.pid));service=await createControlServer({issuerStorage:cli.issuerStorage,binariesDir:cli.binariesDir});
+        try{lock=await open(path,'wx',0o600);}catch(e){
+          if(e?.code==='EEXIST'){
+            let pidStr='unknown',alive='unknown';
+            try{pidStr=(await readFile(path,'utf8')).trim();const pid=Number(pidStr);if(Number.isInteger(pid)&&pid>0){try{process.kill(pid,0);alive='alive';}catch{alive='not running';}}}catch{}
+            throw Object.assign(Error('lock-exists'),{detail:`Controller lock exists at product/.runtime/five-control.lock (PID ${pidStr}, ${alive}). Inspect whether the owner is still running before removing it.`});
+          }
+          throw e;
+        }
+        await lock.writeFile(String(process.pid));
+        try{service=await createControlServer({issuerStorage:cli.issuerStorage,binariesDir:cli.binariesDir});}catch(e){
+          if(e?.code==='EADDRINUSE')throw Object.assign(Error('port-in-use'),{detail:'Port 8787 is already in use. Stop the existing listener on 127.0.0.1:8787 before starting.'});
+          throw e;
+        }
         const modeDesc=packaged
           ?'packaged sqlite offline kit (14 roles)'
           :(cli.issuerStorage==='redis'?'redis primary checkout storage, 15 roles':'explicit sqlite checkout storage, 14 roles');
@@ -144,7 +156,7 @@ if(process.argv[1]&&resolve(process.argv[1]).toLowerCase()===fileURLToPath(impor
         let stopping=false;for(const signal of ['SIGINT','SIGTERM'])process.on(signal,async()=>{if(stopping)return;stopping=true;
           try{await service.close();}catch{console.error('Shutdown could not be confirmed; inspect owned runtime before restarting.');process.exitCode=1;}
           finally{await lock.close();await unlink(path);}});
-      }catch{console.error('Control startup unavailable. Check port 8787, cached prerequisites and the local controller lock.');
+      }catch(err){console.error(err?.detail??'Control startup unavailable. Check port 8787, cached prerequisites and the local controller lock.');
         process.exitCode=1;if(lock){await lock.close();await unlink(path);}if(service)await service.close();}
     }
   }

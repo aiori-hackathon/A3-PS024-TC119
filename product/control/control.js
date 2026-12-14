@@ -126,7 +126,7 @@ function render(s){if(snapshot&&s.revision<snapshot.revision)return;snapshot=s;c
   for(const [id,key]of [['arrivals','origin_arrivals'],['served','origin_served'],['spends','spends']])$(id).textContent=s.observation?.[key]??'—';
   $('egress').textContent=s.observation?(s.observation.common_egress?'Same for A–E':'Unconfirmed'):'—';
   $('observation-age').textContent=s.observed_at?'Observed '+new Date(s.observed_at).toLocaleTimeString()+'. Counters show the last independent observation.':'Independent observations unavailable';
-  $('notice').textContent=explain[s.last]??(s.phase==='STARTING'?'Starting the separate services and five clients…':s.phase==='IDLE'?'Start creates a fresh synthetic lab service. Five tokens per principal per quota period; services stay running.':s.last??'');
+  $('notice').textContent=(s.phase==='UNCERTAIN'&&s.startup_failure)?('Startup failed at '+s.startup_failure.stage+(s.startup_failure.code?' (exit '+s.startup_failure.code+')':'')+'. Inspect Docker/prerequisites and restart the controller.'):(explain[s.last]??(s.phase==='STARTING'?'Starting the separate services and five clients…':s.phase==='IDLE'?'Start creates a fresh synthetic lab service. Five tokens per principal per quota period; services stay running.':s.last??''));
   ensureClientCards();
   const now=Date.now()+delta;
   s.clients.forEach((c,i)=>{

@@ -48,7 +48,7 @@ export class FiveClientController {
     const expired=this.policy&&this.now()>=this.policy.end&&['RUNNING','FENCED'].includes(this.phase);
     return structuredClone({phase:expired&&this.phase==='RUNNING'?'EXPIRED':this.phase,busy:this.busy,operation:this.operation,
       run:this.run,server_now:this.now(),policy:this.policy,clients:this.clients.map(c=>expired?{...c,available:c.available===null?null:0,state:c.state==='unavailable'?'unavailable':'expired'}:{...c,available:c.available!==null&&c.token_expiries_ms?c.token_expiries_ms.filter(t=>t>this.now()).length:c.available}),
-      observation:this.observation,observed_at:this.observedAt,members:this.members,events:this.events,events_dropped:this.droppedEvents,source_events_dropped:{...this.sourceDropped},events_total:this.sequence,last:this.last,cleanup:this.cleanup,resource:this.resource,holder_check:this.holderCheck,race_result:this.raceResult,recovery_state:this.recoveryState,compose_project:this.runtime?.compose?this.run:null,issuer_storage:this.issuerStorage});
+      observation:this.observation,observed_at:this.observedAt,members:this.members,events:this.events,events_dropped:this.droppedEvents,source_events_dropped:{...this.sourceDropped},events_total:this.sequence,last:this.last,startup_failure:this.startupFailure??null,cleanup:this.cleanup,resource:this.resource,holder_check:this.holderCheck,race_result:this.raceResult,recovery_state:this.recoveryState,compose_project:this.runtime?.compose?this.run:null,issuer_storage:this.issuerStorage});
   }
   submit(input){
     const action=validateAction(input);if(this.busy)throw new ControlError('ACTION_IN_PROGRESS',409);
