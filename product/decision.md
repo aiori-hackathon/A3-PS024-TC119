@@ -916,3 +916,20 @@ unimplemented design and contract before Step 2 implementation:
   - `before-redis-response-dispatch` precedes `LUA_COMPLETE` and rolls back cleanly (`503` -> retry `200`, matching SQLite `BeforeResponseCommit`), whereas `response-committed` (`map_fatal`) permanently latches `faulted = true` (`503` retry + restart exit `78`).
   - Under real `2 MiB` `noeviction` Redis OOM (`RED-10`), Redis rejects `HSET faulted 1` as `CMD_DENYOOM`; local disk `issuer-redis-anchor.json` (`terminal_faulted: true`) is what enforces durable failure across OOM freeing and restart (`exit 78`).
   - In `RED-09`, empty-store replacement keeps disk `anchor` unsealed (`terminal_faulted: false`, exit `78` on startup/SQLite/pre-horizon staging) until `retire-faulted-separated-after-stop` writes `terminal_reason: "retired-history-lost"`; refused `stage-separated-successor-after-stop` advances `write_seq` during `open_version`'s clock check while keeping `generations_count: 1` and `current_generation` untouched.
+## 2026-12-14 — Issuer Redis Step 4 Verifier Completeness Follow-Up
+
+- **Full per-ID manifest & reused-evidence binding (`verify-issuer-redis-step4.mjs`):**
+  Replaced the previous spot-check-only gate (which allowed partial `RED-02` lists, duplicate
+  `RED-12` rows, missing per-ID variant fields, and unverified `verified: true` Step 3 metadata
+  to pass) with exact per-ID manifest, duplicate-name/tuple, layer-set, non-negative safe-integer,
+  and invariant checks across all `16` IDs (`47` declared subcases: `22` `RED-02` `SIGKILL`
+  checkpoint/batch/repetition tuples + `4` `RED-02` terminal/storage subcases, all `4` distinct
+  `RED-12` interruptions, and full critical property checks for every row). File verification
+  (`verifyStep4ReceiptFiles`) now independently verifies the referenced Step 3 acceptance receipt
+  file and `.sha256` checksum on disk, binds `sha256` and `commit`, and cross-checks reused
+  scenario counts without mutating any historical Step 3 or Step 4 artifacts.
+- **Explicit verifier scope limit:** Offline receipt verification rejects incomplete or internally
+  contradictory Step 4 receipts under `tf-issuer-redis-step4-1`, but cannot independently attest
+  runtime process behavior against a dishonest producer supplying consistent booleans. No runtime
+  changes or Step 4 Docker reruns were made because the untouched `271e9d3` receipt already recorded
+  every required observation. Keep the verifier-hardening commit separate from `271e9d3`.

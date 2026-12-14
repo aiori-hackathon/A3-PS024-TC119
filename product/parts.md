@@ -2392,3 +2392,21 @@ and unstarted Step 4 (`RED-01..RED-16`) / Step 5 (`--release` benchmarks).
 - **Preserved pre-PASS diagnostic attempts:** All 14 earlier failed/inconclusive attempts (`05a8acd`..`9387678`, dirs
   `1a27317903c`..`1a27348c75e` under `product/evidence/`) are preserved intact and documented in
   [ISSUER_REDIS_CORRECTNESS_RESULTS.md](docs/ISSUER_REDIS_CORRECTNESS_RESULTS.md).
+## 2026-12-14 — Issuer Redis Step 4 Verifier Completeness Follow-Up
+
+- **Updated offline verifier & regression suite (`verify-issuer-redis-step4.mjs`, `check-issuer-redis-verifier-step4.mjs`):**
+  - `node product/scripts/check-issuer-redis-verifier-step4.mjs` — **39/39 checks `PASS`** on a
+    complete synthetic manifest test fixture (`syntheticStep4Report`, explicitly non-process test data),
+    covering missing/duplicated `RED-02` `SIGKILL` tuples, `sigkill: false`, nonzero post-completion
+    `retry_sign_starts`, mutated terminal subcases, duplicate/contradictory `RED-12` interruptions,
+    tampered/missing critical properties across `RED-03`..`RED-16`, tampered Step 3 `sha256`/`commit`/
+    `covers` against on-disk Step 3 receipt files, dirty source trees, fallback binaries, leaked owned
+    resources, secret keys, mismatched `row.layers`, and `.sha256` file corruption.
+  - `node product/scripts/verify-issuer-redis-step4.mjs product/docs/step4-issuer-redis-correctness-receipt.json --require-pass` — **`PASS`**
+    (`schema: tf-issuer-redis-step4-1`, `red_ids: 16`, `commit: 271e9d34d56f9ea07fb1c8f76130fbbc2f238f38`, `dirty: false`; immutable receipt & SHA-256 `f876ed4ebd6f06c031b1182e79dede47b17c71dc5be972dc8b0c6bcf374c1a66` unchanged).
+  - `node product/scripts/verify-issuer-redis-step4.mjs product/evidence/issuer-redis-step4-1a2734c3cae/report.json --require-pass` — **`PASS`**.
+  - `node product/scripts/verify-issuer-redis-step3.mjs product/docs/step3-issuer-redis-acceptance-receipt.json --require-pass` — **`PASS`** (`55` assertions, `01408424d2460ef3cf0bb163596ad56177649065`, `dirty: false`).
+- **Documentation & limits:** Updated [ISSUER_REDIS_CORRECTNESS_PLAN.md](docs/ISSUER_REDIS_CORRECTNESS_PLAN.md)
+  and [ISSUER_REDIS_CORRECTNESS_RESULTS.md](docs/ISSUER_REDIS_CORRECTNESS_RESULTS.md) to reflect
+  stronger manifest/Step-3 binding checks, `RED-12` gateway-`b`-only pause scope, `RED-09` CLI vs
+  Rust component coverage, offline verifier limits, and untouched `271e9d3` campaign provenance.
