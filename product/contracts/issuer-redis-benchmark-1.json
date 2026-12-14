@@ -65,7 +65,7 @@
         "concurrency": 5,
         "mode": "scheduled",
         "offer_ms": 3500,
-        "target_rps": null,
+        "target_rps": 180,
         "max_requests": 100,
         "fixed_count": null,
         "drain_ms": 5000
@@ -93,7 +93,7 @@
         "concurrency": 5,
         "mode": "scheduled",
         "offer_ms": 4000,
-        "target_rps": null,
+        "target_rps": 80,
         "max_requests": 90,
         "fixed_count": null,
         "drain_ms": 5000
@@ -121,7 +121,7 @@
         "concurrency": 5,
         "mode": "scheduled",
         "offer_ms": 4000,
-        "target_rps": null,
+        "target_rps": 40,
         "max_requests": 70,
         "fixed_count": null,
         "drain_ms": 5000
@@ -181,10 +181,18 @@
     "max_sample_p99_suppressed_below": 10000
   },
   "adoption_target": {
-    "status": "pending-s-baseline",
-    "frozen_before_r": false,
+    "status": "frozen-pre-r",
+    "frozen_before_r": true,
     "label": "project engineering choice informed by release Profile S baseline; not an external or organizer SLO",
-    "baseline_s_receipt_sha256": null,
-    "criteria": null
+    "baseline_s_receipt_sha256": "43d15057b8397b31185bb31a8d0e24ea2ef8f88a303e206c3cfb9e8317e947cd",
+    "criteria": {
+      "min_register_c1_p50_abs_reduction_ms": 2.0,
+      "min_register_c1_p50_ratio_s_over_r": 1.5,
+      "min_issue_b5_c1_p50_abs_reduction_ms": 5.0,
+      "min_issue_b5_c1_p50_rel_reduction_pct": 20,
+      "min_issue_b5_c1_throughput_gain_pct": 20,
+      "max_issue_b5_c1_p95_ratio_r_over_s": 1.05,
+      "max_extra_busy_refusals_across_5_pairs": 5
+    }
   }
 }

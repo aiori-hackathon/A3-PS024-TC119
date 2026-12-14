@@ -933,3 +933,20 @@ unimplemented design and contract before Step 2 implementation:
   runtime process behavior against a dishonest producer supplying consistent booleans. No runtime
   changes or Step 4 Docker reruns were made because the untouched `271e9d3` receipt already recorded
   every required observation. Keep the verifier-hardening commit separate from `271e9d3`.
+## 2026-12-14 — Issuer Redis Step 5 Pre-Scoring Benchmark Target Freeze (Before Scoring R)
+
+- **Baseline reference (clean release Profile S at `2f0b32b`, ZERO dev/fault features):**
+  Observed SQLite WAL/FULL Lane A (`c=1` + cached retries) in
+  `product/evidence/issuer-redis-step5-baseline-s-1a2737f5118/report.json`
+  (SHA-256 `43d15057b8397b31185bb31a8d0e24ea2ef8f88a303e206c3cfb9e8317e947cd`):
+  `register_c1` `p50 = 5.223 ms` (`126.60 req/s`), `issue_b1_c1` `p50 = 12.022 ms` (`51.45 batches/s`),
+  `issue_b5_c1` `p50 = 23.751 ms` (`26.11 batches/s`), cached retries `4.800 ms` (`b1`) and `5.483 ms` (`b5`).
+- **Frozen scheduled `c=5` offered rates (`product/contracts/issuer-redis-benchmark-1.json`):**
+  `register_c5 = 180 req/s`, `issue_b1_c5 = 80 req/s`, `issue_b5_c5 = 40 req/s` under equal
+  `worker = Semaphore(1)` and `Mutex<Issuer>`, so `503 BUSY` / `ISSUANCE_BUSY` contention is directly comparable.
+- **Frozen performance-only adoption threshold (project engineering choice, NOT an external SLO; frozen BEFORE running scored Profile R):**
+  To justify adopting 15-container memory-only Profile R on laptop performance alone (accepting terminal
+  closure after store history loss and the extra `issuer-redis` container), R must achieve at median across 5 pairs:
+  `register_c1` >= `2.0 ms` and `1.5x` `p50` improvement; `issue_b5_c1` >= `5.0 ms` and `>= 20%` `p50` improvement
+  with `>= 20%` throughput gain; `issue_b5_c1` `p95 <= 1.05x S`; `issue_b5_c5` `BUSY <= S + 5` across 5 pairs;
+  and full `Lane B` 3-period end-to-end `PASS` parity. Shared-state architectural suitability remains a separate Step 6 criterion.

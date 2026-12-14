@@ -1,6 +1,6 @@
 # Step 5 — Matched Release Benchmark Plan (Profile S vs Profile R)
 
-Status: **Plan frozen; awaiting clean release Profile S baseline to lock concrete pre-scoring adoption thresholds before scoring Profile R.**
+Status: **Plan and pre-scoring thresholds frozen (`frozen-pre-r`) from clean `--release` Profile S baseline (`2f0b32b`); ready for paired `S` vs `R` execution.**
 Default runtime deployment remains **SQLite WAL/FULL (14 containers)**.
 
 This plan evaluates the laptop engineering tradeoffs of:
@@ -51,9 +51,24 @@ This plan evaluates the laptop engineering tradeoffs of:
   - Docker container limits (`Memory`, `NanoCpus`/`CpuQuota`, `PidsLimit`, `CgroupnsMode`) and host/Docker daemon metadata. Power/thermal telemetry is reported as unavailable (`not-collected`) rather than fabricated.
 - Safety & privacy: No private keys, tokens, vouchers, cookies, CSRF strings, or principal identifiers appear in any receipt or summary. All prefix-owned Docker containers, volumes, and networks are fenced and cleaned up on every exit path.
 
-## 4. Two-Phase Pre-Scoring Threshold Freeze
+## 4. Two-Phase Pre-Scoring Threshold Freeze (Locked Before Scoring R)
 
-1. Commit this plan, `product/contracts/issuer-redis-benchmark-1.json`, build tool, driver, orchestrator, and strict verifier/tests on a clean commit.
-2. Build isolated `--release` binaries and execute `--baseline-s` (Lane A SQLite release baseline only).
-3. Record concrete pre-scoring `adoption_target` thresholds and fixed `c=5` scheduled `target_rps` rates in `issuer-redis-benchmark-1.json`, this plan, and `product/decision.md`, and commit BEFORE running scored `R` batches.
-4. Execute the single bounded scored `S` vs `R` campaign (`<= 45 min`), verify receipt integrity and clean up before documenting results.
+Clean release Profile S baseline at `2f0b32b` (`issuer-redis-step5-baseline-s-1a2737f5118/report.json`, SHA-256 `43d15057b8397b31185bb31a8d0e24ea2ef8f88a303e206c3cfb9e8317e947cd`, `120` `register_c1`, `120` `issue_b1_c1`, `80` `issue_b5_c1`, `25+25` cached retries):
+
+- `register_c1`: `p50 = 5.223 ms`, `p95 = 8.808 ms`, `126.60 req/s`
+- `issue_b1_c1`: `p50 = 12.022 ms`, `p95 = 18.224 ms`, `51.45 batches/s`
+- `issue_b5_c1`: `p50 = 23.751 ms`, `p95 = 58.208 ms`, `26.11 batches/s`
+- `cached_retry_b1_c1` / `cached_retry_b5_c1`: `p50 = 4.800 ms` / `5.483 ms` (`192.09` / `162.35 retries/s`)
+
+Scheduled `c=5` arrival rates locked from S `c=1` (~1.4x–1.55x S single-worker rate to create controlled overlap against equal `Semaphore(1)`): `register_c5 = 180 req/s`, `issue_b1_c5 = 80 req/s`, `issue_b5_c5 = 40 req/s`.
+
+Pre-scoring performance adoption gate (**project engineering choice** to justify adding container #15 and switching from durable SQLite WAL/FULL to memory-only Redis with downtime on store loss; NOT an organizer/business SLO, and evaluated separately from shared-state capability):
+
+- `register_c1` median `p50` improvement >= `2.0 ms` AND ratio `S/R >= 1.5x`
+- `issue_b5_c1` median `p50` improvement >= `5.0 ms` AND `>= 20%`
+- `issue_b5_c1` median throughput gain >= `20%`
+- `issue_b5_c1` tail `p95` non-regression (`R/S <= 1.05x`)
+- `issue_b5_c5` `503 ISSUANCE_BUSY` total across 5 pairs <= `S + 5`
+- `Lane B` end-to-end 3-period rolling slice `PASS` on both backends without pooling metrics with Lane A.
+
+A result where Profile R meets correctness parity yet fails these gain gates (`"no useful gain demonstrated"`) is an explicit valid decision input.
