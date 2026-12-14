@@ -160,4 +160,30 @@ for (const [name, mutate] of [
   checks++;
 }
 
+const baseV3 = {
+  ...structuredClone(baseV2),
+  schema: 'tf-demo-flow-step2-3',
+  committed_response_loss_recovery: {
+    redis: {
+      voucher_registration: { route: '/app/admit-voucher', layer: 'sdk+app+issuer', passed: true, suppressed_commits: 1, no_over_issuance_extra_admit_refused: true, identical_ack: true },
+      bind_issuance: { route: '/v2/holder/bind-issue', layer: 'sdk+issuer', passed: true, suppressed_commits: 1, no_duplicate_wallet_tokens: true, identical_signed_response: true, signing_count_measured: false },
+    },
+    sqlite: {
+      voucher_registration: { route: '/app/admit-voucher', layer: 'sdk+app+issuer', passed: true, suppressed_commits: 1, no_over_issuance_extra_admit_refused: true, identical_ack: true },
+      bind_issuance: { route: '/v2/holder/bind-issue', layer: 'sdk+issuer', passed: true, suppressed_commits: 1, no_duplicate_wallet_tokens: true, identical_signed_response: true, signing_count_measured: false },
+    },
+  },
+};
+
+check('valid Step 2 v3 receipt passes', validateStep2Report(structuredClone(baseV3), { requirePass: true }).state === 'PASS');
+for (const [name, mutate] of [
+  ['v3 signing_count_measured true rejected when unmeasured', r => { r.committed_response_loss_recovery.redis.bind_issuance.signing_count_measured = true; }],
+  ['v3 no_over_issuance_extra_admit_refused false rejected', r => { r.committed_response_loss_recovery.sqlite.voucher_registration.no_over_issuance_extra_admit_refused = false; }],
+]) {
+  const copy = structuredClone(baseV3);
+  mutate(copy);
+  assert.throws(() => validateStep2Report(copy, { requirePass: true }), name);
+  checks++;
+}
+
 console.log(JSON.stringify({ suite: 'demo-flow-step2-verifier', checks, passed: true }));

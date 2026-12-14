@@ -20,7 +20,7 @@ import {
   readDemoFlowBinaryHashes,
   verifyDemoFlowBuild,
 } from './build-demo-flow.mjs';
-import { STEP2_FOLLOWUP_REPORT_SCHEMA, validateStep2Report } from './verify-demo-flow-step2.mjs';
+import { STEP2_V3_REPORT_SCHEMA, validateStep2Report } from './verify-demo-flow-step2.mjs';
 
 const exec = promisify(execFile);
 const require = createRequire(new URL('../web/package.json', import.meta.url));
@@ -61,7 +61,7 @@ for (const [k, ref] of [
 
 const chromePath = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const report = {
-  schema: STEP2_FOLLOWUP_REPORT_SCHEMA,
+  schema: STEP2_V3_REPORT_SCHEMA,
   at: new Date().toISOString(),
   state: 'INCONCLUSIVE',
   source: {
@@ -428,8 +428,8 @@ console.log(JSON.stringify({ ok: true, admitAttempts, bindAttempts }));
     const parsed = JSON.parse(out.stdout.trim().split(/\r?\n/).pop());
     assert.equal(parsed.ok, true);
     return {
-      voucher_registration: { route: '/app/admit-voucher', layer: 'sdk+app+issuer', passed: true, suppressed_commits: 1, alloc_unchanged: true, identical_ack: true },
-      bind_issuance: { route: '/v2/holder/bind-issue', layer: 'sdk+issuer', passed: true, suppressed_commits: 1, no_duplicate_wallet_tokens: true, identical_signed_response: true, no_second_signing: true },
+      voucher_registration: { route: '/app/admit-voucher', layer: 'sdk+app+issuer', passed: true, suppressed_commits: 1, no_over_issuance_extra_admit_refused: true, identical_ack: true },
+      bind_issuance: { route: '/v2/holder/bind-issue', layer: 'sdk+issuer', passed: true, suppressed_commits: 1, no_duplicate_wallet_tokens: true, identical_signed_response: true, signing_count_measured: false },
     };
   }
   report.committed_response_loss_recovery.redis = await runCommittedLossProbe(rtA, rtA.seed.codes[4], 'phase-a-loss-redis.mjs');

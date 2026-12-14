@@ -8,6 +8,7 @@ import { DEMO_FLOW_BIN_DIR, DEMO_FLOW_BUILD_SCHEMA } from './build-demo-flow.mjs
 
 export const STEP2_REPORT_SCHEMA = 'tf-demo-flow-step2-1';
 export const STEP2_FOLLOWUP_REPORT_SCHEMA = 'tf-demo-flow-step2-2';
+export const STEP2_V3_REPORT_SCHEMA = 'tf-demo-flow-step2-3';
 const exact = (obj, keys, label = 'object') => {
   assert.ok(obj && typeof obj === 'object' && !Array.isArray(obj), `${label} must be plain object`);
   assert.deepEqual(Object.keys(obj).sort(), keys.slice().sort(), `${label} keys mismatch`);
@@ -18,8 +19,9 @@ const isIsoTimestamp = v => typeof v === 'string' && !Number.isNaN(Date.parse(v)
 
 export function validateStep2Report(report, { requirePass = false } = {}) {
   assertNoSensitiveData(report);
-  const isFollowup = report.schema === STEP2_FOLLOWUP_REPORT_SCHEMA;
-  assert.ok([STEP2_REPORT_SCHEMA, STEP2_FOLLOWUP_REPORT_SCHEMA].includes(report.schema), 'unsupported Step 2 report schema');
+  const isFollowup = report.schema === STEP2_FOLLOWUP_REPORT_SCHEMA || report.schema === STEP2_V3_REPORT_SCHEMA;
+  const isV3 = report.schema === STEP2_V3_REPORT_SCHEMA;
+  assert.ok([STEP2_REPORT_SCHEMA, STEP2_FOLLOWUP_REPORT_SCHEMA, STEP2_V3_REPORT_SCHEMA].includes(report.schema), 'unsupported Step 2 report schema');
   exact(report, isFollowup ? [
     'schema', 'at', 'state', 'source', 'build', 'images', 'browser',
     'mixed_accounting_checks', 'retry_and_mutation_checks', 'committed_response_loss_recovery',
@@ -81,20 +83,37 @@ export function validateStep2Report(report, { requirePass = false } = {}) {
       for (const backend of ['redis', 'sqlite']) {
         const entry = report.committed_response_loss_recovery[backend];
         exact(entry, ['voucher_registration', 'bind_issuance'], `committed_response_loss_recovery.${backend}`);
-        exact(entry.voucher_registration, ['route', 'layer', 'passed', 'suppressed_commits', 'alloc_unchanged', 'identical_ack'], `${backend}.voucher_registration`);
-        assert.equal(entry.voucher_registration.route, '/app/admit-voucher');
-        assert.equal(entry.voucher_registration.passed, true);
-        assert.ok(isNonNegInt(entry.voucher_registration.suppressed_commits) && entry.voucher_registration.suppressed_commits >= 1);
-        assert.equal(entry.voucher_registration.alloc_unchanged, true);
-        assert.equal(entry.voucher_registration.identical_ack, true);
+        if (isV3) {
+          exact(entry.voucher_registration, ['route', 'layer', 'passed', 'suppressed_commits', 'no_over_issuance_extra_admit_refused', 'identical_ack'], `${backend}.voucher_registration`);
+          assert.equal(entry.voucher_registration.route, '/app/admit-voucher');
+          assert.equal(entry.voucher_registration.passed, true);
+          assert.ok(isNonNegInt(entry.voucher_registration.suppressed_commits) && entry.voucher_registration.suppressed_commits >= 1);
+          assert.equal(entry.voucher_registration.no_over_issuance_extra_admit_refused, true);
+          assert.equal(entry.voucher_registration.identical_ack, true);
 
-        exact(entry.bind_issuance, ['route', 'layer', 'passed', 'suppressed_commits', 'no_duplicate_wallet_tokens', 'identical_signed_response', 'no_second_signing'], `${backend}.bind_issuance`);
-        assert.equal(entry.bind_issuance.route, '/v2/holder/bind-issue');
-        assert.equal(entry.bind_issuance.passed, true);
-        assert.ok(isNonNegInt(entry.bind_issuance.suppressed_commits) && entry.bind_issuance.suppressed_commits >= 1);
-        assert.equal(entry.bind_issuance.no_duplicate_wallet_tokens, true);
-        assert.equal(entry.bind_issuance.identical_signed_response, true);
-        assert.equal(entry.bind_issuance.no_second_signing, true);
+          exact(entry.bind_issuance, ['route', 'layer', 'passed', 'suppressed_commits', 'no_duplicate_wallet_tokens', 'identical_signed_response', 'signing_count_measured'], `${backend}.bind_issuance`);
+          assert.equal(entry.bind_issuance.route, '/v2/holder/bind-issue');
+          assert.equal(entry.bind_issuance.passed, true);
+          assert.ok(isNonNegInt(entry.bind_issuance.suppressed_commits) && entry.bind_issuance.suppressed_commits >= 1);
+          assert.equal(entry.bind_issuance.no_duplicate_wallet_tokens, true);
+          assert.equal(entry.bind_issuance.identical_signed_response, true);
+          assert.equal(entry.bind_issuance.signing_count_measured, false);
+        } else {
+          exact(entry.voucher_registration, ['route', 'layer', 'passed', 'suppressed_commits', 'alloc_unchanged', 'identical_ack'], `${backend}.voucher_registration`);
+          assert.equal(entry.voucher_registration.route, '/app/admit-voucher');
+          assert.equal(entry.voucher_registration.passed, true);
+          assert.ok(isNonNegInt(entry.voucher_registration.suppressed_commits) && entry.voucher_registration.suppressed_commits >= 1);
+          assert.equal(entry.voucher_registration.alloc_unchanged, true);
+          assert.equal(entry.voucher_registration.identical_ack, true);
+
+          exact(entry.bind_issuance, ['route', 'layer', 'passed', 'suppressed_commits', 'no_duplicate_wallet_tokens', 'identical_signed_response', 'no_second_signing'], `${backend}.bind_issuance`);
+          assert.equal(entry.bind_issuance.route, '/v2/holder/bind-issue');
+          assert.equal(entry.bind_issuance.passed, true);
+          assert.ok(isNonNegInt(entry.bind_issuance.suppressed_commits) && entry.bind_issuance.suppressed_commits >= 1);
+          assert.equal(entry.bind_issuance.no_duplicate_wallet_tokens, true);
+          assert.equal(entry.bind_issuance.identical_signed_response, true);
+          assert.equal(entry.bind_issuance.no_second_signing, true);
+        }
       }
 
       exact(report.sdk_regression_checks, ['passed', 'partial_admissions_retained_min', 'invalid_response_terminal_verified', 'interrupted_transport_exact_retry_verified', 'fixture_layer'], 'sdk_regression_checks');

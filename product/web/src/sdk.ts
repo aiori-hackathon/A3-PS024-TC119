@@ -45,7 +45,7 @@ async function request(url:string,body?:Uint8Array<ArrayBuffer>):Promise<Uint8Ar
   }
   return bytes;
 }
-async function decodeResponse<T>(kind:string,bytes:Uint8Array<ArrayBuffer>,validate:(value:T)=>void|Promise<void>):Promise<T>{
+async function decodeResponse<T>(kind:Parameters<typeof c.decode>[0],bytes:Uint8Array<ArrayBuffer>,validate:(value:T)=>void|Promise<void>):Promise<T>{
   try{const value=c.decode<T>(kind,bytes);await validate(value);return value;}
   catch(error){if(error instanceof TokenForgeError)throw error;throw new TokenForgeError('INVALID_RESPONSE','none');}
 }
