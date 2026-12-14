@@ -30,7 +30,7 @@ Current wallet policy: [Individual vouchers and selective issuance](INDIVIDUAL_V
 
 ## 2. Core Demo Sequence (Target ~3–4 Minutes Rehearsal Pace)
 
-> **Timing note:** Quota period is `60s` (`5` tokens per principal), voucher deadline is `30s`, token validity is `600s` (10 minutes), and generation horizon is `3600s`. To avoid mid-narration quota rollover during Step 2, check the `Quota period` countdown badge before starting Client A, or keep `1. Get vouchers` -> `2. Get tokens` within `30s`.
+> **Timing note:** Quota period is `60s` (`5` tokens per principal), voucher deadline is `45s`, token validity is `600s` (10 minutes), and generation horizon is `86400s`. To avoid mid-narration quota rollover during Step 2, check the `Quota period` countdown badge before starting Client A, or keep `1. Get vouchers` -> `2. Get tokens` within `45s`.
 
 1. **Start services:**
    - **Click:** **`Start lab services`**.

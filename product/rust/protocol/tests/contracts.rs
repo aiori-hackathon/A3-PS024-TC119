@@ -347,3 +347,28 @@ fn rolling_context_and_epoch_boundaries() {
     wire["rolling"] = serde_json::Value::Null;
     assert!(decode::<Policy>(&canonical(&wire).unwrap()).is_err());
 }
+
+#[test]
+fn rolling_generation_day_limit_keeps_short_clock_limits() {
+    let f = fixture();
+    let mut p: Policy = message(&f, "Policy");
+    let start = p.window_start_ms;
+    p.window_end_ms = start + 86_400_000;
+    p.rolling = Some(RollingPolicy {
+        version: 1,
+        quota_anchor_ms: start,
+        quota_period_ms: 60_000,
+        voucher_ttl_ms: 45_000,
+        token_ttl_ms: 600_000,
+    });
+    p.quota_epoch_id = epoch_id(&p.service_id, start, start + 60_000).unwrap();
+    validate_policy(&p).unwrap();
+    p.window_end_ms += 1;
+    assert!(validate_policy(&p).is_err());
+    p.window_end_ms -= 1;
+    p.rolling.as_mut().unwrap().voucher_ttl_ms = 3_600_001;
+    assert!(validate_policy(&p).is_err());
+    p.rolling = None;
+    p.quota_epoch_id = epoch_id(&p.service_id, start, p.window_end_ms).unwrap();
+    assert!(validate_policy(&p).is_err());
+}

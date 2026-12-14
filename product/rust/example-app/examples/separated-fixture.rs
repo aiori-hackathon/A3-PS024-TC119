@@ -112,12 +112,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             if rolling {
                 let now = tokenforge_issuer::server::now().map_err(|_| "clock")?;
                 policy.window_start_ms = now / 60000 * 60000;
-                policy.window_end_ms = policy.window_start_ms + 3600000;
+                policy.window_end_ms = policy.window_start_ms + 86400000;
                 policy.rolling = Some(p::RollingPolicy {
                     version: 1,
                     quota_anchor_ms: policy.window_start_ms,
                     quota_period_ms: 60000,
-                    voucher_ttl_ms: 30000,
+                    voucher_ttl_ms: 45000,
                     token_ttl_ms: 600000,
                 });
             }

@@ -118,7 +118,7 @@ export async function validatePolicy(p: M.Policy): Promise<void> {
 async function validatePolicyData(p: M.Policy): Promise<void> {
   validateShape('Policy',p); ensure(validOrigin(p.issuer_origin) && validOrigin(p.gateway_origin) && p.issuer_origin!==p.gateway_origin);
   const duration=p.window_end_ms-p.window_start_ms;
-  ensure(duration>=spec.limits.min_window_ms && duration<=spec.limits.max_window_ms && p.window_end_ms<=spec.limits.max_safe_integer-spec.limits.guard_ms);
+  ensure(duration>=spec.limits.min_window_ms && duration<=(p.rolling?spec.limits.max_generation_ms:spec.limits.max_window_ms) && p.window_end_ms<=spec.limits.max_safe_integer-spec.limits.guard_ms);
   const [start,end]=anchorBounds(p);ensure(p.quota_epoch_id===await epochId(p.service_id,start,end)); await issuerKey(p);
 }
 export function anchorBounds(p:M.Policy):[number,number]{

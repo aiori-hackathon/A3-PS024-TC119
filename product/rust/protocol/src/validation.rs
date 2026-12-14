@@ -78,7 +78,12 @@ pub fn validate_policy(p: &Policy) -> Result<()> {
         .ok_or(ContractError)?;
     ensure(
         duration >= limit("min_window_ms")
-            && duration <= limit("max_window_ms")
+            && duration
+                <= limit(if p.rolling.is_some() {
+                    "max_generation_ms"
+                } else {
+                    "max_window_ms"
+                })
             && p.window_end_ms <= limit("max_safe_integer") - limit("guard_ms"),
     )?;
     let (start, end) = anchor_bounds(p)?;

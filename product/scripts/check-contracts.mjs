@@ -97,4 +97,13 @@ await refuses('invalid frozen policy rejected initially',()=>c.validatePolicy(in
 await refuses('invalid frozen policy remains rejected',()=>c.validatePolicy(invalidFrozen));
 const successor=Object.freeze({...p,generation_id:'aa'.repeat(16)});
 check('new immutable generation has independent digest',await c.policyDigest(successor)!==await c.policyDigest(frozen));
+const dayPolicy=clone(p);dayPolicy.window_end_ms=dayPolicy.window_start_ms+86400000;
+dayPolicy.rolling={version:1,quota_anchor_ms:dayPolicy.window_start_ms,quota_period_ms:60000,voucher_ttl_ms:45000,token_ttl_ms:600000};
+dayPolicy.quota_epoch_id=await c.quotaEpoch(dayPolicy,dayPolicy.window_start_ms);
+await c.validatePolicy(dayPolicy);check('rolling generation supports 24h independently of short clocks',true);
+await refuses('rolling generation exceeding 24h refused',()=>c.validatePolicy({...dayPolicy,window_end_ms:dayPolicy.window_end_ms+1}));
+const longVoucher=clone(dayPolicy);longVoucher.rolling.voucher_ttl_ms=3600001;
+await refuses('24h generation does not increase voucher TTL cap',()=>c.validatePolicy(longVoucher));
+const fixedDay=clone(dayPolicy);delete fixedDay.rolling;
+await refuses('fixed-window profile retains one-hour cap',()=>c.validatePolicy(fixedDay));
 console.log(JSON.stringify({suite:'holder-v2-contracts',checks:count,passed:true,syntheticFixture:true,authorizationImplemented:false}));

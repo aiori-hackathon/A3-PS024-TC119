@@ -493,6 +493,7 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
       }
     };
     return Object.freeze({
+      retiredUnspentCount:wallet.filter(e=>Date.now()<(e.context?.expires_ms??policy.window_end_ms)).length,
       hasSpentToken:!!savedSpentWire,
       hasUnspentToken:!!savedEntry,
       hasVoucher:!!savedVoucher,

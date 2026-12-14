@@ -1,5 +1,6 @@
 {
   "profile": "TF-HOLDER-2.0.0",
+  "policy_limits_revision": "TF-POLICY-LIMITS-2",
   "suite": "RSABSSA-SHA384-PSS-Deterministic",
   "token_type": 2,
   "request_bytes": 259,
@@ -12,6 +13,7 @@
     "max_quota": 64,
     "min_window_ms": 10000,
     "max_window_ms": 3600000,
+    "max_generation_ms": 86400000,
     "nonce_ms": 30000,
     "guard_ms": 30000,
     "max_safe_integer": 9007199254740991

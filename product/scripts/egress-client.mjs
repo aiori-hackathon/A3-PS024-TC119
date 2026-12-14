@@ -204,7 +204,7 @@ async function command(op,input){
       if(adoptionPending)return {available:0,state:'adoption-incomplete',pending:false,voucher:null,generation_id:null,adopted:false,policy_digest:null};
       throw Error('not configured');
     }
-    return {...client.status,generation_id:policy?.generation_id??null,adopted:Boolean(adopted&&client),policy_digest:adoptedPolicyDigest};
+    return {...client.status,retiredTokens:retiredProbes.reduce((n,p)=>n+(p.retiredUnspentCount??0),0),generation_id:policy?.generation_id??null,adopted:Boolean(adopted&&client),policy_digest:adoptedPolicyDigest};
   }
   if(op==='adopt-successor'){
     const st={ca,policy,client,configured,adopted,adoptedPolicyDigest,adoptionPending,lastCapturedGenerationId,retiredProbes};

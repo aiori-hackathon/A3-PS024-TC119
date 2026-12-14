@@ -2643,3 +2643,8 @@ Validation closeout: release fmt/clippy/build PASS; TypeScript PASS; SDK 33 chec
 Implemented private controlled token-copy helpers and D-negative/E-positive orchestration, race slot-specific progress, single-token binding wording, issuance-summary deduplication and removal of visible elapsed milliseconds. Added DEMO_CONTROLS.md explaining all recovery buttons and the displayed successor/retired-check state. SDK regression now verifies wrong-key refusal before spend, same-token owner success, and identical-token concurrent requests with distinct nonces and valid proofs. Initial checks: SDK 38, controller 69, Step 3 unit 31, Step 5 unit 35, typecheck and diff checks passed. Live R/S validation pending.
 
 Closeout: clean build fmt/clippy/release PASS; SDK 38, controller 69, Step 3 unit 31, Step 4 unit 29, Step 5 unit 35, typecheck PASS. Real R/S acceptance PASS at b320549, with separate D-negative/E-positive checks, same-token race and owned-resource cleanup. Sanitized scoped evidence: product/docs/separate-client-holder-receipt.json plus SHA256; screenshots inspected locally at 1440x900, human approval pending. Previous receipts unchanged. User runbooks preserved unstaged.
+
+
+### Demo policy duration and retired wallet presentation
+
+Implemented a 24-hour rolling context, 45-second voucher deadline, removed horizon badge and added grey retired-token count sourced from the actual pre-recovery wallet metadata. Added Rust/TS duration-boundary tests and updated the focused R/S recovery UI test to verify zero usable tokens, one retired token and unchanged history after retired-credential testing. Existing user runbooks remain unstaged. Initial checks: TS contracts 143, SDK 38, controller 69 and typecheck PASS; Rust/live checks pending.

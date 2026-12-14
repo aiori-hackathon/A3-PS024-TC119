@@ -61,6 +61,7 @@ function ensureClientCards(){
     const head=text('div','','client-head');
     head.append(text('h2','Client '+label),text('span','SELECT','client-tag'));
     card.append(head,text('div','—','wallet'),text('div','Voucher: NONE','voucher-line'),text('small','Tokens · not-started','state-line'),text('small','0 delivered · 0 refused','counts-line'));
+    card.append(text('small','','retired-line'));
     card.addEventListener('click',()=>{$('selected').value=label;syncSelectedControls();});
     return card;
   }));
@@ -88,7 +89,7 @@ function syncSelectedControls(){
   if(boundPending&&v.pendingTokens)$('token-count').value=String(v.pendingTokens);
   $('get-tokens').disabled=!live||c?.state==='unavailable'||(!availVoucher&&!expVoucher&&!boundPending);
   $('get-tokens').textContent=expVoucher&&!availVoucher?'2. Test expired voucher (410)':boundPending?'2. Retry pending tokens':'2. Get tokens';
-  $('voucher-hint').textContent=v?.state==='PENDING_ADMISSION'?'Pending admission response retained for exact retry.':availVoucher?'Voucher AVAILABLE — click 2. Get tokens or 3. Access resource.':'Admission authorization only · 0 tokens · 30s deadline';
+  $('voucher-hint').textContent=v?.state==='PENDING_ADMISSION'?'Pending admission response retained for exact retry.':availVoucher?'Voucher AVAILABLE — click 2. Get tokens or 3. Access resource.':'Admission authorization only · 0 tokens · 45s deadline';
   $('tokens-hint').textContent=expVoucher&&!availVoucher?'Expired voucher: verify issuer refusal.':boundPending?'Retry the same pending exchange.':'1 voucher = 1 token. Token validity: 10 minutes.';
   $('access').disabled=!live||c?.state==='unavailable';
   $('same-token-race').disabled=!live||c?.state==='unavailable';
@@ -138,6 +139,7 @@ function render(s){if(snapshot&&s.revision<snapshot.revision)return;snapshot=s;c
     const tokCount=c.available!==null&&c.token_expiries_ms?c.token_expiries_ms.filter(t=>t>now).length:c.available;
     card.querySelector('.wallet').textContent='Wallet: '+(tokCount??'unknown')+' tokens';
     card.querySelector('.voucher-line').textContent=voucherBadge(c.voucher,now);
+    const retired=card.querySelector('.retired-line');retired.hidden=!(c.retired_tokens>0);retired.textContent='Retired: '+(c.retired_tokens??0)+' (invalidated by recovery)';
     card.querySelector('.state-line').textContent='Status: '+c.state;
     card.querySelector('.counts-line').textContent=c.delivered+' delivered · '+c.refused+' refused'+(c.uncertain?' · '+c.uncertain+' uncertain':'');
   });
@@ -213,13 +215,12 @@ function tick(){
   const now=Date.now()+delta;
   if(snapshot?.observed_at){const age=Math.max(0,Math.floor((now-Date.parse(snapshot.observed_at))/1000));$('observation-age').textContent='Observed '+age+'s ago'+(age>30?' · STALE':'')+' · last independent counters';}
   if(!snapshot?.policy)return;
-  if(snapshot.phase==='STOPPED'){$('remaining').textContent='Lab run ended';$('horizon').textContent='Stopped';return;}
+  if(snapshot.phase==='STOPPED'){$('remaining').textContent='Lab run ended';return;}
   const p=snapshot.policy,r=p.rolling,horizonLeft=Math.max(0,p.end-now);
   const boundary=r?r.quota_anchor_ms+(Math.floor((now-r.quota_anchor_ms)/r.quota_period_ms)+1)*r.quota_period_ms:p.end;
   const left=Math.max(0,Math.min(boundary,p.end)-now);
   const duration=ms=>Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0');
   $('remaining').textContent=horizonLeft?(r?'Quota period: '+duration(left):'Window: '+duration(left)):'Quota closed';
-  $('horizon').textContent=horizonLeft?'Authorization generation expires in: '+duration(horizonLeft):'Generation expired';
   $('clocks').textContent=r?'Quota: '+r.quota_period_ms/1000+'s · Voucher: '+r.voucher_ttl_ms/1000+'s · Token: '+r.token_ttl_ms/1000+'s. Old valid tokens overlap a new quota period.':'Legacy fixed window';
   snapshot.clients.forEach((c,i)=>{
     const card=$('clients').children[i];if(!card)return;

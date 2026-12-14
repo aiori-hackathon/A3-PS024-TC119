@@ -73,7 +73,7 @@ export class FiveClientController {
     if(!Number.isInteger(status.available)||status.available<0||status.available>max||!allowedStates.has(status.state)||typeof status.pending!=='boolean')throw Error('bad status');
     if(status.tokenExpiriesMs!==undefined&&(!Array.isArray(status.tokenExpiriesMs)||status.tokenExpiriesMs.length!==status.available||status.tokenExpiriesMs.some(t=>!Number.isSafeInteger(t)||t<0||t>this.policy.end)))throw Error('bad expiry status');
     const voucher=status.voucher??emptyVoucher();
-    Object.assign(this.clients[index],{available:status.available,state:status.state,pending:status.pending,voucher,token_expiries_ms:status.tokenExpiriesMs??null,expires_ms:status.expiresMs??null,voucher_expires_ms:voucher.expiresMs??status.voucherExpiresMs??null,observed_at:new Date(this.now()).toISOString()});
+    Object.assign(this.clients[index],{available:status.available,retired_tokens:status.retiredTokens??0,state:status.state,pending:status.pending,voucher,token_expiries_ms:status.tokenExpiriesMs??null,expires_ms:status.expiresMs??null,voucher_expires_ms:voucher.expiresMs??status.voucherExpiresMs??null,observed_at:new Date(this.now()).toISOString()});
     this.changed();
   }
   refreshDiagnostics(){
