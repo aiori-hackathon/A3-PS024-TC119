@@ -1,4 +1,5 @@
 const $=id=>document.getElementById(id);let snapshot,csrf,busy=false,delta=0,streamHealthy=true;
+let retainedEvents=new Map(),eventsDropped=0,sourceEventsDropped={},autoScrollPaused=false,lastTimelineSig='';
 const explain={
   SERVICES_RUNNING:'Services running. Click 1. Get voucher for A, then 2. Get tokens or 3. Access resource.',
   VOUCHER_ACQUIRED:'Voucher granted (0 tokens created yet). Click 2. Get tokens within 30s, or 3. Access resource to lazy-issue.',
@@ -139,8 +140,67 @@ function render(s){if(snapshot&&s.revision<snapshot.revision)return;snapshot=s;c
   syncSelectedControls();
   const names={a:'Gateway A',b:'Gateway B',issuer:'Rust issuer','issuer-redis':'Separate issuer Redis',origin:'Protected resource',redis:'Shared replay Redis',coordinator:'Lifecycle coordinator'};
   $('members').replaceChildren(...(s.members?[...Object.entries(s.members.processes).map(([k,v])=>{const row=text('div','');row.append(text('span',names[k]),text('span',v?'Process running':'Unavailable',v?'good':'warn'));return row;}),text('p','Observed authority: '+s.members.authority+' · issuer '+(s.members.issuer_available?'available':'unavailable'))]:[text('p','No current service observation')]));
-  const stages={voucher_prepared:'Voucher secret & commitment prepared',voucher_admitted:'Voucher authorized (0 tokens)',voucher_expired_detected:'Testing expired voucher at issuer',voucher_bind_sent:'Sending BindIssueRequest to issuer',voucher_registered:'Voucher registered (unbound)',voucher_bound:'Voucher bound atomically to batch',holder_key_prepared:'Fresh holder key prepared',challenge_received:'Gateway challenge received',request_blinded:'Token request blinded',allowance_registered:'Allowance registered',issuance_response_received:'Issuer response received',tokens_finalized:'Tokens finalized in wallet',nonce_received:'Fresh nonce received',holder_proof_created:'Owner proof signed',unrelated_proof_created:'Unrelated-key proof created',unrelated_proof_refused:'Unrelated-key proof refused',resource_response_received:'Resource response received',request_received:'Request received',challenge_prepared:'Challenge prepared',nonce_prepared:'Fresh nonce prepared',proof_verified:'Holder proof verified',claim_confirmed:'Atomic spend confirmed',request_refused:'Request refused',origin_request_received:'Protected request received',resource_prepared:'Resource response prepared',resource_received:'Origin response received',grant_registered:'Grant registered',issuance_completed:'Issuance completed'};
-  $('events').replaceChildren(...[...s.events].reverse().map(e=>{const row=text('tr','');for(const v of [new Date(e.emitted_at??e.at).toLocaleTimeString(),e.source==='client'?'Client '+e.client:names[e.source]??e.source??e.client??'Controller',e.action,(stages[e.result]??e.result)+(e.request?' ('+e.request+'/'+e.total+')':'')+(e.dropped?' · dropped '+e.dropped:'')])row.append(text('td',v));return row;}));tick();
+  mergeEvents(s);
+  renderTimeline();tick();
+}
+const stages={voucher_prepared:'Voucher secret & commitment prepared',voucher_admitted:'Voucher authorized (0 tokens)',voucher_expired_detected:'Testing expired voucher at issuer',voucher_bind_sent:'Sending BindIssueRequest to issuer',voucher_registered:'Voucher registered (unbound)',voucher_bound:'Voucher bound atomically to batch',holder_key_prepared:'Fresh holder key prepared',challenge_received:'Gateway challenge received',request_blinded:'Token request blinded',allowance_registered:'Allowance registered',issuance_response_received:'Issuer response received',tokens_finalized:'Tokens finalized in wallet',nonce_received:'Fresh nonce received',holder_proof_created:'Owner proof signed',unrelated_proof_created:'Unrelated-key proof created',unrelated_proof_refused:'Unrelated-key proof refused',resource_response_received:'Resource response received',request_received:'Request received',challenge_prepared:'Challenge prepared',nonce_prepared:'Fresh nonce prepared',proof_verified:'Holder proof verified',claim_confirmed:'Atomic spend confirmed',request_refused:'Request refused',origin_request_received:'Protected request received',resource_prepared:'Resource response prepared',resource_received:'Origin response received',grant_registered:'Grant registered',issuance_completed:'Issuance completed'};
+const statusClasses={PENDING:'ev-pending',CONFIRMED:'ev-confirmed',REFUSED:'ev-refused',UNCERTAIN:'ev-uncertain',INFO:'ev-info'};
+const roleNames={a:'Gateway A',b:'Gateway B',issuer:'Rust issuer',origin:'Protected resource',coordinator:'Coordinator',controller:'Controller'};
+function mergeEvents(s){
+  if(Array.isArray(s.events)){
+    for(const e of s.events){if(e&&Number.isSafeInteger(e.id))retainedEvents.set(e.id,e);}
+    const sorted=[...retainedEvents.values()].sort((a,b)=>a.id-b.id);
+    while(sorted.length>200){const old=sorted.shift();retainedEvents.delete(old.id);}
+  }
+  if(Number.isSafeInteger(s.events_dropped))eventsDropped=Math.max(eventsDropped,s.events_dropped);
+  if(s.source_events_dropped&&typeof s.source_events_dropped==='object'){
+    for(const [k,v] of Object.entries(s.source_events_dropped))if(Number.isSafeInteger(v))sourceEventsDropped[k]=Math.max(sourceEventsDropped[k]??0,v);
+  }
+}
+function matchesFilter(e){
+  const src=$('filter-source')?.value??'all',cat=$('filter-category')?.value??'all';
+  if(src==='services'){if(!['a','b','issuer','origin','coordinator'].includes(e.source))return false;}
+  else if(src==='controller'){if(e.source&&e.source!=='controller')return false;}
+  else if(['A','B','C','D','E'].includes(src)){if(e.client!==src)return false;}
+  else if(src!=='all'){if(e.source!==src)return false;}
+  if(cat==='all')return true;
+  if(cat==='refusals')return e.status==='REFUSED';
+  return e.category===cat;
+}
+function renderTimeline(){
+  const all=[...retainedEvents.values()].sort((a,b)=>a.id-b.id);
+  const shown=all.filter(matchesFilter);
+  const srcDropSum=Object.values(sourceEventsDropped).reduce((a,b)=>a+b,0);
+  $('timeline-counts').textContent='Showing '+shown.length+' / '+all.length+' · Dropped: '+eventsDropped+(srcDropSum?' · Service drops: '+srcDropSum:'');
+  const sig=shown.map(e=>e.id).join(',')+'|'+($('filter-source')?.value??'all')+'|'+($('filter-category')?.value??'all');
+  const box=$('timeline-scroll');
+  const prevTop=box?box.scrollTop:0;
+  if(sig!==lastTimelineSig){
+    lastTimelineSig=sig;
+    $('events').replaceChildren(...shown.map(e=>{
+      const row=text('tr','');
+      row.append(text('td',String(e.id)));
+      const tdTime=text('td',new Date(e.at).toLocaleTimeString());
+      if(e.emitted_at!==undefined)tdTime.append(text('span','svc '+new Date(e.emitted_at).toLocaleTimeString(),'svc-time'));
+      row.append(tdTime);
+      const srcLabel=e.client?'Client '+e.client:(roleNames[e.source]??e.source??'Controller');
+      row.append(text('td',srcLabel));
+      const actLabel=e.action+(e.demo_ref?' · '+e.demo_ref:'')+(Number.isFinite(e.elapsed_ms)?' · '+e.elapsed_ms+'ms':'');
+      row.append(text('td',actLabel));
+      const stgLabel=(stages[e.result]??e.result)+(e.request?' ('+e.request+'/'+e.total+')':'')+(e.dropped?' · svc dropped '+e.dropped:'');
+      row.append(text('td',stgLabel));
+      const tdSt=text('td','');const st=e.status??'INFO';
+      tdSt.append(text('span',st,'ev-badge '+(statusClasses[st]??'ev-info')));
+      row.append(tdSt);
+      return row;
+    }));
+  }
+  if(box){
+    const follow=Boolean($('auto-scroll')?.checked)&&!autoScrollPaused;
+    $('resume-scroll').hidden=!($('auto-scroll')?.checked&&autoScrollPaused);
+    if(follow)box.scrollTop=box.scrollHeight;
+    else box.scrollTop=prevTop;
+  }
 }
 function tick(){
   const now=Date.now()+delta;
@@ -165,6 +225,11 @@ function tick(){
 }
 async function refresh(){try{render(await api('/api/state'));}catch(error){$('notice').textContent=error.message;for(const id of ['start','stop','observe','get-voucher','get-tokens','access','alias','holder-check','same-token-race','restart-issuer','lose-replay-redis','recover-generation','test-retired'])$(id).disabled=true;}}
 $('selected').addEventListener('change',syncSelectedControls);
+$('filter-source').addEventListener('change',renderTimeline);
+$('filter-category').addEventListener('change',renderTimeline);
+$('auto-scroll').addEventListener('change',()=>{autoScrollPaused=false;renderTimeline();});
+$('resume-scroll').addEventListener('click',()=>{autoScrollPaused=false;renderTimeline();});
+$('timeline-scroll').addEventListener('scroll',()=>{const b=$('timeline-scroll');if(!b)return;const atBottom=b.scrollHeight-b.scrollTop-b.clientHeight<=24;if($('auto-scroll').checked){autoScrollPaused=!atBottom;$('resume-scroll').hidden=!autoScrollPaused;}});
 $('start').addEventListener('click',()=>action({action:'start'}));$('stop').addEventListener('click',()=>action({action:'stop'}));$('observe').addEventListener('click',()=>action({action:'observe'}));
 $('get-voucher').addEventListener('click',()=>action({action:'get-voucher',client:selectedClient()}));
 $('get-tokens').addEventListener('click',()=>action({action:'get-tokens',client:selectedClient()}));

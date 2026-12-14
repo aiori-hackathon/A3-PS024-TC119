@@ -1,5 +1,6 @@
 // Trusted local operator. No client-supplied commands, addresses or identity inputs.
 import {FiveClientRuntime} from './five-client-runtime.mjs';
+import {classifyEventStatus,classifyEventCategory} from './demo-events.mjs';
 const labels=['A','B','C','D','E'];
 const emptyVoucher=()=>({state:'NONE',authorizedCount:0,expiresMs:null,expiredTestable:false});
 const emptyClient=label=>({label,available:null,state:'not-started',pending:false,voucher:emptyVoucher(),delivered:0,refused:0,uncertain:0,observed_at:null});
@@ -19,7 +20,7 @@ export class FiveClientController {
     if(!['sqlite','redis'].includes(issuerStorage))throw Error('invalid issuerStorage');
     this.issuerStorage=issuerStorage;this.binariesDir=binariesDir;
     this.factory=runtimeFactory;this.now=now;this.phase='IDLE';this.started=false;this.busy=false;this.operation=0;
-    this.clients=labels.map(emptyClient);this.events=[];this.observation=null;this.members=null;this.runtime=null;
+    this.clients=labels.map(emptyClient);this.events=[];this.droppedEvents=0;this.sourceDropped={};this.currentOpRef=null;this.currentOpStartedMs=null;this.observation=null;this.members=null;this.runtime=null;
     this.policy=null;this.observedAt=null;this.last=null;this.job=Promise.resolve();this.sequence=0;this.run=null;
     this.cleanup={fence:false,removed:false};
     this.resource=null;this.holderCheck=null;this.raceResult=null;this.recoveryState={phase:'IDLE',issuer_outage:null,issuer_restart:null,replay_loss:null,recovery:null,retired_test:null};
@@ -28,15 +29,25 @@ export class FiveClientController {
   subscribe(listener){this.listeners.add(listener);return ()=>this.listeners.delete(listener);}
   changed(){for(const listener of this.listeners)try{listener();}catch{/* An observer cannot interrupt an action. */}}
   event(action,client,result,details={}){
-    this.events.push({id:++this.sequence,at:new Date(this.now()).toISOString(),action,client:client??null,result,...details});
-    if(this.events.length>200)this.events.shift();if(!details.informational)this.last=result;this.changed();
+    const source=details.source??(client?'client':'controller');
+    const isService=['a','b','issuer','origin','coordinator'].includes(source);
+    const status=classifyEventStatus({action,result,source});
+    const category=classifyEventCategory({action,result,source});
+    const demo_ref=isService?null:(details.demo_ref??this.currentOpRef??null);
+    const elapsed_ms=(!isService&&!details.informational&&this.currentOpStartedMs!==null&&!['STARTED','STARTING','FENCING'].includes(result))?Math.max(0,this.now()-this.currentOpStartedMs):null;
+    if(isService&&Number.isSafeInteger(details.dropped)&&details.dropped>=0){
+      this.sourceDropped[source]=Math.max(this.sourceDropped[source]??0,details.dropped);
+    }
+    this.events.push({id:++this.sequence,at:new Date(this.now()).toISOString(),action,client:isService?null:(client??null),source,result,status,category,...(demo_ref?{demo_ref}:{}),...(elapsed_ms!==null?{elapsed_ms}:{}),...details});
+    while(this.events.length>200){this.events.shift();this.droppedEvents++;}
+    if(!details.informational)this.last=result;this.changed();
   }
   call(index,op,input={}){return this.runtime.clients[index].call(op,input,stage=>this.event('protocol',labels[index],stage,{source:'client',informational:true}));}
   snapshot(){
     const expired=this.policy&&this.now()>=this.policy.end&&['RUNNING','FENCED'].includes(this.phase);
     return structuredClone({phase:expired&&this.phase==='RUNNING'?'EXPIRED':this.phase,busy:this.busy,operation:this.operation,
       run:this.run,server_now:this.now(),policy:this.policy,clients:this.clients.map(c=>expired?{...c,available:c.available===null?null:0,state:c.state==='unavailable'?'unavailable':'expired'}:{...c,available:c.available!==null&&c.token_expiries_ms?c.token_expiries_ms.filter(t=>t>this.now()).length:c.available}),
-      observation:this.observation,observed_at:this.observedAt,members:this.members,events:this.events,last:this.last,cleanup:this.cleanup,resource:this.resource,holder_check:this.holderCheck,race_result:this.raceResult,recovery_state:this.recoveryState,compose_project:this.runtime?.compose?this.run:null,issuer_storage:this.issuerStorage});
+      observation:this.observation,observed_at:this.observedAt,members:this.members,events:this.events,events_dropped:this.droppedEvents,source_events_dropped:{...this.sourceDropped},events_total:this.sequence,last:this.last,cleanup:this.cleanup,resource:this.resource,holder_check:this.holderCheck,race_result:this.raceResult,recovery_state:this.recoveryState,compose_project:this.runtime?.compose?this.run:null,issuer_storage:this.issuerStorage});
   }
   submit(input){
     const action=validateAction(input);if(this.busy)throw new ControlError('ACTION_IN_PROGRESS',409);
@@ -45,13 +56,13 @@ export class FiveClientController {
     if(!['start','stop'].includes(action.action)&&!['RUNNING','FENCED','REPLAY_LOST','ISSUER_OUTAGE','ISSUER_FAULTED_TERMINAL'].includes(this.phase))throw new ControlError('RUN_NOT_AVAILABLE',409);
     if(['acquire','get-voucher','get-tokens','access','alias','holder-check','same-token-race','test-retired'].includes(action.action)&&(!['RUNNING','ISSUER_OUTAGE'].includes(this.phase)||this.now()>=this.policy.end))throw new ControlError('ALLOWANCE_CLOSED',409);
     if(action.action==='alias'&&this.snapshot().clients[0].available!==0)throw new ControlError('ALIAS_REQUIRES_EMPTY_A',409);
-    this.busy=true;const operation=++this.operation;this.changed();
+    this.busy=true;const operation=++this.operation;this.currentOpRef='op-'+String(operation).padStart(3,'0');this.currentOpStartedMs=this.now();this.changed();
     this.job=this.execute(action).catch(()=>{
       this.observation=null;this.observedAt=null;this.members=null;
       if(action.client){const c=this.clients[labels.indexOf(action.client)];c.available=null;c.state='unavailable';c.observed_at=null;c.uncertain++;}
       else if(action.action!=='observe')this.phase='UNCERTAIN';
       this.event(action.action,action.client,'OPERATION_UNCERTAIN');
-    }).finally(()=>{this.busy=false;this.changed();});
+    }).finally(()=>{this.currentOpRef=null;this.currentOpStartedMs=null;this.busy=false;this.changed();});
     return {operation};
   }
   async clientStatus(index){
