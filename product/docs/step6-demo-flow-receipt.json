@@ -1,0 +1,262 @@
+{
+  "schema": "tf-demo-flow-step6-1",
+  "at": "2026-12-14T17:04:50.515Z",
+  "state": "PASS",
+  "source": {
+    "commit": "1b6d7f7d4126c18174bd56b8e664adbef40c94ff",
+    "executable_dirty": false,
+    "excluded_user_runbooks_dirty": [
+      "M product/docs/FINALS_TOPOLOGY_RUNBOOK.md",
+      " M product/docs/FIVE_CLIENT_CONTROL.md"
+    ],
+    "rust_contracts_fixtures_sha256": "d383be54122618182b106a428f865f6f496d8b77e5fddd4ea707525751519a39",
+    "runtime_scripts_web_control_sha256": "bfcf97299ef5a28bf0fd4a783022afcb2474d18ef2281d285101a71a71f81299",
+    "product_source_sha256": "db9ed94b4518a6f0df62b64a37c7e07fc9dda3ee6216c7c312baf8b01211dafd",
+    "unchanged_at_finish": true,
+    "step5_release_unchanged": true,
+    "debug_binaries_unchanged": true
+  },
+  "build": {
+    "schema": "tf-demo-flow-build-1",
+    "built_at": "2026-12-14T17:04:31.270Z",
+    "profile": "release",
+    "features": [],
+    "cargo_command": "cargo build --release --workspace --bins --example separated-fixture --locked --offline -j 2",
+    "target_dir": "product/rust/target/demo-flow/release",
+    "toolchain_image": "sha256:513f2e6bd64d1fe580ca1826c98f883a9939aae4eb11f8fef9e678f6a5c9ce3e",
+    "source": {
+      "commit": "1b6d7f7d4126c18174bd56b8e664adbef40c94ff",
+      "executable_dirty": false,
+      "excluded_user_runbooks_dirty": [
+        "M product/docs/FINALS_TOPOLOGY_RUNBOOK.md",
+        " M product/docs/FIVE_CLIENT_CONTROL.md"
+      ],
+      "rust_contracts_fixtures_sha256": "d383be54122618182b106a428f865f6f496d8b77e5fddd4ea707525751519a39",
+      "runtime_scripts_web_control_sha256": "bfcf97299ef5a28bf0fd4a783022afcb2474d18ef2281d285101a71a71f81299",
+      "product_source_sha256": "db9ed94b4518a6f0df62b64a37c7e07fc9dda3ee6216c7c312baf8b01211dafd"
+    },
+    "contract_digests": {
+      "product/contracts/holder-v2.json": "3afca28e04c8a54de77635b5b9e7b8754b0e2ed3ca940324117cd3c9d2ce24b2",
+      "product/contracts/holder-v2.schema.json": "41a4f36c26b34880c6a3a895eaba285757da68a96ccfd8698ba566231cf34103",
+      "product/contracts/demo-flow-1.json": "f3bafb52c887d3c87f191c1355f817d3a4b92fb3a0e5495cb3c6aa0679e00269"
+    },
+    "binaries": {
+      "tokenforge-issuer": "ee90417fc34400544961c9fa2cd1e49a81494bdb5e1d358bcb6089f22f07842e",
+      "tokenforge-gateway": "daa3e184772fab94f19944421dd5131f692eef425ce1698243c89fdd867e912e",
+      "tokenforge-example-app": "73c72b2c33b1d448052b380717d812c8c28a206d233112d89f2214ddf11757be",
+      "tokenforge-admin": "b746c4abb1cc95fc924d1f0f3fc3f87b6fd3058cdc8be29941a5151c14adb8e1",
+      "examples/separated-fixture": "59bb5277672a15de23a88f02539d190ab6fa6b4e686bd470995ff2588afa06fe"
+    },
+    "preserved_targets": {
+      "step5_storage_release": {
+        "admin": "21b2127325b1d2263409ab4aa7941653cd263bfb2af82ccefbedc286d4d94292",
+        "issuer": "957cd3d18b08130441338425497557ac14920441711194dda6d8e5e124e2ce0a",
+        "gateway": "c328296db861b83826646411ed1da59e7736a848e2e5422ffeb28daf30cda16c",
+        "example-app": "fb2b4b366d067891bfd672a2be4f7de4b3b427826e5ad338283caef7544622aa",
+        "operator": "5590f747b9833453fa57a569547bedc4938e4edd151dd497ade846a7a67ef1a0"
+      },
+      "debug": {
+        "admin": "89bbb7d61cc37cdc9cdf7e604390bd8745baaae35aca0d0dcbee6c584b415ca3",
+        "issuer": "beaf4584c0c6f6c3424f3f572331bf449812eb325b5360d0eee5bccfac9c3925",
+        "gateway": "28c0c59da9ffd65c5018980b15f99525e45b4b22c0dc7521e37a034c013d7fa6",
+        "example-app": "0f00be2dfb504fa70c9b23efcac201259f209a91653735f2118bc904d706db1f",
+        "operator": "8f201392ab4089dcb68954afad453abf05434261c6649aa0b5c16d6628d9809b"
+      }
+    }
+  },
+  "images": {
+    "runtime": "sha256:3bee9615b856be40fd15fcb7f1a3a7d1b5063066ba05c6861e3e2245b0c6d863",
+    "tls": "sha256:1b853c6b0664504e084ac2b1bd403ec70bb85c166b3affb61caae7cfe5db4b54",
+    "node": "sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205",
+    "redis": "sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"
+  },
+  "browser": {
+    "engine": "chromium",
+    "executable_present": true,
+    "headless": true,
+    "viewport": "1440x900",
+    "human_visual_approval": false
+  },
+  "manual_and_deferred": {
+    "human_visual_approval": false,
+    "timed_human_rehearsal": "PENDING",
+    "offline_bundle": "DEFERRED",
+    "fallback_video": "DEFERRED",
+    "main_merge": "DEFERRED"
+  },
+  "referenced_step_receipts": {
+    "step2": {
+      "path": "product/docs/step2-demo-flow-followup-receipt.json",
+      "schema": "tf-demo-flow-step2-2",
+      "sha256": "644e6b48b2b70658cfe7efada2c7e5e8a5f31d58700f2812bba1b45c55418b45"
+    },
+    "step3": {
+      "path": "product/docs/step3-demo-flow-followup-receipt.json",
+      "schema": "tf-demo-flow-step3-2",
+      "sha256": "8eb92538db25479769c4e57cc280a9349a903a6ddaa4b7252a6c651750bace68"
+    },
+    "step4": {
+      "path": "product/docs/step4-demo-flow-followup-receipt.json",
+      "schema": "tf-demo-flow-step4-2",
+      "sha256": "726f24c254ade9e44a1ec74f57317a9fa10bac0c2c3c95a98aa3b01c72e02785"
+    },
+    "step5_live": {
+      "path": "product/docs/step5-demo-flow-receipt.json",
+      "schema": "tf-demo-flow-step5-1",
+      "sha256": "e1d533660fd075fface0d7c3ef32c363acb7f4cf983c14fd21e3197ee9426951"
+    },
+    "step5_followup": {
+      "path": "product/docs/step5-demo-flow-followup-receipt.json",
+      "schema": "tf-demo-flow-step5-2",
+      "sha256": "2d9e6c46b0c9617d2c15cfb9c1d9e30b0dd483dddd497082e07939246f431afa"
+    }
+  },
+  "unit_and_cli_checks": {
+    "step6_unit_checks": true,
+    "cli_startup_and_restart_verified": true,
+    "lock_and_stale_binary_refusal_verified": true
+  },
+  "live_r_15": {
+    "backend": "redis",
+    "role_count": 15,
+    "ui_page_errors": 0,
+    "ui_horizontal_overflow": 0,
+    "start_and_shared_proxy": true,
+    "voucher_then_tokens_then_access": {
+      "voucher_spends": 0,
+      "tokens_spends": 0,
+      "access_spends": 1,
+      "access_arrivals": 1,
+      "access_served": 1,
+      "resource_body_verified": true
+    },
+    "exhausted_refused_and_other_client_succeeds": true,
+    "holder_protection": {
+      "probe": "REFUSED_WITHOUT_SPEND",
+      "owner": "DELIVERED",
+      "deltas_probe": {
+        "spends": 0,
+        "origin_arrivals": 0,
+        "origin_served": 0
+      },
+      "deltas_owner": {
+        "spends": 1,
+        "origin_arrivals": 1,
+        "origin_served": 1
+      }
+    },
+    "same_token_race": {
+      "winner_status": 200,
+      "loser_status": 403,
+      "loser_code": "ALREADY_SPENT",
+      "deltas": {
+        "spends": 1,
+        "origin_arrivals": 1,
+        "origin_served": 1
+      }
+    },
+    "issuer_restart_and_recovery": {
+      "issuer_reattached": true,
+      "replay_lost_closed": true,
+      "online_fence_complete": false,
+      "recovery_phase": "SYNCHRONIZED",
+      "retired_voucher_status": 410,
+      "retired_voucher_code": "GENERATION_RETIRED",
+      "retired_deltas": {
+        "spends": 0,
+        "origin_arrivals": 0,
+        "origin_served": 0
+      }
+    },
+    "timeline_checks": {
+      "rows": 200,
+      "native_service_events_unattributed": true,
+      "filters_worked": true
+    },
+    "cleanup": {
+      "fence": true,
+      "removed": true
+    },
+    "elapsed_ms": 185841
+  },
+  "live_s_14": {
+    "backend": "sqlite",
+    "role_count": 14,
+    "ui_page_errors": 0,
+    "ui_horizontal_overflow": 0,
+    "start_and_shared_proxy": true,
+    "voucher_then_tokens_then_access": {
+      "voucher_spends": 0,
+      "tokens_spends": 0,
+      "access_spends": 1,
+      "access_arrivals": 1,
+      "access_served": 1,
+      "resource_body_verified": true
+    },
+    "exhausted_refused_and_other_client_succeeds": true,
+    "holder_protection": {
+      "probe": "REFUSED_WITHOUT_SPEND",
+      "owner": "DELIVERED",
+      "deltas_probe": {
+        "spends": 0,
+        "origin_arrivals": 0,
+        "origin_served": 0
+      },
+      "deltas_owner": {
+        "spends": 1,
+        "origin_arrivals": 1,
+        "origin_served": 1
+      }
+    },
+    "same_token_race": {
+      "winner_status": 200,
+      "loser_status": 403,
+      "loser_code": "ALREADY_SPENT",
+      "deltas": {
+        "spends": 1,
+        "origin_arrivals": 1,
+        "origin_served": 1
+      }
+    },
+    "issuer_restart_and_recovery": {
+      "issuer_reattached": true,
+      "replay_lost_closed": true,
+      "online_fence_complete": false,
+      "recovery_phase": "SYNCHRONIZED",
+      "retired_voucher_status": 410,
+      "retired_voucher_code": "GENERATION_RETIRED",
+      "retired_deltas": {
+        "spends": 0,
+        "origin_arrivals": 0,
+        "origin_served": 0
+      }
+    },
+    "timeline_checks": {
+      "rows": 200,
+      "native_service_events_unattributed": true,
+      "filters_worked": true
+    },
+    "cleanup": {
+      "fence": true,
+      "removed": true
+    },
+    "elapsed_ms": 136253
+  },
+  "cleanup": {
+    "owned_prefixes": {
+      "tokenforge-t04-a7ea606534": {
+        "containers": 0,
+        "volumes": 0,
+        "networks": 0
+      },
+      "tokenforge-t04-1dea544202": {
+        "containers": 0,
+        "volumes": 0,
+        "networks": 0
+      }
+    },
+    "all_removed": true
+  },
+  "elapsed_ms": 390489,
+  "failure": null
+}
