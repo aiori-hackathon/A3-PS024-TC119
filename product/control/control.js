@@ -92,7 +92,7 @@ function syncSelectedControls(){
   $('tokens-hint').textContent=expVoucher&&!availVoucher?'Expired voucher: verify issuer refusal.':boundPending?'Retry the same pending exchange.':'1 voucher = 1 token. Token validity: 10 minutes.';
   $('access').disabled=!live||c?.state==='unavailable';
   $('same-token-race').disabled=!live||c?.state==='unavailable';
-  $('race-scope').textContent='Client '+sel+': concurrent redeem of one valid token across Gateway A (:8444) and Gateway B (:8445) with distinct nonces and proofs.';
+  $('race-scope').textContent='Client '+sel+': the SAME token goes to both gateways at once. Each request has its own valid nonce and holder proof. Only one can spend it.';
   const canRecover=streamHealthy&&['RUNNING','FENCED','REPLAY_LOST','ISSUER_OUTAGE'].includes(s.phase)&&!s.busy;
   $('restart-issuer').disabled=!live;
   $('lose-replay-redis').disabled=!live;
@@ -112,7 +112,7 @@ function render(s){if(snapshot&&s.revision<snapshot.revision)return;snapshot=s;c
   const isRedis=s.issuer_storage==='redis';
   if($('backend-mode'))$('backend-mode').textContent='Issuer backend: '+(isRedis?'separate memory-only Redis (15 roles · terminal closure on store loss · one active issuer)':'durable SQLite WAL/FULL (14 roles · intact-ledger recovery · one active issuer)');
   if($('topology-summary'))$('topology-summary').textContent='Five SDK containers · one proxy · separate issuer and resource · two Rust gateways · shared replay Redis · '+(isRedis?'separate issuer Redis':'issuer SQLite');
-  $('holder-result').textContent=hc?(hc.state==='PASS'?'PASS · Thief refused -> Owner accepted':hc.state)+'\nUnrelated key: '+(hc.probe??'pending')+'\nOwner: '+(hc.owner??'pending')+(hc.evidence?'\n\nOrigin arrivals / spends\nBefore: '+hc.evidence.before.origin_arrivals+' / '+hc.evidence.before.spends+'\nAfter probe: '+hc.evidence.after_probe.origin_arrivals+' / '+hc.evidence.after_probe.spends+'\nAfter owner: '+(hc.evidence.after_owner?.origin_arrivals??'?')+' / '+(hc.evidence.after_owner?.spends??'?'):''):'Ready when services are running.';
+  $('holder-result').textContent=hc?(hc.state==='PASS'?'PASS · Thief refused -> Owner accepted':hc.state)+'\nClient D (token copy): '+(hc.probe??'pending')+'\nClient E (owner): '+(hc.owner??'pending')+(hc.evidence?'\n\nOrigin arrivals / spends\nBefore: '+hc.evidence.before.origin_arrivals+' / '+hc.evidence.before.spends+'\nAfter probe: '+hc.evidence.after_probe.origin_arrivals+' / '+hc.evidence.after_probe.spends+'\nAfter owner: '+(hc.evidence.after_owner?.origin_arrivals??'?')+' / '+(hc.evidence.after_owner?.spends??'?'):''):'Ready when services are running.';
   const rr=s.race_result;
   const fmtSlot=slot=>slot?('HTTP '+(slot.status??'ERR')+' · GW '+(slot.gateway??'?')+'\n'+slot.code):'Not run';
   $('race-gw-a').textContent=rr?fmtSlot(rr.a):'Not run';
@@ -122,7 +122,7 @@ function render(s){if(snapshot&&s.revision<snapshot.revision)return;snapshot=s;c
   if(rec&&rec.phase!=='IDLE'){
     const lines=['Phase: '+rec.phase+' · Authority: '+(s.members?.authority??s.phase)+' · Issuer: '+(s.members?.issuer_available?'available':'unavailable')];
     if(rec.issuer_restart)lines.push('Issuer restart: '+(rec.issuer_restart.issuer_store_faulted?'ISSUER_FAULTED_TERMINAL':rec.issuer_restart.issuer_available?'REATTACHED (store & authority preserved)':'UNAVAILABLE'));
-    if(rec.replay_loss)lines.push('Replay Redis: replaced ('+(rec.replay_loss.online_fence_complete?'fenced':'online fence incomplete — guard lost')+')');
+    if(rec.replay_loss)lines.push(rec.recovery?'Previous replay-store loss: old generation retired offline.':'Replay history lost: old generation closed; recovery required.');
     if(rec.recovery)lines.push('Recovery: '+rec.recovery.marker_phase+' · generations '+rec.recovery.generation_history.length);
     if(rec.retired_test){const rt=rec.retired_test;lines.push('Retired check ('+rt.client+'): '+rt.state+(rt.old_voucher?' · old voucher HTTP '+(rt.old_voucher.status??'ERR')+' '+rt.old_voucher.code:'')+(rt.deltas?' · deltas '+rt.deltas.spends+'/'+rt.deltas.origin_arrivals+'/'+rt.deltas.origin_served:''));}
     $('recovery-result').textContent=lines.join('\n');
@@ -147,7 +147,7 @@ function render(s){if(snapshot&&s.revision<snapshot.revision)return;snapshot=s;c
   mergeEvents(s);
   renderTimeline();tick();
 }
-const stages={voucher_prepared:'Voucher secret & commitment prepared',voucher_admitted:'Voucher authorized (0 tokens)',voucher_expired_detected:'Testing expired voucher at issuer',voucher_bind_sent:'Sending BindIssueRequest to issuer',voucher_registered:'Voucher registered (unbound)',voucher_bound:'Voucher bound atomically to batch',holder_key_prepared:'Fresh holder key prepared',challenge_received:'Gateway challenge received',request_blinded:'Token request blinded',allowance_registered:'Allowance registered',issuance_response_received:'Issuer response received',tokens_finalized:'Tokens finalized in wallet',nonce_received:'Fresh nonce received',holder_proof_created:'Owner proof signed',unrelated_proof_created:'Unrelated-key proof created',unrelated_proof_refused:'Unrelated-key proof refused',resource_response_received:'Resource response received',request_received:'Request received',challenge_prepared:'Challenge prepared',nonce_prepared:'Fresh nonce prepared',proof_verified:'Holder proof verified',claim_confirmed:'Atomic spend confirmed',request_refused:'Request refused',origin_request_received:'Protected request received',resource_prepared:'Resource response prepared',resource_received:'Origin response received',grant_registered:'Grant registered',issuance_completed:'Issuance completed'};
+const stages={race_nonce_a:'Same token: nonce received from Gateway A',race_nonce_b:'Same token: nonce received from Gateway B',race_proof_a:'Same token: holder proof prepared for Gateway A',race_proof_b:'Same token: holder proof prepared for Gateway B',TOKEN_COPY_ATTEMPT:'Client D tries a copy of Client E token',TOKENS_ISSUED:'Requested tokens issued',RACE_DISPATCHED:'Preparing same-token race across both gateways',race_dispatched:'Same token sent concurrently to Gateway A and Gateway B',RACE_SINGLE_CLAIM:'Same token: one accepted, one already-spent refusal',voucher_prepared:'Voucher secret & commitment prepared',voucher_admitted:'Voucher authorized (0 tokens)',voucher_expired_detected:'Testing expired voucher at issuer',voucher_bind_sent:'Sending BindIssueRequest to issuer',voucher_registered:'Voucher registered (unbound)',voucher_bound:'Voucher bound to one token request',holder_key_prepared:'Fresh holder key prepared',challenge_received:'Gateway challenge received',request_blinded:'Token request blinded',allowance_registered:'Allowance registered',issuance_response_received:'Issuer response received',tokens_finalized:'Token added to wallet',nonce_received:'Fresh nonce received',holder_proof_created:'Owner proof signed',unrelated_proof_created:'Unrelated-key proof created',unrelated_proof_refused:'Unrelated-key proof refused',resource_response_received:'Resource response received',request_received:'Request received',challenge_prepared:'Challenge prepared',nonce_prepared:'Fresh nonce prepared',proof_verified:'Holder proof verified',claim_confirmed:'Atomic spend confirmed',request_refused:'Request refused',origin_request_received:'Protected request received',resource_prepared:'Resource response prepared',resource_received:'Origin response received',grant_registered:'Grant registered',issuance_completed:'Issuance completed'};
 const statusClasses={PENDING:'ev-pending',CONFIRMED:'ev-confirmed',REFUSED:'ev-refused',FAILED:'ev-failed',UNCERTAIN:'ev-uncertain',INFO:'ev-info'};
 const roleNames={a:'Gateway A',b:'Gateway B',issuer:'Issuer',origin:'Protected resource',coordinator:'Coordinator',controller:'Controller'};
 function mergeEvents(s){
@@ -162,6 +162,7 @@ function mergeEvents(s){
   }
 }
 function matchesFilter(e){
+  if(!$('show-details')?.checked&&e.result==='tokens_finalized'&&e.demo_ref&&[...retainedEvents.values()].some(x=>x.demo_ref===e.demo_ref&&x.result==='TOKENS_ISSUED'))return false;
   if(!$('show-details')?.checked&&(e.action==='get-voucher'||['voucher_prepared','voucher_admitted','voucher_registered'].includes(e.result))&&!['VOUCHER_ACQUIRED','ALLOWANCE_REFUSED','ISSUANCE_UNCERTAIN','TERMINAL_STORE_FAULT','EXPIRED','OPERATION_UNCERTAIN'].includes(e.result))return false;
   const src=$('filter-source')?.value??'all',cat=$('filter-category')?.value??'all';
   if(src==='services'){if(!['a','b','issuer','origin','coordinator'].includes(e.source))return false;}
@@ -191,7 +192,7 @@ function renderTimeline(){
       row.append(tdTime);
       const srcLabel=e.client?'Client '+e.client:(roleNames[e.source]??e.source??'Controller');
       row.append(text('td',srcLabel));
-      const actLabel=e.action+(e.demo_ref?' · '+e.demo_ref:'')+(Number.isFinite(e.elapsed_ms)?' · '+e.elapsed_ms+'ms':'');
+      const actLabel=e.action+(e.demo_ref?' - '+e.demo_ref:'');
       row.append(text('td',actLabel));
       const stgLabel=(e.result==='VOUCHER_ACQUIRED'?'Vouchers acquired':(stages[e.result]??e.result))+(e.request?' ('+e.request+'/'+e.total+')':'')+(e.dropped?' · svc dropped '+e.dropped:'');
       row.append(text('td',stgLabel));

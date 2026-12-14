@@ -77,7 +77,13 @@ try{
       assert.equal(ctrl.snapshot().clients[0].available,2);assert.equal(ctrl.snapshot().clients[0].voucher.availableCount,2);
       const before=await ctrl.runtime.observeNetwork();assert.equal(before.spends,1);assert.equal(before.origin_served,1);
       await click('#holder-check');assert.equal(ctrl.holderCheck.state,'PASS');
+      assert.equal(ctrl.holderCheck.attacker,'D');
+      assert.ok(ctrl.events.some(e=>e.client==='D'&&e.result==='unrelated_proof_refused'));
+      assert.ok(!JSON.stringify(ctrl.snapshot()).includes('token_b64url'));
       await page.selectOption('#selected','B');await click('#same-token-race');assert.equal(ctrl.raceResult.state,'PASS');
+      assert.ok(ctrl.events.some(e=>e.result==='race_nonce_a')&&ctrl.events.some(e=>e.result==='race_nonce_b'));
+      assert.equal(await page.locator('#events').textContent().then(t=>/\b\d+(?:\.\d+)?ms\b/.test(t)),false);
+      assert.equal(await page.locator('#events').textContent().then(t=>t.includes('bound atomically to batch')),false);
       assert.equal((await page.locator('#events').textContent()).includes('Rust issuer'),false);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);assert.deepEqual(errors,[]);
       await page.screenshot({path:new URL(issuerStorage+'.png',dir).pathname.replace(/^\/([A-Za-z]:)/,'$1'),fullPage:true});

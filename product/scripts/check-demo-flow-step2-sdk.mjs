@@ -135,19 +135,12 @@ function makeStandardHandlers(state) {
       const req = c.decode('NonceRequest', body);
       const t = Date.now();
       const nonce = {
-        body: {
-          profile: c.spec.profile,
-          nonce: randomBytes(16).toString('hex'),
-          issued_ms: t,
-          expires_ms: t + 30000,
-          policy_digest: policyDig,
-          token_hash: req.token_hash,
-          holder_key_hash: sha256Hex(Buffer.from(req.holder_key_spki_b64url, 'utf8')),
-          ...(req.token_context ? { token_context: req.token_context } : {}),
-        },
-        signature_b64url: c.b64(randomBytes(64)),
+        body: {profile:c.spec.profile,service_id:policy.service_id,generation_id:policy.generation_id,
+          policy_digest:policyDig,token_hash:req.token_hash,holder_key_hash:await c.holderKeyHash(req.holder_key_spki_b64url),
+          issued_ms:t,expires_ms:Math.min(t+c.spec.limits.nonce_ms,policy.window_end_ms,req.token_context?.expires_ms??policy.window_end_ms),
+          random_b64url:c.b64(randomBytes(32)),...(req.token_context?{token_context:req.token_context}:{})},
+        mac:randomBytes(32).toString('hex'),
       };
-      // Wait: validateNonce checks gateway HMAC or Ed25519? Let's check protocol.ts validateNonce!
       return new Response(c.encode('Nonce', nonce), { status: 200 });
     }
     throw Error(`unexpected route ${u.pathname}`);
@@ -554,6 +547,42 @@ const makeAck = async (desc, overrides = {}) => ({
     await assert.rejects(() => client.getVouchers({ admitVoucher }), e => e.code === 'ADMISSION_DENIED');
     check('repeat allowance refusal preserves the token wallet', client.status.available === 3 && allocated === 3);
     client.dispose();
+  });
+}
+
+
+// Controlled copy between distinct SDK wallets; real signatures and same-token race.
+{
+  const state={bindCalls:0,signCalls:0,seenOps:new Map()};
+  const standard=makeStandardHandlers(state),spent=new Set(),redeems=[];
+  const handler=async(u,init)=>{
+    if(u.pathname!==c.spec.routes.redeem)return standard(u,init);
+    const req=c.decode('RedeemRequest',Buffer.from(init.body));
+    redeems.push(req);
+    const key=await crypto.subtle.importKey('spki',c.unb64(req.holder_key_spki_b64url,91),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+    const valid=await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,c.unb64(req.signature_b64url,64),await c.proofInput(c.redeemContext(req),policy,Date.now()));
+    const id=await c.spendId(c.redeemContext(req),policy);
+    if(!valid)return new Response(c.encode('Error',{profile:c.spec.profile,code:'ACCESS_DENIED',retry:'none'}),{status:403});
+    if(spent.has(id))return new Response(c.encode('Error',{profile:c.spec.profile,code:'ALREADY_SPENT',retry:'none'}),{status:403});
+    spent.add(id);return new Response('TokenForge protected research brief',{status:200});
+  };
+  await withFixture(handler,async()=>{
+    const owner=await createClient({policy}),attacker=await createClient({policy});
+    await owner.getVouchers({admitVoucher:d=>makeAck(d),count:1});await owner.getIndividualTokens();
+    const copy=owner.prepareControlledTokenCopy();
+    check('controlled token copy excludes every private holder key',Object.keys(copy).sort().join(',')==='holder_key_spki_b64url,token_b64url,token_context');
+    const probe=await attacker.tryControlledTokenCopy(copy);
+    check('distinct attacker wallet wrong-key proof is refused before spend',probe.refused&&probe.reason==='ACCESS_DENIED'&&spent.size===0&&attacker.status.available===0);
+    owner.settleControlledTokenCopy(true);
+    await owner.readResource();
+    check('owner redeems the exact copied token after refusal',spent.size===1&&redeems.length===2&&redeems[0].token_b64url===redeems[1].token_b64url&&owner.status.available===0);
+    await owner.getVouchers({admitVoucher:d=>makeAck(d),count:1});await owner.getIndividualTokens();
+    redeems.length=0;
+    const slot=gw=>async(url,init)=>{const res=await handler(new URL(url),init);return new Response(await res.arrayBuffer(),{status:res.status,headers:{'x-tokenforge-gateway':gw}});};
+    const race=await owner.raceSameToken({fetchA:slot('a'),fetchB:slot('b')});
+    check('race submits identical token bytes with distinct nonces',redeems.length===2&&redeems[0].token_b64url===redeems[1].token_b64url&&redeems[0].nonce.body.random_b64url!==redeems[1].nonce.body.random_b64url);
+    check('two valid proofs for one token yield exactly one winner',spent.size===2&&[race.a,race.b].filter(r=>r.status===200).length===1&&[race.a,race.b].filter(r=>r.code==='ALREADY_SPENT').length===1);
+    owner.dispose();attacker.dispose();
   });
 }
 

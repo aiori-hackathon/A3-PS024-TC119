@@ -186,3 +186,8 @@ possible inputs, does not inspect live process heap memory, arbitrary non-litera
 encodings, temporary files outside the checked ledger copy, or historical runs,
 and does not imply that running processes cannot observe transient data they
 handle.
+
+
+### Controlled copy demonstration (15 December 2026)
+
+The supervised holder check now transfers a controlled token/public-context copy from owner Client E to Client D through transient private actor RPC in the trusted controller, without exporting the holder private key. This is an explicit laboratory-only exception to ordinary wallet isolation. No copy is included in browser state, public HTTP control messages, event history, reports or client Docker logs. The operator can correlate these synthetic actors and is trusted; this test does not establish privacy against that operator or protect device/private-key compromise. See DEMO_CONTROLS.md for scope and uncertain-probe handling. Earlier sink receipts apply to their recorded source and do not retroactively measure this new path.

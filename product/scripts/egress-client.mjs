@@ -228,6 +228,15 @@ async function command(op,input){
     try{return {refused:await client.checkHolderProof()==='EXPECTED_PROOF_REFUSAL',reason:null};}
     catch(error){return {refused:false,reason:error instanceof TokenForgeError?error.code:'UNAVAILABLE'};}
   }
+  if(op==='prepare-token-copy')return client.prepareControlledTokenCopy();
+  if(op==='settle-token-copy'){
+    if(!input||Object.keys(input).join(',')!=='refused'||typeof input.refused!=='boolean')throw Error('invalid probe result');
+    client.settleControlledTokenCopy(input.refused);return {settled:true};
+  }
+  if(op==='try-token-copy'){
+    try{return await client.tryControlledTokenCopy(input);}
+    catch(error){return {refused:false,reason:error instanceof TokenForgeError?error.code:'UNAVAILABLE'};}
+  }
   if(op==='same-token-race'){
     try{
       const result=await client.raceSameToken({fetchA:fetchSlotA,fetchB:fetchSlotB});

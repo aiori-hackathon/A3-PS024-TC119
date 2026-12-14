@@ -224,7 +224,7 @@ export class FiveClientController {
     }
     if(action==='observe'){await this.diagnostics;await this.observe();return;}
     if(action==='holder-check'){
-      this.holderCheck={state:'RUNNING',client:'E',probe:null,owner:null};this.changed();
+      this.holderCheck={state:'RUNNING',client:'E',attacker:'D',probe:null,owner:null};this.changed();
       await this.clientStatus(4);
       if(this.clients[4].available===0){
         if(this.clients[4].voucher?.state!=='AVAILABLE'){
@@ -244,7 +244,18 @@ export class FiveClientController {
       const before=this.observation;
       if(!before){this.holderCheck.state='INCONCLUSIVE';this.event(action,'E','OBSERVATION_UNAVAILABLE');return;}
       this.event(action,'E','STARTED');
-      const probe=await this.call(4,'holder-check');await this.observe();const after=this.observation;await this.clientStatus(4);
+      // Controlled token-only copy travels solely over private actor RPC, never events/snapshots.
+      // Client D sends the real negative request from its own container and shared-proxy path.
+      let probe={refused:false,reason:'UNAVAILABLE'};
+      const copy=await this.runtime.clients[4].call('prepare-token-copy');
+      try{
+        this.event(action,'D','TOKEN_COPY_ATTEMPT');
+        probe=await this.call(3,'try-token-copy',copy);
+      }finally{
+        await this.runtime.clients[4].call('settle-token-copy',{refused:probe.refused===true&&probe.reason==='ACCESS_DENIED'});
+      }
+      if(probe.refused)this.clients[3].refused++;
+      await this.observe();const after=this.observation;await this.clientStatus(4);
       const probeViolated=probe.reason==='PROOF_CHECK_UNEXPECTED_ACCEPTANCE'||(after&&(after.origin_arrivals!==before.origin_arrivals||after.origin_served!==before.origin_served||after.spends!==before.spends));
       const unchanged=after&&after.origin_arrivals===before.origin_arrivals&&after.origin_served===before.origin_served&&after.spends===before.spends;
       this.holderCheck.probe=probeViolated?'INVARIANT_VIOLATION':probe.refused&&unchanged?'REFUSED_WITHOUT_SPEND':'INCONCLUSIVE';this.changed();

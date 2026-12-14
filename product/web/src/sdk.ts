@@ -9,6 +9,9 @@ export interface VoucherStatus {state:VoucherState;authorizedCount:number;expire
 export interface ClientStatus {state:ClientState;available:number;pending:boolean;expiresMs:number;quotaEndMs:number;voucherExpiresMs:number|null;tokenExpiriesMs:readonly number[];voucher:VoucherStatus}
 export interface RaceSlotOutcome {status:number|null;gateway:string|null;delivered:boolean;code:string;uncertain:boolean;resource:string|null}
 export interface RaceResult {a:RaceSlotOutcome;b:RaceSlotOutcome;remaining:number}
+// Only the trusted, isolated lab broker may transfer this controlled token copy.
+// No private holder key is included. Never expose it in HTTP control snapshots/logs.
+export interface ControlledTokenCopy {token_b64url:string;holder_key_spki_b64url:string;token_context?:TokenContext}
 export class TokenForgeError extends Error {
   constructor(public readonly code:string,public readonly retry:'none'|'same-issuance'='none'){super(code);this.name='TokenForgeError';}
 }
@@ -335,22 +338,46 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
       throw error instanceof TokenForgeError?error:new TokenForgeError('ACQUISITION_UNCERTAIN','same-issuance');
     }finally{busy=false;}
   }
-  async function prepareSignedRedeem(entry:Entry,token:Uint8Array<ArrayBuffer>,probe:boolean,fetchFn:typeof fetch=fetch){
+  async function prepareSignedRedeem(entry:Pick<Entry,'holder'|'context'>&{key?:CryptoKeyPair},token:Uint8Array<ArrayBuffer>,probe:boolean,fetchFn:typeof fetch=fetch,slot?:'a'|'b'){
     const input={profile:PROFILE,policy_digest:digest,token_hash:await c.hash(token),holder_key_spki_b64url:entry.holder,...(entry.context?{token_context:entry.context}:{})};
     const nonceBytes=await request(policy.gateway_origin+c.spec.routes.nonce,c.encode('NonceRequest',input),fetchFn);
     let nonce:Nonce;try{nonce=c.decode<Nonce>('Nonce',nonceBytes);}catch{throw new TokenForgeError('INVALID_RESPONSE','none');}
-    event('nonce_received');
+    event(slot?'race_nonce_'+slot:'nonce_received');
     let nonceNow:number;try{nonceNow=nonceValidationTime(nonce.body.issued_ms,Date.now());}catch{throw new TokenForgeError('CLIENT_CLOCK_SKEW');}
     try{await c.validateNonce(nonce,policy,input.token_hash,await c.holderKeyHash(entry.holder),nonceNow);}
     catch{throw new TokenForgeError('INVALID_NONCE');}live();
     if(c.hex(c.canonical(nonce.body.token_context??null))!==c.hex(c.canonical(entry.context??null)))throw new TokenForgeError('INVALID_NONCE');
     const context:ProofContext={profile:PROFILE,policy_digest:digest,token_b64url:c.b64(token),holder_key_spki_b64url:entry.holder,nonce};
     let proof:Uint8Array<ArrayBuffer>;try{proof=await c.proofInput(context,policy,nonceValidationTime(nonce.body.issued_ms,Date.now()));}catch{throw new TokenForgeError('INVALID_PROOF_CONTEXT');}
-    let signature:string;try{const signingKey=probe?(await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify'])).privateKey:entry.key.privateKey;
+    let signature:string;try{const signingKey=probe?(await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify'])).privateKey:entry.key!.privateKey;
       signature=c.b64(new Uint8Array(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},signingKey,proof)));}
     catch{throw new TokenForgeError('HOLDER_SIGNING_FAILED');}
-    event(probe?'unrelated_proof_created':'holder_proof_created');
+    event(slot?'race_proof_'+slot:probe?'unrelated_proof_created':'holder_proof_created');
     return {nonceDigest:c.hex(c.canonical(nonce.body)),wire:c.encode('RedeemRequest',{...context,signature_b64url:signature})};
+  }
+  function prepareControlledTokenCopy():ControlledTokenCopy{
+    if(busy)throw new TokenForgeError('CLIENT_BUSY');live();
+    if(holderProbeEntry)throw new TokenForgeError('PROBE_PENDING');
+    const entry=wallet[0];if(!entry?.token)throw new TokenForgeError('WALLET_EMPTY');
+    holderProbeEntry=entry;
+    return {token_b64url:c.b64(entry.token),holder_key_spki_b64url:entry.holder,...(entry.context?{token_context:structuredClone(entry.context)}:{})};
+  }
+  function settleControlledTokenCopy(refused:boolean){
+    if(busy)throw new TokenForgeError('CLIENT_BUSY');
+    if(!holderProbeEntry)throw new TokenForgeError('NO_PENDING_PROBE');
+    if(!refused){wallet=wallet.filter(e=>e!==holderProbeEntry);holderProbeEntry=undefined;publish('resource-outcome-uncertain');}
+    else publish(wallet.length?'usable':'ready');
+  }
+  async function tryControlledTokenCopy(copy:ControlledTokenCopy){
+    if(busy)throw new TokenForgeError('CLIENT_BUSY');live();busy=true;
+    try{
+      const keys=Object.keys(copy).sort().join(',');
+      if(keys!=='holder_key_spki_b64url,token_b64url'&&keys!=='holder_key_spki_b64url,token_b64url,token_context')throw new TokenForgeError('INVALID_REQUEST');
+      const token=c.unb64(copy.token_b64url,354);
+      const {wire}=await prepareSignedRedeem({holder:copy.holder_key_spki_b64url,context:copy.token_context},token,true);
+      try{await request(policy.gateway_origin+c.spec.routes.redeem,wire);return {refused:false,reason:'PROOF_CHECK_UNEXPECTED_ACCEPTANCE'};}
+      catch(error){if(error instanceof TokenForgeError&&error.code==='ACCESS_DENIED'){event('unrelated_proof_refused');return {refused:true,reason:'ACCESS_DENIED'};}throw error;}
+    }finally{busy=false;}
   }
   async function resourceAttempt(probe=false):Promise<string>{
     if(busy)throw new TokenForgeError('CLIENT_BUSY');live();
@@ -397,8 +424,8 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
     wallet.shift();
     try{
       const [prepA,prepB]=await Promise.all([
-        prepareSignedRedeem(entry,token,false,fetchA),
-        prepareSignedRedeem(entry,token,false,fetchB),
+        prepareSignedRedeem(entry,token,false,fetchA,'a'),
+        prepareSignedRedeem(entry,token,false,fetchB,'b'),
       ]);
       if(prepA.nonceDigest===prepB.nonceDigest)throw new TokenForgeError('INVALID_NONCE');
       const dispatchSlot=async(fetchFn:typeof fetch,wire:Uint8Array<ArrayBuffer>):Promise<RaceSlotOutcome>=>{
@@ -428,6 +455,7 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
         const refused=['ACCESS_DENIED','ALREADY_SPENT','EXPIRED','GENERATION_RETIRED','INVALID_REQUEST','BUSY','DEPENDENCY_UNCERTAIN'].includes(code);
         return {status:response.status,gateway:gw,delivered:false,code,uncertain:!refused,resource:null};
       };
+      event('race_dispatched');
       const [a,b]=await Promise.all([dispatchSlot(fetchA,prepA.wire),dispatchSlot(fetchB,prepB.wire)]);
       if(a.delivered||b.delivered)event('resource_response_received');
       const anyUncertain=a.uncertain||b.uncertain;
@@ -500,7 +528,7 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
   // token bytes or holder keys; the unrelated signer is fresh and nonextractable.
   const checkHolderProof=()=>resourceAttempt(true);
   publish('ready');
-  return Object.freeze({get status(){return snapshot();},acquire,getVoucher,getVouchers,getTokens,getIndividualTokens,readResource,checkHolderProof,raceSameToken,captureRetiredProbe,
+  return Object.freeze({get status(){return snapshot();},acquire,getVoucher,getVouchers,getTokens,getIndividualTokens,readResource,checkHolderProof,raceSameToken,captureRetiredProbe,prepareControlledTokenCopy,settleControlledTokenCopy,tryControlledTokenCopy,
     dispose(){disposed=true;admissionPool=undefined;issuancePool=undefined;wallet=[];pending=undefined;pendingVoucher=undefined;vouchers.length=0;expiredRetainedVoucher=undefined;holderProbeEntry=undefined;lastSpentRedeemWire=null;publish('disposed');}});
 }
 export type TokenForgeClient=Awaited<ReturnType<typeof createClient>>;
