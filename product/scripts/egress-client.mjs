@@ -242,11 +242,11 @@ async function command(op,input){
   if(op==='path-stats')return {egress_peers:[...egressPeers],gateway_peers:[...gatewayPeers].sort(),gateway_deliveries:{...gatewayDeliveries},cross_gateway_reads:crossGatewayReads};
   if(op==='get-voucher'){
     lastAdmissionStatus=null;
-    try{const ack=await client.getVoucher({admitVoucher});return {accepted:true,authorized_count:ack.authorized_count,expires_ms:ack.expires_ms,admission_status:lastAdmissionStatus,reason:null,retry:'none'};}
+    try{const ack=await client.getVouchers({admitVoucher});return {accepted:true,authorized_count:ack.authorizedCount,expires_ms:ack.expiresMs,admission_status:lastAdmissionStatus,reason:null,retry:'none'};}
     catch(error){return {accepted:false,authorized_count:0,expires_ms:null,admission_status:lastAdmissionStatus,reason:error instanceof TokenForgeError?error.code:'UNAVAILABLE',retry:error instanceof TokenForgeError?error.retry:'none'};}
   }
   if(op==='get-tokens'){
-    try{const count=await client.getTokens({allowExpiredTest:input?.allowExpiredTest!==false});return {accepted:true,count,reason:null,retry:'none'};}
+    try{const count=await client.getIndividualTokens({count:input?.count??1,allowExpiredTest:input?.allowExpiredTest!==false});return {accepted:true,count,reason:null,retry:'none'};}
     catch(error){return {accepted:false,count:client.status.available,reason:error instanceof TokenForgeError?error.code:'UNAVAILABLE',retry:error instanceof TokenForgeError?error.retry:'none'};}
   }
   if(op==='acquire'){

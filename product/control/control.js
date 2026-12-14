@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id);let snapshot,csrf,busy=false,delta=0,str
 let retainedEvents=new Map(),eventsDropped=0,sourceEventsDropped={},autoScrollPaused=false,lastTimelineSig='';
 const explain={
   SERVICES_RUNNING:'Services running. Click 1. Get voucher for A, then 2. Get tokens or 3. Access resource.',
-  VOUCHER_ACQUIRED:'Voucher granted (0 tokens created yet). Click 2. Get tokens within 30s, or 3. Access resource to lazy-issue.',
+  VOUCHER_ACQUIRED:'Vouchers acquired. Each voucher issues one token. Choose how many tokens you want.',
   TOKENS_ISSUED:'Tokens issued and verified in wallet (0 extra quota charged).',
   ALLOWANCE_ACQUIRED:'Allowance acquired.',
   ALLOWANCE_REFUSED:'This principal’s allocation is exhausted for this quota period. Existing valid voucher/tokens stay intact.',
@@ -43,7 +43,8 @@ async function api(path,options={}){const r=await fetch(path,{...options,cache:'
 async function action(value){if(busy)return;busy=true;try{await api('/api/action',{method:'POST',headers:{'content-type':'application/json','x-tokenforge-csrf':csrf},body:JSON.stringify(value)});}catch(error){$('notice').textContent=error.message;return;}finally{busy=false;}await refresh();}
 function selectedClient(){return $('selected')?.value||'A';}
 function voucherBadge(v,now){
-  if(!v||v.state==='NONE')return 'Voucher: NONE';
+  if(!v||v.state==='NONE')return 'Vouchers: 0';
+  if(v.availableCount>0&&v.state==='AVAILABLE')return 'Vouchers: '+v.availableCount+' available - '+Math.max(0,Math.ceil((v.expiresMs-now)/1000))+'s';
   if(v.state==='AVAILABLE'){const sec=v.expiresMs?Math.max(0,Math.ceil((v.expiresMs-now)/1000)):0;return sec>0?'Voucher: AVAIL ('+sec+'s)':'Voucher: EXPIRED';}
   if(v.state==='EXPIRED')return 'Voucher: EXPIRED (test 410)';
   if(v.state==='PENDING_ADMISSION')return 'Voucher: PENDING';
@@ -81,11 +82,14 @@ function syncSelectedControls(){
   const expVoucher=v&&(v.state==='EXPIRED'||(v.state==='AVAILABLE'&&v.expiresMs&&now>=v.expiresMs))&&(v.state!=='EXPIRED'||v.expiredTestable!==false);
   const boundPending=v&&v.state==='BOUND_PENDING';
   $('get-voucher').disabled=!live||c?.state==='unavailable';
-  $('get-voucher').textContent=v?.state==='PENDING_ADMISSION'?'1. Retry pending voucher':'1. Get voucher';
+  $('get-voucher').textContent=v?.state==='PENDING_ADMISSION'?'1. Retry pending voucher':'1. Get vouchers';
+  $('token-count').max=String(s.policy?.quota??5);
+  $('token-count').disabled=!live||boundPending;
+  if(boundPending&&v.pendingTokens)$('token-count').value=String(v.pendingTokens);
   $('get-tokens').disabled=!live||c?.state==='unavailable'||(!availVoucher&&!expVoucher&&!boundPending);
   $('get-tokens').textContent=expVoucher&&!availVoucher?'2. Test expired voucher (410)':boundPending?'2. Retry pending tokens':'2. Get tokens';
   $('voucher-hint').textContent=v?.state==='PENDING_ADMISSION'?'Pending admission response retained for exact retry.':availVoucher?'Voucher AVAILABLE — click 2. Get tokens or 3. Access resource.':'Admission authorization only · 0 tokens · 30s deadline';
-  $('tokens-hint').textContent=expVoucher&&!availVoucher?'Expired voucher retained: sends real BindIssueRequest to prove 410 EXPIRED.':boundPending?'Pending batch retained for exact idempotent retry.':'Gateway prepare + P-256 keys + bind/issue · 0 extra quota';
+  $('tokens-hint').textContent=expVoucher&&!availVoucher?'Expired voucher: verify issuer refusal.':boundPending?'Retry the same pending exchange.':'1 voucher = 1 token. Token validity: 10 minutes.';
   $('access').disabled=!live||c?.state==='unavailable';
   $('same-token-race').disabled=!live||c?.state==='unavailable';
   $('race-scope').textContent='Client '+sel+': concurrent redeem of one valid token across Gateway A (:8444) and Gateway B (:8445) with distinct nonces and proofs.';
@@ -132,20 +136,20 @@ function render(s){if(snapshot&&s.revision<snapshot.revision)return;snapshot=s;c
   s.clients.forEach((c,i)=>{
     const card=$('clients').children[i];if(!card)return;
     const tokCount=c.available!==null&&c.token_expiries_ms?c.token_expiries_ms.filter(t=>t>now).length:c.available;
-    card.querySelector('.wallet').textContent=tokCount??'—';
+    card.querySelector('.wallet').textContent='Wallet: '+(tokCount??'unknown')+' tokens';
     card.querySelector('.voucher-line').textContent=voucherBadge(c.voucher,now);
-    card.querySelector('.state-line').textContent='Tokens: '+(tokCount??'—')+' · '+c.state;
+    card.querySelector('.state-line').textContent='Status: '+c.state;
     card.querySelector('.counts-line').textContent=c.delivered+' delivered · '+c.refused+' refused'+(c.uncertain?' · '+c.uncertain+' uncertain':'');
   });
   syncSelectedControls();
-  const names={a:'Gateway A',b:'Gateway B',issuer:'Rust issuer','issuer-redis':'Separate issuer Redis',origin:'Protected resource',redis:'Shared replay Redis',coordinator:'Lifecycle coordinator'};
+  const names={a:'Gateway A',b:'Gateway B',issuer:'Issuer','issuer-redis':'Separate issuer Redis',origin:'Protected resource',redis:'Shared replay Redis',coordinator:'Lifecycle coordinator'};
   $('members').replaceChildren(...(s.members?[...Object.entries(s.members.processes).map(([k,v])=>{const row=text('div','');row.append(text('span',names[k]),text('span',v?'Process running':'Unavailable',v?'good':'warn'));return row;}),text('p','Observed authority: '+s.members.authority+' · issuer '+(s.members.issuer_available?'available':'unavailable'))]:[text('p','No current service observation')]));
   mergeEvents(s);
   renderTimeline();tick();
 }
 const stages={voucher_prepared:'Voucher secret & commitment prepared',voucher_admitted:'Voucher authorized (0 tokens)',voucher_expired_detected:'Testing expired voucher at issuer',voucher_bind_sent:'Sending BindIssueRequest to issuer',voucher_registered:'Voucher registered (unbound)',voucher_bound:'Voucher bound atomically to batch',holder_key_prepared:'Fresh holder key prepared',challenge_received:'Gateway challenge received',request_blinded:'Token request blinded',allowance_registered:'Allowance registered',issuance_response_received:'Issuer response received',tokens_finalized:'Tokens finalized in wallet',nonce_received:'Fresh nonce received',holder_proof_created:'Owner proof signed',unrelated_proof_created:'Unrelated-key proof created',unrelated_proof_refused:'Unrelated-key proof refused',resource_response_received:'Resource response received',request_received:'Request received',challenge_prepared:'Challenge prepared',nonce_prepared:'Fresh nonce prepared',proof_verified:'Holder proof verified',claim_confirmed:'Atomic spend confirmed',request_refused:'Request refused',origin_request_received:'Protected request received',resource_prepared:'Resource response prepared',resource_received:'Origin response received',grant_registered:'Grant registered',issuance_completed:'Issuance completed'};
 const statusClasses={PENDING:'ev-pending',CONFIRMED:'ev-confirmed',REFUSED:'ev-refused',FAILED:'ev-failed',UNCERTAIN:'ev-uncertain',INFO:'ev-info'};
-const roleNames={a:'Gateway A',b:'Gateway B',issuer:'Rust issuer',origin:'Protected resource',coordinator:'Coordinator',controller:'Controller'};
+const roleNames={a:'Gateway A',b:'Gateway B',issuer:'Issuer',origin:'Protected resource',coordinator:'Coordinator',controller:'Controller'};
 function mergeEvents(s){
   if(Array.isArray(s.events)){
     for(const e of s.events){if(e&&Number.isSafeInteger(e.id))retainedEvents.set(e.id,e);}
@@ -158,6 +162,7 @@ function mergeEvents(s){
   }
 }
 function matchesFilter(e){
+  if(!$('show-details')?.checked&&(e.action==='get-voucher'||['voucher_prepared','voucher_admitted','voucher_registered'].includes(e.result))&&!['VOUCHER_ACQUIRED','ALLOWANCE_REFUSED','ISSUANCE_UNCERTAIN','TERMINAL_STORE_FAULT','EXPIRED','OPERATION_UNCERTAIN'].includes(e.result))return false;
   const src=$('filter-source')?.value??'all',cat=$('filter-category')?.value??'all';
   if(src==='services'){if(!['a','b','issuer','origin','coordinator'].includes(e.source))return false;}
   else if(src==='controller'){if(e.source&&e.source!=='controller')return false;}
@@ -173,7 +178,7 @@ function renderTimeline(){
   const shown=all.filter(matchesFilter);
   const srcDropSum=Object.values(sourceEventsDropped).reduce((a,b)=>a+b,0);
   $('timeline-counts').textContent='Showing '+shown.length+' / '+all.length+' · Dropped: '+eventsDropped+(srcDropSum?' · Service drops: '+srcDropSum:'');
-  const sig=shown.map(e=>e.id).join(',')+'|'+($('filter-source')?.value??'all')+'|'+($('filter-category')?.value??'all');
+  const sig=shown.map(e=>e.id).join(',')+'|'+($('filter-source')?.value??'all')+'|'+($('filter-category')?.value??'all')+'|'+Boolean($('show-details')?.checked);
   const box=$('timeline-scroll');
   const prevTop=box?box.scrollTop:0;
   if(sig!==lastTimelineSig){
@@ -188,7 +193,7 @@ function renderTimeline(){
       row.append(text('td',srcLabel));
       const actLabel=e.action+(e.demo_ref?' · '+e.demo_ref:'')+(Number.isFinite(e.elapsed_ms)?' · '+e.elapsed_ms+'ms':'');
       row.append(text('td',actLabel));
-      const stgLabel=(stages[e.result]??e.result)+(e.request?' ('+e.request+'/'+e.total+')':'')+(e.dropped?' · svc dropped '+e.dropped:'');
+      const stgLabel=(e.result==='VOUCHER_ACQUIRED'?'Vouchers acquired':(stages[e.result]??e.result))+(e.request?' ('+e.request+'/'+e.total+')':'')+(e.dropped?' · svc dropped '+e.dropped:'');
       row.append(text('td',stgLabel));
       const tdSt=text('td','');const st=e.status??'INFO';
       tdSt.append(text('span',st,'ev-badge '+(statusClasses[st]??'ev-info')));
@@ -213,11 +218,11 @@ function tick(){
   const left=Math.max(0,Math.min(boundary,p.end)-now);
   const duration=ms=>Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0');
   $('remaining').textContent=horizonLeft?(r?'Quota period: '+duration(left):'Window: '+duration(left)):'Quota closed';
-  $('horizon').textContent=horizonLeft?'Gen horizon: '+duration(horizonLeft):'Generation expired';
+  $('horizon').textContent=horizonLeft?'Authorization generation expires in: '+duration(horizonLeft):'Generation expired';
   $('clocks').textContent=r?'Quota: '+r.quota_period_ms/1000+'s · Voucher: '+r.voucher_ttl_ms/1000+'s · Token: '+r.token_ttl_ms/1000+'s. Old valid tokens overlap a new quota period.':'Legacy fixed window';
   snapshot.clients.forEach((c,i)=>{
     const card=$('clients').children[i];if(!card)return;
-    if(c.available!==null&&c.token_expiries_ms){const count=c.token_expiries_ms.filter(t=>t>now).length;card.querySelector('.wallet').textContent=String(count);if(i===0&&streamHealthy&&snapshot.phase==='RUNNING'&&!snapshot.busy)$('alias').disabled=count!==0;}
+    if(c.available!==null&&c.token_expiries_ms){const count=c.token_expiries_ms.filter(t=>t>now).length;card.querySelector('.wallet').textContent='Wallet: '+count+' tokens';if(i===0&&streamHealthy&&snapshot.phase==='RUNNING'&&!snapshot.busy)$('alias').disabled=count!==0;}
     card.querySelector('.voucher-line').textContent=voucherBadge(c.voucher,now);
   });
   syncSelectedControls();
@@ -227,13 +232,14 @@ function tick(){
 async function refresh(){try{render(await api('/api/state'));}catch(error){$('notice').textContent=error.message;for(const id of ['start','stop','observe','get-voucher','get-tokens','access','alias','holder-check','same-token-race','restart-issuer','lose-replay-redis','recover-generation','test-retired'])$(id).disabled=true;}}
 $('selected').addEventListener('change',syncSelectedControls);
 $('filter-source').addEventListener('change',renderTimeline);
+$('show-details').addEventListener('change',renderTimeline);
 $('filter-category').addEventListener('change',renderTimeline);
 $('auto-scroll').addEventListener('change',()=>{autoScrollPaused=false;renderTimeline();});
 $('resume-scroll').addEventListener('click',()=>{autoScrollPaused=false;renderTimeline();});
 $('timeline-scroll').addEventListener('scroll',()=>{const b=$('timeline-scroll');if(!b)return;const atBottom=b.scrollHeight-b.scrollTop-b.clientHeight<=24;if($('auto-scroll').checked){autoScrollPaused=!atBottom;$('resume-scroll').hidden=!autoScrollPaused;}});
 $('start').addEventListener('click',()=>action({action:'start'}));$('stop').addEventListener('click',()=>action({action:'stop'}));$('observe').addEventListener('click',()=>action({action:'observe'}));
 $('get-voucher').addEventListener('click',()=>action({action:'get-voucher',client:selectedClient()}));
-$('get-tokens').addEventListener('click',()=>action({action:'get-tokens',client:selectedClient()}));
+$('get-tokens').addEventListener('click',()=>{const el=$('token-count');if(!el.reportValidity())return;action({action:'get-tokens',client:selectedClient(),count:Number(el.value)});});
 $('alias').addEventListener('click',()=>action({action:'alias',client:'A'}));$('access').addEventListener('click',()=>{if(!$('count').reportValidity())return;action({action:'access',client:selectedClient(),count:Number($('count').value)});});
 $('holder-check').addEventListener('click',()=>action({action:'holder-check'}));
 $('same-token-race').addEventListener('click',()=>action({action:'same-token-race',client:selectedClient()}));

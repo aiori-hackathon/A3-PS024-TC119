@@ -5,7 +5,7 @@ import type { Policy,GrantDescriptor,GrantAck,IssueRequest,IssueResponse,Prepare
 
 export type ClientState='ready'|'acquiring'|'usable'|'issuance-retry-available'|'expired'|'refused'|'resource-outcome-uncertain'|'disposed';
 export type VoucherState='NONE'|'PENDING_ADMISSION'|'AVAILABLE'|'BOUND_PENDING'|'USED'|'EXPIRED'|'RETIRED_GENERATION'|'TERMINAL_UNCERTAIN';
-export interface VoucherStatus {state:VoucherState;authorizedCount:number;expiresMs:number|null;expiredTestable:boolean}
+export interface VoucherStatus {state:VoucherState;authorizedCount:number;expiresMs:number|null;expiredTestable:boolean;availableCount?:number;pendingTokens?:number}
 export interface ClientStatus {state:ClientState;available:number;pending:boolean;expiresMs:number;quotaEndMs:number;voucherExpiresMs:number|null;tokenExpiriesMs:readonly number[];voucher:VoucherStatus}
 export interface RaceSlotOutcome {status:number|null;gateway:string|null;delivered:boolean;code:string;uncertain:boolean;resource:string|null}
 export interface RaceResult {a:RaceSlotOutcome;b:RaceSlotOutcome;remaining:number}
@@ -70,6 +70,8 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
   const vouchers:RetainedVoucher[]=[];
   let expiredRetainedVoucher:RetainedVoucher|undefined;
   let lastVoucherState:VoucherState='NONE';
+  let admissionPool:{requested:number;completed:number;expiresMs:number}|undefined;
+  let issuancePool:{requested:number;completed:number}|undefined;
   const maxRetainedVouchers=policy.rolling?policy.quota*(Math.ceil(policy.rolling.voucher_ttl_ms/policy.rolling.quota_period_ms)+1):policy.quota;
   function pruneVouchers(now:number){
     for(let i=vouchers.length-1;i>=0;i--){
@@ -102,7 +104,7 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
   }
   const snapshot=():Readonly<ClientStatus>=>{
     const now=Date.now(),active=wallet.filter(e=>now<(e.context?.expires_ms??policy.window_end_ms));
-    const v=computeVoucherStatus(now);
+    const v={...computeVoucherStatus(now),availableCount:vouchers.filter(x=>!x.used&&!x.terminal&&!x.boundOp?.terminal&&now<x.ack.expires_ms).length,pendingTokens:issuancePool?issuancePool.requested:0};
     return Object.freeze({state:!disposed&&now>=policy.window_end_ms?'expired':state,available:now<policy.window_end_ms?active.length:0,pending:!!pending||!!pendingVoucher||vouchers.some(x=>!!x.boundOp),expiresMs:active.length?Math.min(...active.map(e=>e.context?.expires_ms??policy.window_end_ms)):policy.window_end_ms,quotaEndMs:c.quotaBounds(policy,now)[1],voucherExpiresMs:v.expiresMs??pending?.ack?.expires_ms??null,tokenExpiriesMs:Object.freeze(active.map(e=>e.context?.expires_ms??policy.window_end_ms)),voucher:Object.freeze(v)});
   };
   function publish(next:ClientState){if(disposed&&next!=='disposed')return;state=next;try{config.onState?.(snapshot());}catch{/* UI observers cannot alter wallet authority. */}}
@@ -126,11 +128,10 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
     }
     return items;
   }
-  async function getVoucher(options:{admitVoucher:AdmitVoucher;count?:number}):Promise<{authorizedCount:number;expiresMs:number}>{
-    if(busy)throw new TokenForgeError('CLIENT_BUSY');live();
+  async function getVoucherInternal(options:{admitVoucher:AdmitVoucher;count?:number}):Promise<{authorizedCount:number;expiresMs:number}>{
+    live();
     const count=options.count??policy.quota;
     if(!Number.isInteger(count)||count<1||count>policy.quota)throw new TokenForgeError('INVALID_COUNT');
-    busy=true;
     try{
       if(pendingVoucher?.terminal&&policy.rolling&&pendingVoucher.descriptor.quota_epoch_id!==await c.quotaEpoch(policy,Date.now()))pendingVoucher=undefined;
       if(pendingVoucher?.terminal)throw new TokenForgeError('PENDING_OPERATION_REFUSED');
@@ -169,6 +170,52 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
         publish(pendingVoucher&&!pendingVoucher.terminal?'issuance-retry-available':wallet.length?'usable':state==='expired'?'expired':'refused');
         throw err;
       }
+      throw error;
+    }
+  }
+  async function getVoucher(options:{admitVoucher:AdmitVoucher;count?:number}){
+    if(busy)throw new TokenForgeError('CLIENT_BUSY');busy=true;
+    try{return await getVoucherInternal(options);}finally{busy=false;}
+  }
+  /** Admission pool: each independent voucher authorizes exactly one token. */
+  async function getVouchers(options:{admitVoucher:AdmitVoucher;count?:number}){
+    if(busy)throw new TokenForgeError('CLIENT_BUSY');live();
+    const count=options.count??policy.quota;
+    if(!Number.isInteger(count)||count<1||count>policy.quota)throw new TokenForgeError('INVALID_COUNT');
+    if(admissionPool&&admissionPool.requested!==count)throw new TokenForgeError('PENDING_COUNT_CHANGED');
+    admissionPool??={requested:count,completed:0,expiresMs:policy.window_end_ms};
+    busy=true;
+    try{
+      while(admissionPool.completed<count){
+        const ack=await getVoucherInternal({admitVoucher:options.admitVoucher,count:1});
+        admissionPool.completed++;admissionPool.expiresMs=Math.min(admissionPool.expiresMs,ack.expiresMs);
+      }
+      const result={authorizedCount:admissionPool.completed,expiresMs:admissionPool.expiresMs};
+      admissionPool=undefined;return result;
+    }catch(error){
+      if(error instanceof TokenForgeError&&error.retry==='none')admissionPool=undefined;
+      throw error;
+    }finally{busy=false;}
+  }
+  /** Exchange N single-token vouchers; completed exchanges survive a later failure. */
+  async function getIndividualTokens(options:{count?:number;allowExpiredTest?:boolean}={}){
+    if(busy)throw new TokenForgeError('CLIENT_BUSY');live();
+    const count=options.count??1;
+    if(!Number.isInteger(count)||count<1||count>policy.quota)throw new TokenForgeError('INVALID_COUNT');
+    if(issuancePool&&issuancePool.requested!==count)throw new TokenForgeError('PENDING_COUNT_CHANGED');
+    const eligible=vouchers.filter(v=>!v.used&&!v.terminal&&!v.boundOp?.terminal&&Date.now()<v.ack.expires_ms);
+    if(eligible.some(v=>v.ack.authorized_count!==1))throw new TokenForgeError('VOUCHER_MODE_CONFLICT');
+    if(!issuancePool&&eligible.length<count&&!(count===1&&!eligible.length&&expiredRetainedVoucher&&options.allowExpiredTest!==false))throw new TokenForgeError('INSUFFICIENT_VOUCHERS');
+    issuancePool??={requested:count,completed:0};busy=true;
+    try{
+      while(issuancePool.completed<count){
+        const issued=await getTokensInternal(options);
+        if(issued!==1)throw new TokenForgeError('VOUCHER_MODE_CONFLICT');
+        issuancePool.completed++;
+      }
+      const issued=issuancePool.completed;issuancePool=undefined;publish(wallet.length?'usable':'ready');return issued;
+    }catch(error){
+      if(error instanceof TokenForgeError&&error.retry==='none')issuancePool=undefined;
       throw error;
     }finally{busy=false;}
   }
@@ -453,7 +500,7 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
   // token bytes or holder keys; the unrelated signer is fresh and nonextractable.
   const checkHolderProof=()=>resourceAttempt(true);
   publish('ready');
-  return Object.freeze({get status(){return snapshot();},acquire,getVoucher,getTokens,readResource,checkHolderProof,raceSameToken,captureRetiredProbe,
-    dispose(){disposed=true;wallet=[];pending=undefined;pendingVoucher=undefined;vouchers.length=0;expiredRetainedVoucher=undefined;holderProbeEntry=undefined;lastSpentRedeemWire=null;publish('disposed');}});
+  return Object.freeze({get status(){return snapshot();},acquire,getVoucher,getVouchers,getTokens,getIndividualTokens,readResource,checkHolderProof,raceSameToken,captureRetiredProbe,
+    dispose(){disposed=true;admissionPool=undefined;issuancePool=undefined;wallet=[];pending=undefined;pendingVoucher=undefined;vouchers.length=0;expiredRetainedVoucher=undefined;holderProbeEntry=undefined;lastSpentRedeemWire=null;publish('disposed');}});
 }
 export type TokenForgeClient=Awaited<ReturnType<typeof createClient>>;

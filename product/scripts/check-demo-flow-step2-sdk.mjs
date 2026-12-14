@@ -37,7 +37,7 @@ const policy = {
     quota_anchor_ms: anchor,
     quota_period_ms: quotaPeriod,
     voucher_ttl_ms: 30000,
-    token_ttl_ms: 120000,
+    token_ttl_ms: 600000,
   },
   issuer_origin: 'https://issuer.localhost:8443',
   gateway_origin: 'https://gateway.localhost:8443',
@@ -506,6 +506,55 @@ const makeAck = async (desc, overrides = {}) => ({
     policyDigestFn: digestOf,
   }), /conflicting policy/);
   check('conflicting policy for same generation refuses in both adopted and pending states', stB.client === succB && !stPend.adopted);
+}
+
+
+// Individual voucher pool: unit authorization, selective issuance and exact retries.
+{
+  const state = { bindCalls: 0, signCalls: 0, seenOps: new Map() };
+  const standard = makeStandardHandlers(state);
+  const admitted = new Map();
+  let allocated = 0, admissionCalls = 0, dropAdmission = true, dropBind = true;
+  const admitVoucher = async desc => {
+    admissionCalls++;
+    assert.equal(desc.authorized_count, 1);
+    if (!admitted.has(desc.registration_id)) {
+      if (allocated >= policy.quota) throw new TokenForgeError('ADMISSION_DENIED');
+      admitted.set(desc.registration_id, await makeAck(desc)); allocated++;
+    }
+    if (allocated === 2 && dropAdmission) { dropAdmission = false; throw new TypeError('network reset'); }
+    return admitted.get(desc.registration_id);
+  };
+  await withFixture(async (url, init) => {
+    if (url.pathname === c.spec.routes_voucher_extension.bind_issue) {
+      assert.equal(c.decode('BindIssueRequest', Buffer.from(init.body)).blinded_requests_b64url.length, 1);
+    }
+    const response = await standard(url, init);
+    if (state.signCalls === 2 && url.pathname === c.spec.routes_voucher_extension.bind_issue && dropBind) {
+      dropBind = false; throw new TypeError('network reset');
+    }
+    return response;
+  }, async () => {
+    const client = await createClient({ policy });
+    await assert.rejects(() => client.getVouchers({ admitVoucher }), e => e.retry === 'same-issuance');
+    assert.equal(client.status.available, 0);
+    await client.getVouchers({ admitVoucher });
+    check('individual admission retry creates three unique unit vouchers, no tokens', allocated === 3 && admissionCalls === 4 && client.status.voucher.availableCount === 3 && client.status.available === 0);
+    await assert.rejects(() => client.getIndividualTokens({ count: 2 }), e => e.retry === 'same-issuance');
+    check('partial issuance retains first completed token and pending requested count', client.status.available === 1 && client.status.voucher.pendingTokens === 2);
+    await assert.rejects(() => client.getIndividualTokens({ count: 1 }), e => e.code === 'PENDING_COUNT_CHANGED');
+    await client.getIndividualTokens({ count: 2 });
+    check('unit issuance response-loss retry avoids duplicate signing and wallet entries', client.status.available === 2 && client.status.voucher.availableCount === 1 && state.signCalls === 2 && state.bindCalls === 3);
+    const before = state.bindCalls;
+    await assert.rejects(() => client.getIndividualTokens({ count: 2 }), e => e.code === 'INSUFFICIENT_VOUCHERS');
+    check('insufficient unit vouchers refuse before any exchange', before === state.bindCalls && client.status.available === 2);
+    await client.getIndividualTokens({ count: 1 });
+    check('one remaining voucher exchanges for exactly one token', client.status.available === 3 && client.status.voucher.availableCount === 0 && allocated === 3);
+    check('ten-minute token contexts retained independently of voucher expiry', client.status.tokenExpiriesMs.every(t => t > Date.now() + 590000 && t <= Date.now() + 600000));
+    await assert.rejects(() => client.getVouchers({ admitVoucher }), e => e.code === 'ADMISSION_DENIED');
+    check('repeat allowance refusal preserves the token wallet', client.status.available === 3 && allocated === 3);
+    client.dispose();
+  });
 }
 
 console.log(JSON.stringify({ suite: 'demo-flow-step2-sdk', checks, passed: true }));

@@ -12,6 +12,7 @@ export function validateAction(value){
   const keys=Object.keys(value).sort().join(',');
   if(['start','stop','observe','holder-check','kill-issuer','restart-issuer','lose-replay-redis','recover-generation'].includes(value.action)&&keys==='action')return value;
   if(['acquire','get-voucher','get-tokens','same-token-race','test-retired'].includes(value.action)&&keys==='action,client'&&labels.includes(value.client))return value;
+  if(value.action==='get-tokens'&&keys==='action,client,count'&&labels.includes(value.client)&&Number.isInteger(value.count)&&value.count>=1&&value.count<=100)return value;
   if(value.action==='alias'&&keys==='action,client'&&value.client==='A')return value;
   if(value.action==='access'&&keys==='action,client,count'&&labels.includes(value.client)&&Number.isInteger(value.count)&&value.count>=1&&value.count<=51)return value;
   throw new ControlError('INVALID_ACTION');
@@ -309,8 +310,9 @@ export class FiveClientController {
       const evt=result.accepted?'VOUCHER_ACQUIRED':result.reason==='DEPENDENCY_UNCERTAIN'&&result.retry==='none'?'TERMINAL_STORE_FAULT':result.admission_status===403||result.reason==='ADMISSION_DENIED'||result.reason==='PENDING_OPERATION_REFUSED'?'ALLOWANCE_REFUSED':result.reason==='EXPIRED'?'EXPIRED':'ISSUANCE_UNCERTAIN';
       this.event(action,label,evt);
     }else if(action==='get-tokens'){
-      const result=await this.call(index,'get-tokens');
-      const evt=result.accepted?'TOKENS_ISSUED':result.reason==='DEPENDENCY_UNCERTAIN'&&result.retry==='none'?'TERMINAL_STORE_FAULT':result.reason==='EXPIRED'?'EXPIRED':['ISSUANCE_CONFLICT','ADMISSION_DENIED','GENERATION_RETIRED','PENDING_OPERATION_REFUSED','NO_VOUCHER','VOUCHER_EXPIRED'].includes(result.reason)?'ISSUANCE_REFUSED':'ISSUANCE_UNCERTAIN';
+      if(input.count!==undefined&&input.count>this.policy.quota)throw new ControlError('INVALID_COUNT',400);
+      const result=await this.call(index,'get-tokens',input.count===undefined?{}:{count:input.count});
+      const evt=result.accepted?'TOKENS_ISSUED':result.reason==='DEPENDENCY_UNCERTAIN'&&result.retry==='none'?'TERMINAL_STORE_FAULT':result.reason==='EXPIRED'?'EXPIRED':['ISSUANCE_CONFLICT','ADMISSION_DENIED','GENERATION_RETIRED','PENDING_OPERATION_REFUSED','NO_VOUCHER','VOUCHER_EXPIRED','INSUFFICIENT_VOUCHERS','INVALID_COUNT','VOUCHER_MODE_CONFLICT'].includes(result.reason)?'ISSUANCE_REFUSED':'ISSUANCE_UNCERTAIN';
       this.event(action,label,evt);
     }else if(action==='acquire'){
       const result=await this.call(index,'acquire');

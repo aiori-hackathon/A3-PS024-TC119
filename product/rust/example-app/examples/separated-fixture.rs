@@ -118,7 +118,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     quota_anchor_ms: policy.window_start_ms,
                     quota_period_ms: 60000,
                     voucher_ttl_ms: 30000,
-                    token_ttl_ms: 120000,
+                    token_ttl_ms: 600000,
                 });
             }
             let (quota_start, quota_end) = p::anchor_bounds(&policy).map_err(|_| "clock policy")?;

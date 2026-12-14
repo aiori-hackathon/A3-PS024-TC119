@@ -1,0 +1,64 @@
+// Current individual-voucher UI acceptance, separate from immutable batch-era receipts.
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+import {FiveClientController} from './five-client-controller.mjs';
+import {createControlServer} from './serve-five-clients.mjs';
+import {verifyDemoFlowBuild,DEMO_FLOW_BIN_DIR} from './build-demo-flow.mjs';
+const require=createRequire(new URL('../web/package.json',import.meta.url));
+const {chromium}=require('playwright-core');
+await verifyDemoFlowBuild();
+const source=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
+const dir=new URL('../evidence/unit-vouchers-'+Date.now()+'/',import.meta.url);
+await mkdir(dir,{recursive:true});
+const report={schema:'tf-unit-vouchers-1',source,state:'INCONCLUSIVE',modes:[],failure:null};
+const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+try{
+  for(const issuerStorage of ['redis','sqlite']){
+    const ctrl=new FiveClientController({issuerStorage,binariesDir:DEMO_FLOW_BIN_DIR});
+    const srv=await createControlServer({controller:ctrl,issuerStorage,binariesDir:DEMO_FLOW_BIN_DIR,port:0,observeMs:0});
+    const page=await browser.newPage({viewport:{width:1440,height:900}});
+    page.setDefaultTimeout(45000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    const click=async(selector)=>{
+      await page.waitForFunction(s=>!document.querySelector(s).disabled,selector);
+      await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/action')&&r.request().method()==='POST'),page.waitForResponse(r=>r.url().endsWith('/api/state')),page.click(selector)]);
+      await ctrl.job;
+      await page.waitForFunction(()=>!document.getElementById('phase').textContent.includes('STARTING'));
+      if(ctrl.phase==='RUNNING')await page.waitForFunction(()=>!document.getElementById('get-voucher').disabled);
+    };
+    try{
+      await page.goto(srv.url);await click('#start');assert.equal(ctrl.phase,'RUNNING');
+      assert.equal(ctrl.runtime.seed.policy.rolling.token_ttl_ms,600000);
+      await page.selectOption('#selected','A');await click('#get-voucher');
+      let a=ctrl.snapshot().clients[0];assert.equal(a.available,0);assert.equal(a.voucher.availableCount,5);
+      assert.equal(a.voucher.state,'AVAILABLE');
+      const admissionEvents=ctrl.events.filter(e=>e.result==='voucher_registered');assert.equal(admissionEvents.length,5);
+      assert.equal(await page.locator('#events').textContent().then(t=>t.includes('Voucher registered')),false);
+      await page.check('#show-details');assert.ok((await page.locator('#events').textContent()).includes('Voucher registered'));
+      await page.uncheck('#show-details');
+      await page.fill('#token-count','1');await click('#get-tokens');
+      a=ctrl.snapshot().clients[0];assert.equal(a.available,1);assert.equal(a.voucher.availableCount,4);
+      assert.ok(a.token_expiries_ms[0]>Date.now()+580000);
+      await page.fill('#token-count','2');await click('#get-tokens');
+      a=ctrl.snapshot().clients[0];assert.equal(a.available,3);assert.equal(a.voucher.availableCount,2);
+      await page.fill('#token-count','3');await click('#get-tokens');
+      assert.equal(ctrl.snapshot().clients[0].available,3);assert.equal(ctrl.snapshot().clients[0].voucher.availableCount,2);
+      await page.fill('#count','1');await click('#access');
+      assert.equal(ctrl.snapshot().resource.body,'TokenForge protected research brief');
+      assert.equal(ctrl.snapshot().clients[0].available,2);
+      await click('#get-voucher');assert.equal(ctrl.last,'ALLOWANCE_REFUSED');
+      assert.equal(ctrl.snapshot().clients[0].available,2);assert.equal(ctrl.snapshot().clients[0].voucher.availableCount,2);
+      const before=await ctrl.runtime.observeNetwork();assert.equal(before.spends,1);assert.equal(before.origin_served,1);
+      await click('#holder-check');assert.equal(ctrl.holderCheck.state,'PASS');
+      await page.selectOption('#selected','B');await click('#same-token-race');assert.equal(ctrl.raceResult.state,'PASS');
+      assert.equal((await page.locator('#events').textContent()).includes('Rust issuer'),false);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);assert.deepEqual(errors,[]);
+      await page.screenshot({path:new URL(issuerStorage+'.png',dir).pathname.replace(/^\/([A-Za-z]:)/,'$1'),fullPage:true});
+      await click('#stop');assert.equal(ctrl.phase,'STOPPED');assert.equal(ctrl.cleanup.removed,true);
+      report.modes.push({backend:issuerStorage,state:'PASS',voucher_counts:[5,4,2],token_counts:[0,1,3],token_ttl_ms:600000,holder:'PASS',race:'PASS',cleanup:true});
+    }finally{await page.close();await srv.close();}
+  }
+  report.state='PASS';
+}catch(e){report.state='FAIL';report.failure=e instanceof assert.AssertionError?'assertion-failed':'execution-failed';throw e;}
+finally{await browser.close();await writeFile(new URL('report.json',dir),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({state:report.state,modes:report.modes.length,evidence:dir.pathname}));}

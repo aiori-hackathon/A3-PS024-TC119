@@ -266,7 +266,7 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
       nextPolicy = candInfo.policy;
       if (marker.phase !== 'ACTIVATED') {
         const remHorizon = nextPolicy.window_end_ms - Date.now();
-        if (remHorizon < 120000) throw Error('HORIZON_EXHAUSTED');
+        if (remHorizon < (nextPolicy.rolling?.token_ttl_ms??120000)) throw Error('HORIZON_EXHAUSTED');
       }
       alreadyStaged = await checkStaged(candDir);
     } else {
@@ -274,7 +274,7 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
         throw Error('RECOVERY_MARKER_MISMATCH');
       }
       const remHorizon = prevPolicy.window_end_ms - Date.now();
-      if (remHorizon < 120000) throw Error('HORIZON_EXHAUSTED');
+      if (remHorizon < (prevPolicy.rolling?.token_ttl_ms??120000)) throw Error('HORIZON_EXHAUSTED');
       if (faultInject === 'after-seed-select') throw Error('INJECTED_INTERRUPTION_AFTER_SEED_SELECT');
 
       // 1. Stop all old authority-serving processes (keep issuer-redis running in R).
