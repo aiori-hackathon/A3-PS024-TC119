@@ -1,6 +1,8 @@
 {
   "schema": "tf-demo-flow-contract-1",
-  "version": "TF-DEMO-FLOW-1.0.0",
+  "version": "TF-DEMO-FLOW-1.1.0",
+  "prior_unimplemented_version": "TF-DEMO-FLOW-1.0.0",
+  "revision_note": "2026-12-14 Step 1 follow-up corrections before Step 2: froze mixed batch_bound/voucher_unbound shared quota accounting and global ID uniqueness; separated retry:same-issuance transport failures from retry:none terminal store uncertainty (DEPENDENCY_UNCERTAIN); removed Lua atomicity inference on issuer-restart in favor of explicit pending_mutation/fault/anchor checks; added generation-specific candidate paths and atomic recovery-candidate.json resume rules; documented bearer voucher pre-bind scope and control-channel CSRF vs public/timeline redaction.",
   "status": "UNIMPLEMENTED_DESIGN_FREEZE",
   "design_document": "product/docs/DEMO_FLOW_DESIGN.md",
   "date": "2026-12-14",
@@ -14,7 +16,7 @@
     "mutates_holder_v2_golden_fixtures": false,
     "invalidates_step3_to_step6_receipts": false,
     "packaged_offline_kit_affected": false,
-    "extension_strategy": "Additive voucher-first extension (routes_voucher_extension v1 + explicit storage schema_version 3 / format_version 4) leaving GrantDescriptor, RegisterGrant, GrantAck, IssueRequest, Prepare*, Nonce*, ProofContext, RedeemRequest, RollingPolicy, TokenContext, and AdminCommand unchanged."
+    "extension_strategy": "Additive voucher-first extension (routes_voucher_extension v1 + explicit storage schema_version 3 / user_version 4 / redis format_version 4) leaving GrantDescriptor, RegisterGrant, GrantAck, IssueRequest, Prepare*, Nonce*, ProofContext, RedeemRequest, RollingPolicy, TokenContext, and AdminCommand unchanged."
   },
   "baseline_topology": {
     "primary_checkout_mode": "redis",
@@ -114,6 +116,45 @@
       "product/control/{index.html,control.js,control.css}"
     ]
   },
+  "mixed_mode_accounting_and_uniqueness": {
+    "shared_allocation_key": "(service_id, quota_epoch_id, admission_principal)",
+    "shared_between_modes": ["batch_bound", "voucher_unbound"],
+    "charge_at_registration_only": true,
+    "charge_at_bind_issue": 0,
+    "global_unique_indexes_across_modes": [
+      "registration_id (grants.registration_id / idx:reg:<id>)",
+      "grant_id (grants.grant_id / grant:<id>)",
+      "voucher_commitment (grants.voucher_commitment / idx:vcomm:<hex>)",
+      "operation_id (grants.operation_id + issuance_operations.operation_id / idx:op:<id>)"
+    ],
+    "endpoint_mode_enforcement": {
+      "/v2/private/register-grant": "creates batch_bound grants only; exact same-mode retry returns GrantAck; cross-mode/changed reuse returns 409 ISSUANCE_CONFLICT (or 400 INVALID_REQUEST on shape mismatch)",
+      "/v2/private/register-voucher": "creates voucher_unbound grants only (operation_id NULL/empty); exact same-mode retry returns VoucherAck; cross-mode/changed reuse returns 409 ISSUANCE_CONFLICT (or 400 INVALID_REQUEST on shape mismatch)",
+      "/v2/holder/issue": "requires grant.grant_mode == 'batch_bound'; refuses voucher_unbound with 409 ISSUANCE_CONFLICT",
+      "/v2/holder/bind-issue": "requires grant.grant_mode == 'voucher_unbound'; refuses batch_bound with 409 ISSUANCE_CONFLICT; verifies operation_id is globally unused before binding"
+    },
+    "corrupt_or_missing_mode_policy": "classified as ERR_STORAGE -> 503 DEPENDENCY_UNCERTAIN (retry: none) with terminal store fault latch"
+  },
+  "retry_and_error_classification": {
+    "preserve_wire_error_and_retry_across_app_and_sdk": true,
+    "never_widen_retry_none_to_same_issuance": true,
+    "retryable_same_issuance": [
+      "client transport/network drop before valid WireError decode (TRANSPORT_UNCERTAIN)",
+      "server 503 ISSUANCE_BUSY (retry: same-issuance)",
+      "server 202 ISSUANCE_PENDING (retry: same-issuance)",
+      "temporary issuer-only process outage where app cannot reach private issuer socket yet store remains healthy (issuer-restart)"
+    ],
+    "terminal_no_retry": [
+      "400 INVALID_REQUEST (retry: none)",
+      "403 ADMISSION_DENIED / ACCESS_DENIED / ALREADY_SPENT (retry: none)",
+      "409 ISSUANCE_CONFLICT (retry: none)",
+      "410 EXPIRED / GENERATION_RETIRED (retry: none)",
+      "503 DEPENDENCY_UNCERTAIN (retry: none — terminal store fault / pending_mutation / clock rollback)",
+      "503 BUSY (retry: none — private/gateway saturation)",
+      "502 RESOURCE_OUTCOME_UNCERTAIN (retry: none)",
+      "client 200 decode/signature verification failure (INVALID_RESPONSE / FINALIZATION_FAILED, retry: none)"
+    ]
+  },
   "voucher_state_machine": {
     "states": [
       "NONE",
@@ -123,20 +164,21 @@
       "USED",
       "EXPIRED",
       "RETIRED_GENERATION",
-      "UNCERTAIN"
+      "TERMINAL_UNCERTAIN"
     ],
     "transitions": {
       "NONE -> PENDING_ADMISSION": "getVoucher() prepares client CSPRNG 32-byte voucher secret + registration_id + sha256 commitment and sends VoucherDescriptor to /app/admit-voucher",
       "PENDING_ADMISSION -> AVAILABLE": "VoucherAck validated; server allocated quota (e.g. 5/5); 0 tokens and 0 gateway calls performed",
-      "PENDING_ADMISSION -> PENDING_ADMISSION": "TRANSPORT_UNCERTAIN or DEPENDENCY_UNCERTAIN preserves exact (registration_id, descriptor, voucher) for idempotent retry",
+      "PENDING_ADMISSION -> PENDING_ADMISSION": "TRANSPORT_UNCERTAIN or retry:same-issuance preserves exact (registration_id, descriptor, voucher) for idempotent retry",
+      "PENDING_ADMISSION -> TERMINAL_UNCERTAIN": "server returns 503 DEPENDENCY_UNCERTAIN (retry:none) or client receives invalid 200 payload; automatic retry forbidden",
       "PENDING_ADMISSION -> NONE": "known terminal 400/403 ADMISSION_DENIED leaves prior valid state intact without fabricating quota",
       "AVAILABLE -> BOUND_PENDING": "getTokens() runs /v2/holder/prepare x count, creates count P-256 keys & blinded requests, computes operation_id & batch_digest, and submits BindIssueRequest",
       "BOUND_PENDING -> USED": "BindIssueResponse validated and all tokens RSA-verified & finalized; tokens appended FIFO to wallet",
-      "BOUND_PENDING -> BOUND_PENDING": "ambiguous bind-issue failure preserves exact BindIssueRequest (operation_id, batch) for idempotent retry inside voucher deadline",
+      "BOUND_PENDING -> BOUND_PENDING": "TRANSPORT_UNCERTAIN or retry:same-issuance preserves exact BindIssueRequest (operation_id, batch) for idempotent retry inside voucher deadline",
+      "BOUND_PENDING -> TERMINAL_UNCERTAIN": "503 DEPENDENCY_UNCERTAIN (retry:none) or finalization/decode failure; automatic retry forbidden",
       "AVAILABLE -> EXPIRED": "authoritative deadline reached (local retains 1 bounded expired voucher record for optional server-side 410 verification without auto-deleting)",
       "EXPIRED -> EXPIRED": "explicit Get tokens test reaches /v2/holder/bind-issue and proves issuer refuses 410 EXPIRED with zero quota refund",
-      "AVAILABLE|EXPIRED|BOUND_PENDING -> RETIRED_GENERATION": "successor generation activates on Recover; old-gen vouchers are non-redeemable under successor with 0 refund",
-      "* -> UNCERTAIN": "internal finalization corruption or inconsistent server response marks local voucher terminal within current generation/epoch"
+      "AVAILABLE|EXPIRED|BOUND_PENDING -> RETIRED_GENERATION": "successor generation activates on Recover; old-gen vouchers are non-redeemable under successor with 0 refund"
     },
     "overlap_and_lazy_access_rules": {
       "preserve_old_tokens_on_new_voucher": true,
@@ -145,6 +187,11 @@
       "access_when_no_token_and_voucher_available": "execute getTokens() automatically then redeem one token; emit both phases on timeline",
       "access_when_no_token_and_no_available_voucher": "refuse locally with actionable NO_TOKEN / VOUCHER_EXPIRED; never auto-call Get voucher"
     }
+  },
+  "voucher_security_scope": {
+    "pre_bind_model": "bearer admission authorization until first BindIssueRequest binding",
+    "stolen_raw_voucher_before_bind": "NOT protected by post-issuance P-256 holder proof; thief holding raw voucher_b64url + VoucherDescriptor before deadline can bind their own batch",
+    "step2_voucher_holder_key_extension": "not requested for Step 2 (optional separate future design gate only)"
   },
   "controller_actions": {
     "loopback_and_csrf_only": true,
@@ -177,6 +224,8 @@
         "step": 4,
         "params": ["mode?: 'sigkill' | 'stop'"],
         "preserves": ["issuer-redis (R) or sqlite state (S)", "coordinator", "gateway-a", "gateway-b", "replay-redis", "origin", "quota_allocations"],
+        "requires_reattach_checks": ["pending_mutation absent", "faulted == 0", "anchor lineage/run_id/write_seq continuous", "original coordinator/replay authority valid"],
+        "on_marker_or_fault": "refuses issuer reattach (ISSUER_FAULTED_TERMINAL); healthy gateways continue redeeming existing valid tokens where authority permits",
         "prohibits": ["reactivate", "quota_reset", "clock_reset"]
       },
       {
@@ -191,12 +240,14 @@
         "step": 4,
         "params": [],
         "precondition": "controller phase REPLAY_LOST or FENCED",
+        "resumable_candidate_record": "/state/recovery-candidate.json ({ old_generation_id, candidate_generation_id, candidate_policy_digest, phase: 'PREPARED' | 'STAGED' | 'ACTIVATED' })",
+        "candidate_subpaths": "candidates/<candidate_generation_id>/{config,issuer-key,holder}",
         "sequence": [
           "kernel-confirmed stop of coordinator, a, b, issuer, origin, app, tls",
           "offline_retire_with_storage (acquires flock on all 5 control locks; preserves issuer-redis/sqlite intact)",
-          "prepare-successor (same service_id, same rolling anchor/period/horizon, fresh issuer/context/nonce keys, idempotent multi-recovery staging)",
-          "offline_successor_with_storage (stages G_next inside continuous issuer store)",
-          "clean stale unix sockets only -> restart replay-redis if needed -> start G_next roles -> activate coordinator",
+          "inspect /state/recovery-candidate.json and ledger.current_generation: if already STAGED for this recovery, reuse exact candidate_generation_id; never regenerate/overwrite committed candidate; refuse on ambiguity",
+          "prepare-successor into candidates/<candidate_generation_id>/ (same service_id, same rolling anchor/period/horizon, fresh issuer/context/nonce keys) + offline_successor_with_storage + update recovery-candidate.json to STAGED",
+          "clean stale unix sockets only (never delete candidate dirs or /state) -> restart replay-redis if needed -> start G_next roles mounting candidates/<candidate_generation_id>/ -> activate coordinator -> mark ACTIVATED",
           "sync client actors to G_next policy (retiring G_prev tokens and unbound G_prev vouchers with 0 refund)"
         ],
         "supports_backends": ["redis", "sqlite"]
@@ -227,7 +278,8 @@
     "tracks_dropped_count": true,
     "schema_service": "tf-demo-event-1",
     "sources": ["client:A", "client:B", "client:C", "client:D", "client:E", "issuer", "a", "b", "origin", "coordinator", "controller"],
-    "forbidden_log_fields": [
+    "control_channel_csrf_distinction": "serve-five-clients.mjs transmits session csrf inside the authenticated private /api/state and SSE snapshot so the operator browser can send X-TokenForge-CSRF; CSRF values, cookies, login codes, and secrets are strictly forbidden from #events timeline rows, stderr logs, screenshots, diagnostic exports, and public receipts",
+    "forbidden_timeline_and_export_fields": [
       "voucher_b64url",
       "voucher_commitment",
       "token_b64url",
@@ -237,7 +289,7 @@
       "holder_key_spki_b64url",
       "private_keys",
       "session_cookies",
-      "csrf_tokens",
+      "csrf_tokens_in_events_or_exports",
       "login_codes",
       "admission_principal",
       "raw_http_bodies",
@@ -279,14 +331,19 @@
     "ACC-08",
     "ACC-09",
     "ACC-10",
+    "ACC-10b",
     "ACC-11",
-    "ACC-12"
+    "ACC-11b",
+    "ACC-12",
+    "ACC-13",
+    "ACC-14",
+    "ACC-15"
   ],
   "implementation_steps_plan": {
-    "step_1": "Design and contract freeze only (current step)",
-    "step_2": "Implement Get voucher / Get tokens / Access resource and independent states across protocol, Rust issuer/app, TS SDK, runtime, controller, and Step 2 UI",
+    "step_1": "Design and contract freeze only (current step + follow-up)",
+    "step_2": "Implement Get voucher / Get tokens / Access resource, mixed-mode accounting/uniqueness, error/retry preservation, and independent states across protocol, Rust issuer/app, TS SDK, runtime, controller, and Step 2 UI",
     "step_3": "Expose repeatable holder protection and cross-gateway same-token concurrent double-spend race with Nginx slot routing and Step 3 UI controls",
-    "step_4": "Expose controlled issuer restart and replay-Redis-loss / kernel-locked coordinated recovery across both R and S modes with Step 4 UI controls",
+    "step_4": "Expose controlled issuer restart (with pending_mutation/fault refusal) and replay-Redis-loss / kernel-locked resumable candidate recovery across both R and S modes with Step 4 UI controls",
     "step_5": "Unify detailed shared timeline, safe local demo refs, source/client/outcome filters, autoscroll toggle, and independent quota/voucher/token/origin counters",
     "step_6": "Focused release build verification, R & S headless browser/UI acceptance, before/after visual review, and updated presenter instructions"
   }
