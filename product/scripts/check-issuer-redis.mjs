@@ -20,13 +20,13 @@ const fixturesDir = fileURLToPath(new URL('../fixtures', import.meta.url));
 const containers = [];
 let volumeCreated = false;
 
-async function startRedis(name, socketSubdir, extraArgs = ['--maxmemory-policy', 'noeviction']) {
+async function startRedis(name, socketSubdir, extraArgs = ['--maxmemory-policy', 'noeviction'], memBytes = 33554432) {
   const args = [
     ...context, 'run', '--rm', '--name', name, '--pull=never', '--network=none', '--read-only', '--user', '0',
     '--tmpfs', '/tmp:rw,nosuid,size=32m',
     '--mount', `type=volume,source=${volume},target=/shared`,
     '--entrypoint', 'sh', redisImage, '-euc',
-    `mkdir -p /shared/${socketSubdir} && chmod 700 /shared/${socketSubdir} && exec redis-server --port 0 --unixsocket /shared/${socketSubdir}/redis.sock --unixsocketperm 600 --save "" --appendonly no --maxmemory 33554432 ${extraArgs.join(' ')} --protected-mode yes --loglevel notice --databases 1`
+    `mkdir -p /shared/${socketSubdir} && chmod 700 /shared/${socketSubdir} && exec redis-server --port 0 --unixsocket /shared/${socketSubdir}/redis.sock --unixsocketperm 600 --save "" --appendonly no --maxmemory ${memBytes} ${extraArgs.join(' ')} --protected-mode yes --loglevel notice --databases 1`
   ];
   const child = spawn('docker', args, { stdio: ['ignore', 'pipe', 'pipe'] });
   containers.push(name);
@@ -77,13 +77,15 @@ try {
   await docker('volume', 'create', volume);
   volumeCreated = true;
 
-  // 1. Primary valid Redis + bad-eviction Redis
+  // 1. Primary valid Redis + bad-eviction Redis + bounded 2 MiB noeviction OOM Redis
   await startRedis(`${prefix}-main`, 'main');
   await startRedis(`${prefix}-bad`, 'bad', ['--maxmemory-policy', 'allkeys-lru']);
+  await startRedis(`${prefix}-oom`, 'oom', ['--maxmemory-policy', 'noeviction'], 2097152);
 
   await runCargoTest({
     TOKENFORGE_ISSUER_REDIS_SOCKET: '/shared/main/redis.sock',
     TOKENFORGE_ISSUER_REDIS_BAD_SOCKET: '/shared/bad/redis.sock',
+    TOKENFORGE_ISSUER_REDIS_OOM_SOCKET: '/shared/oom/redis.sock',
     TOKENFORGE_ISSUER_REDIS_PHASE: 'create',
     TOKENFORGE_ISSUER_REDIS_RESTART_DIR: '/shared/restart-state',
   }, ['--features', 'fault-injection', '--test', 'redis_store', '--', '--ignored', '--test-threads=1', '--nocapture']);

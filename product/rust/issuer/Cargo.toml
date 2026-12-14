@@ -18,6 +18,14 @@ required-features = ["fault-injection"]
 name = "recovery-harness"
 required-features = ["fault-injection"]
 
+[[example]]
+name = "step4-fault-worker"
+required-features = ["fault-injection"]
+
+[[example]]
+name = "step4-redis-harness"
+required-features = ["fault-injection"]
+
 [dev-dependencies]
 tokenforge-gateway = { path = "../gateway" }
 
