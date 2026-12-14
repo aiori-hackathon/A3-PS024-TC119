@@ -2505,3 +2505,10 @@ and unstarted Step 4 (`RED-01..RED-16`) / Step 5 (`--release` benchmarks).
     preserved one earlier pre-PASS inconclusive run (`product/evidence/issuer-redis-step6-1a273afeed7/report.json`).
 - **Remaining manual/deferred work:** Krish's live 6-minute rehearsal (`human_rehearsal_completed: false`),
   physical network-disconnected laptop verification, `main` merge, offline bundle refresh, and slide/video media.
+
+## 2026-12-14 -- Demo-Flow Upgrade Step 1: Design & Contract Freeze
+
+- **Design & contract deliverables added (no runtime, SDK, frontend, container, benchmark, or media edits):**
+  - Added [DEMO_FLOW_DESIGN.md](docs/DEMO_FLOW_DESIGN.md) covering the verified architecture/source map, voucher-first flow, exact state machines, accounting/retry/rollover/overlap tables, cross-gateway race routing, issuer-only restart, replay-Redis-loss coordinated recovery (`R` & `S` parity), shared timeline & redaction rules, theme-preserving dark-blue `#071321` wireframe/diff, isolated build-pinning strategy (`demo-flow/release`), finite `ACC-01..ACC-12` matrix, and Steps 2-6 plan.
+  - Added [demo-flow-1.json](contracts/demo-flow-1.json) (`TF-DEMO-FLOW-1.0.0`, status `UNIMPLEMENTED_DESIGN_FREEZE`) specifying additive wire extensions, state transitions, controller actions, and visual/verification gates without modifying `holder-v2.json` or historical receipts.
+- **Offline verification after Step 1 edits:** JSON schema/syntax parse, relative markdown link verification, `check-five-control.mjs`, `check-five-compose.mjs`, preserved Step 3-6 receipt verifiers, and `git diff --check` (all Step 2-6 runtime/UI behaviors explicitly recorded as unimplemented design scope).

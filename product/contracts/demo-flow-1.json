@@ -1,0 +1,293 @@
+{
+  "schema": "tf-demo-flow-contract-1",
+  "version": "TF-DEMO-FLOW-1.0.0",
+  "status": "UNIMPLEMENTED_DESIGN_FREEZE",
+  "design_document": "product/docs/DEMO_FLOW_DESIGN.md",
+  "date": "2026-12-14",
+  "companion_contracts": {
+    "public_wire_base": "TF-HOLDER-2.0.0",
+    "private_lifecycle": "TF-LIFECYCLE-2G-1",
+    "issuer_storage": "TF-ISSUER-REDIS-STORE-1.1.0"
+  },
+  "historical_compatibility_policy": {
+    "mutates_legacy_holder_v2_messages": false,
+    "mutates_holder_v2_golden_fixtures": false,
+    "invalidates_step3_to_step6_receipts": false,
+    "packaged_offline_kit_affected": false,
+    "extension_strategy": "Additive voucher-first extension (routes_voucher_extension v1 + explicit storage schema_version 3 / format_version 4) leaving GrantDescriptor, RegisterGrant, GrantAck, IssueRequest, Prepare*, Nonce*, ProofContext, RedeemRequest, RollingPolicy, TokenContext, and AdminCommand unchanged."
+  },
+  "baseline_topology": {
+    "primary_checkout_mode": "redis",
+    "primary_compose_roles": 15,
+    "explicit_alternative_mode": "sqlite",
+    "alternative_compose_roles": 14,
+    "client_containers": ["client-a", "client-b", "client-c", "client-d", "client-e"],
+    "shared_egress_proxy": "proxy",
+    "gateway_containers": ["a", "b"],
+    "distinct_redis_stores": {
+      "issuer_store": {
+        "container_role": "issuer-redis",
+        "mode": "R only",
+        "owns": ["epochs", "generations", "authority", "allocations", "grants", "issuance_operations"]
+      },
+      "replay_store": {
+        "container_role": "redis",
+        "mode": "R and S",
+        "owns": ["coordinator guard lease", "gateway spend NX markers"]
+      }
+    },
+    "arc_omitted_from_new_demo": true
+  },
+  "clocks": {
+    "quota_period_ms": 60000,
+    "quota_tokens_per_period": 5,
+    "voucher_ttl_ms": 30000,
+    "token_ttl_ms": 120000,
+    "generation_horizon_ms": 3600000,
+    "nonce_ttl_ms": 30000,
+    "lease_horizon_ms": 1500,
+    "independent_enforcement": true,
+    "voucher_expiry_refunds_quota": false
+  },
+  "wire_extension_plan": {
+    "new_domains": {
+      "voucher_descriptor": "tf-holder-2:voucher-descriptor:v1",
+      "bind_operation": "tf-holder-2:bind-operation:v1"
+    },
+    "new_routes": {
+      "app_admit_voucher": "POST /app/admit-voucher",
+      "issuer_private_register_voucher": "POST /v2/private/register-voucher",
+      "issuer_public_bind_issue": "POST /v2/holder/bind-issue"
+    },
+    "unchanged_gateway_routes": [
+      "GET /v2/holder/config",
+      "POST /v2/holder/prepare",
+      "POST /v2/holder/nonce",
+      "POST /v2/holder/redeem"
+    ],
+    "new_messages": {
+      "VoucherDescriptor": {
+        "fields": [
+          "profile",
+          "version",
+          "registration_id",
+          "service_id",
+          "generation_id",
+          "quota_epoch_id",
+          "policy_digest",
+          "issuer_key_id",
+          "suite",
+          "authorized_count",
+          "voucher_commitment"
+        ],
+        "prohibits": ["operation_id", "batch_digest", "blinded_requests_b64url", "holder_key_spki_b64url", "voucher_b64url"]
+      },
+      "RegisterVoucher": {
+        "fields": ["profile", "admission_principal", "descriptor"]
+      },
+      "VoucherAck": {
+        "fields": ["profile", "registration_id", "grant_id", "policy_digest", "descriptor_digest", "authorized_count", "expires_ms"]
+      },
+      "BindIssueRequest": {
+        "fields": ["profile", "grant_id", "operation_id", "descriptor", "voucher_b64url", "batch_digest", "blinded_requests_b64url"]
+      },
+      "BindIssueResponse": {
+        "fields": ["profile", "grant_id", "operation_id", "policy_digest", "descriptor_digest", "batch_digest", "responses_b64url"]
+      }
+    },
+    "storage_schema_bump": {
+      "sqlite_base_schema_version": 3,
+      "sqlite_separated_user_version": 4,
+      "redis_format_version": 4,
+      "cross_version_silent_open": "forbidden"
+    },
+    "consumers_requiring_update_in_steps_2_to_6": [
+      "product/contracts/holder-v2.json",
+      "product/scripts/generate-contract-schema.py",
+      "product/contracts/holder-v2.schema.json",
+      "product/rust/protocol/src/{models.rs,lib.rs,validation.rs,demo_events.rs}",
+      "product/web/src/{models.ts,protocol.ts,sdk.ts}",
+      "product/rust/issuer/src/{schema.sql,storage.rs,ledger.rs,redis_store.rs,signer.rs,server.rs,lua/*.lua}",
+      "product/rust/example-app/src/{server.rs,examples/separated-fixture.rs}",
+      "product/deploy/nginx-separated.conf",
+      "product/scripts/{egress-network.mjs,egress-client.mjs,demo-events.mjs,five-client-runtime.mjs,five-client-controller.mjs,serve-five-clients.mjs}",
+      "product/control/{index.html,control.js,control.css}"
+    ]
+  },
+  "voucher_state_machine": {
+    "states": [
+      "NONE",
+      "PENDING_ADMISSION",
+      "AVAILABLE",
+      "BOUND_PENDING",
+      "USED",
+      "EXPIRED",
+      "RETIRED_GENERATION",
+      "UNCERTAIN"
+    ],
+    "transitions": {
+      "NONE -> PENDING_ADMISSION": "getVoucher() prepares client CSPRNG 32-byte voucher secret + registration_id + sha256 commitment and sends VoucherDescriptor to /app/admit-voucher",
+      "PENDING_ADMISSION -> AVAILABLE": "VoucherAck validated; server allocated quota (e.g. 5/5); 0 tokens and 0 gateway calls performed",
+      "PENDING_ADMISSION -> PENDING_ADMISSION": "TRANSPORT_UNCERTAIN or DEPENDENCY_UNCERTAIN preserves exact (registration_id, descriptor, voucher) for idempotent retry",
+      "PENDING_ADMISSION -> NONE": "known terminal 400/403 ADMISSION_DENIED leaves prior valid state intact without fabricating quota",
+      "AVAILABLE -> BOUND_PENDING": "getTokens() runs /v2/holder/prepare x count, creates count P-256 keys & blinded requests, computes operation_id & batch_digest, and submits BindIssueRequest",
+      "BOUND_PENDING -> USED": "BindIssueResponse validated and all tokens RSA-verified & finalized; tokens appended FIFO to wallet",
+      "BOUND_PENDING -> BOUND_PENDING": "ambiguous bind-issue failure preserves exact BindIssueRequest (operation_id, batch) for idempotent retry inside voucher deadline",
+      "AVAILABLE -> EXPIRED": "authoritative deadline reached (local retains 1 bounded expired voucher record for optional server-side 410 verification without auto-deleting)",
+      "EXPIRED -> EXPIRED": "explicit Get tokens test reaches /v2/holder/bind-issue and proves issuer refuses 410 EXPIRED with zero quota refund",
+      "AVAILABLE|EXPIRED|BOUND_PENDING -> RETIRED_GENERATION": "successor generation activates on Recover; old-gen vouchers are non-redeemable under successor with 0 refund",
+      "* -> UNCERTAIN": "internal finalization corruption or inconsistent server response marks local voucher terminal within current generation/epoch"
+    },
+    "overlap_and_lazy_access_rules": {
+      "preserve_old_tokens_on_new_voucher": true,
+      "wallet_selection_order": "earliest-expiring valid token first (FIFO across batches)",
+      "access_when_token_exists": "redeem FIFO token directly with fresh nonce + holder proof",
+      "access_when_no_token_and_voucher_available": "execute getTokens() automatically then redeem one token; emit both phases on timeline",
+      "access_when_no_token_and_no_available_voucher": "refuse locally with actionable NO_TOKEN / VOUCHER_EXPIRED; never auto-call Get voucher"
+    }
+  },
+  "controller_actions": {
+    "loopback_and_csrf_only": true,
+    "arbitrary_shell_or_urls_forbidden": true,
+    "normal_actions": [
+      { "action": "start", "params": [] },
+      { "action": "stop", "params": [] },
+      { "action": "observe", "params": [] },
+      { "action": "get-voucher", "params": ["client: A..E"] },
+      { "action": "get-tokens", "params": ["client: A..E", "allowExpiredTest?: boolean"] },
+      { "action": "access", "params": ["client: A..E", "count: 1..51"] },
+      { "action": "alias", "params": ["client: A"] }
+    ],
+    "controlled_demo_actions": [
+      {
+        "action": "holder-check",
+        "step": 3,
+        "params": [],
+        "requires": "PASS iff probe is refused with +0 origin_arrivals/+0 origin_served/+0 spends AND same surviving token owner succeeds with +1/+1/+1"
+      },
+      {
+        "action": "same-token-race",
+        "step": 3,
+        "params": ["client: A..E"],
+        "routing": "two concurrent RedeemRequests for the same valid token dispatched via TLS 1.3 ingress ports 8444 (gateway-a) and 8445 (gateway-b)",
+        "requires": "both actual gateway containers executed (headers a and b); spends +1; 1 replay refusal (403 ALREADY_SPENT); winner is 200 OK (+1/+1) OR explicit 502 RESOURCE_OUTCOME_UNCERTAIN if origin failed post-claim"
+      },
+      {
+        "action": "issuer-restart",
+        "step": 4,
+        "params": ["mode?: 'sigkill' | 'stop'"],
+        "preserves": ["issuer-redis (R) or sqlite state (S)", "coordinator", "gateway-a", "gateway-b", "replay-redis", "origin", "quota_allocations"],
+        "prohibits": ["reactivate", "quota_reset", "clock_reset"]
+      },
+      {
+        "action": "loss-replay-redis",
+        "step": 4,
+        "params": [],
+        "target": "replay redis container only (never issuer-redis)",
+        "expected": "coordinator detects run_id/guard loss -> authority CLOSED -> old tokens + new nonces refused"
+      },
+      {
+        "action": "recover-generation",
+        "step": 4,
+        "params": [],
+        "precondition": "controller phase REPLAY_LOST or FENCED",
+        "sequence": [
+          "kernel-confirmed stop of coordinator, a, b, issuer, origin, app, tls",
+          "offline_retire_with_storage (acquires flock on all 5 control locks; preserves issuer-redis/sqlite intact)",
+          "prepare-successor (same service_id, same rolling anchor/period/horizon, fresh issuer/context/nonce keys, idempotent multi-recovery staging)",
+          "offline_successor_with_storage (stages G_next inside continuous issuer store)",
+          "clean stale unix sockets only -> restart replay-redis if needed -> start G_next roles -> activate coordinator",
+          "sync client actors to G_next policy (retiring G_prev tokens and unbound G_prev vouchers with 0 refund)"
+        ],
+        "supports_backends": ["redis", "sqlite"]
+      },
+      {
+        "action": "test-retired-token",
+        "step": 4,
+        "params": ["client: A..E"],
+        "purpose": "demonstrate retained pre-recovery G_prev token fails against recovered G_next gateway even with a fresh nonce request (+0 arrivals/+0 spends)"
+      }
+    ],
+    "controller_phases": [
+      "IDLE",
+      "STARTING",
+      "RUNNING",
+      "REPLAY_LOST",
+      "RECOVERING",
+      "FENCED",
+      "EXPIRED",
+      "FENCING",
+      "STOPPED",
+      "UNCERTAIN"
+    ]
+  },
+  "timeline_and_privacy": {
+    "single_unified_timeline": true,
+    "ring_buffer_max": 200,
+    "tracks_dropped_count": true,
+    "schema_service": "tf-demo-event-1",
+    "sources": ["client:A", "client:B", "client:C", "client:D", "client:E", "issuer", "a", "b", "origin", "coordinator", "controller"],
+    "forbidden_log_fields": [
+      "voucher_b64url",
+      "voucher_commitment",
+      "token_b64url",
+      "token_hash",
+      "blinded_requests_b64url",
+      "responses_b64url",
+      "holder_key_spki_b64url",
+      "private_keys",
+      "session_cookies",
+      "csrf_tokens",
+      "login_codes",
+      "admission_principal",
+      "raw_http_bodies",
+      "cross_party_tracking_id"
+    ],
+    "step5_ui_controls": ["filter_source_or_client", "filter_outcome_or_demo", "autoscroll_toggle"]
+  },
+  "ui_design_baseline": {
+    "preserve_palette_tokens": {
+      "background": "#071321",
+      "surface": "#0e2033",
+      "surface_border": "#254059",
+      "text_primary": "#ecf4ff",
+      "text_muted": "#9eb3cb",
+      "brand": "#63e4cb",
+      "primary_btn_bg": "#66e3ca",
+      "primary_btn_fg": "#062525",
+      "secondary_btn_bg": "#183149",
+      "secondary_btn_border": "#345370",
+      "notice": "#ffd486"
+    },
+    "preserve_sse_edit_stability": true,
+    "implementation_visual_gates_for_steps_2_to_6": [
+      "capture before screenshot at 1440x900 laptop viewport prior to visual edits",
+      "capture after screenshots for running, voucher-available, voucher-expired, token-wallet, refusal, holder/race, and replay-loss/recovered states",
+      "verify zero overflow/clipping, non-color status badges, focus/number-input stability under SSE, filter & autoscroll interactions",
+      "revert unnecessary visual changes that reduce readability or consistency",
+      "manual Krish laptop acceptance stays explicitly required (human_approval_claimed: false)"
+    ]
+  },
+  "acceptance_matrix_ids": [
+    "ACC-01",
+    "ACC-02",
+    "ACC-03",
+    "ACC-04",
+    "ACC-05",
+    "ACC-06",
+    "ACC-07",
+    "ACC-08",
+    "ACC-09",
+    "ACC-10",
+    "ACC-11",
+    "ACC-12"
+  ],
+  "implementation_steps_plan": {
+    "step_1": "Design and contract freeze only (current step)",
+    "step_2": "Implement Get voucher / Get tokens / Access resource and independent states across protocol, Rust issuer/app, TS SDK, runtime, controller, and Step 2 UI",
+    "step_3": "Expose repeatable holder protection and cross-gateway same-token concurrent double-spend race with Nginx slot routing and Step 3 UI controls",
+    "step_4": "Expose controlled issuer restart and replay-Redis-loss / kernel-locked coordinated recovery across both R and S modes with Step 4 UI controls",
+    "step_5": "Unify detailed shared timeline, safe local demo refs, source/client/outcome filters, autoscroll toggle, and independent quota/voucher/token/origin counters",
+    "step_6": "Focused release build verification, R & S headless browser/UI acceptance, before/after visual review, and updated presenter instructions"
+  }
+}
