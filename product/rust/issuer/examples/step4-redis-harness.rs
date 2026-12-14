@@ -723,14 +723,17 @@ mod local {
                         let sock = self.root.join("private/admission.sock");
                         let res = if drop_now {
                             let mut s = UnixStream::connect(&sock).unwrap();
+                            s.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
                             write!(
                                 s,
                                 "POST {path} HTTP/1.1\r\nHost: issuer-admission.local\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                                 body.len()
                             ).unwrap();
                             s.flush().unwrap();
+                            // Wait for server response start without reading status or GrantAck body, then drop socket.
+                            let mut first_byte = [0u8; 1];
+                            let _ = s.read(&mut first_byte);
                             drop(s);
-                            std::thread::sleep(Duration::from_millis(80));
                             HttpResult {
                                 status: 0,
                                 body: vec![],
