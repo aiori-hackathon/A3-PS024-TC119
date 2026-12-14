@@ -2,6 +2,8 @@
 
 This guide is the canonical click-by-click runbook for the five-client holder-bound TokenForge demo (`A`–`E` -> shared proxy -> TLS -> Rust Gateways `A`/`B` -> protected origin + separate Rust issuer + storage).
 
+Current log and recovery controls: [Demo controls](DEMO_CONTROLS.md).
+
 Current wallet policy: [Individual vouchers and selective issuance](INDIVIDUAL_VOUCHERS.md). Each voucher authorizes one token. Set **Tokens wanted** before issuance (default 1). Historical batch-era receipts retain their original scope.
 
 ## 1. Prerequisites & Startup
@@ -60,7 +62,7 @@ Current wallet policy: [Individual vouchers and selective issuance](INDIVIDUAL_V
    - **Say:** *"Client A’s quota is already exhausted for this period, while Client D independently receives its own five-token allowance."*
    - **Proves:** Per-principal quota isolation behind the shared proxy.
 
-6. **Holder-bound theft protection:**
+6. **Holder-bound theft protection (Client D attempts, Client E owns):**
    - **Click:** **`Run holder protection`** (runs on `Client E`).
    - **Observe:** `PASS · Thief refused -> Owner accepted` (`Unrelated key: REFUSED_WITHOUT_SPEND` with `+0` arrivals/spends; `Owner: DELIVERED` with `+1/+1`).
    - **Say:** *"An attacker with a copied token but the wrong private key is refused without spending the token; the real owner still succeeds."*
