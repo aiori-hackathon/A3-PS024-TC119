@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes, webcrypto } from 'node:crypto';
 import { publicVerif, TokenChallenge, TOKEN_TYPES } from '../web/node_modules/@cloudflare/privacypass-ts/lib/src/index.js';
 import { createClient, TokenForgeError } from '../web/src/sdk.ts';
+import { adoptSuccessorTransition } from './egress-client.mjs';
 import * as c from '../web/src/protocol.ts';
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
@@ -432,6 +433,79 @@ const makeAck = async (desc, overrides = {}) => ({
       globalThis.fetch = origFetch;
     }
   });
+}
+
+// 5. Step 4 final follow-up: real adoptSuccessorTransition commit-after-success & retry safety
+{
+  const g1 = { ...policy, generation_id: '1'.repeat(32) };
+  const g2 = { ...policy, generation_id: '2'.repeat(32) };
+  const mkClient = (tag, available = 0) => ({
+    tag,
+    disposed: false,
+    status: { available },
+    dispose() { this.disposed = true; },
+    captureRetiredProbe() { return { tag, hasSpentToken: false, hasUnspentToken: available > 0, hasVoucher: false }; },
+  });
+  const digestOf = async p => c.policyDigest(p);
+
+  // 5a. Fail login once inside adoption -> retry initializes successor cleanly, old client disposed, single retired probe
+  const oldC = mkClient('old-g1', 2);
+  const stA = { ca: 'ca1', policy: g1, client: oldC, configured: true, adopted: true, adoptedPolicyDigest: await digestOf(g1), adoptionPending: null, lastCapturedGenerationId: null, retiredProbes: [] };
+  let loginCalls = 0, createCalls = 0;
+  const succA = mkClient('new-g2-a', 0);
+  await assert.rejects(() => adoptSuccessorTransition(stA, { ca: 'ca2', code: 'code-a', policy: g2 }, {
+    loginFn: async () => { loginCalls++; if (loginCalls === 1) throw Error('login network drop'); },
+    createClientFn: async () => { createCalls++; return succA; },
+    policyDigestFn: digestOf,
+  }), /login network drop/);
+  check('failed login leaves old client disposed and adopted=false', oldC.disposed && stA.client === null && !stA.configured && !stA.adopted && stA.retiredProbes.length === 1);
+  const rA2 = await adoptSuccessorTransition(stA, { ca: 'ca2', code: 'code-a', policy: g2 }, {
+    loginFn: async () => { loginCalls++; },
+    createClientFn: async () => { createCalls++; return succA; },
+    policyDigestFn: digestOf,
+  });
+  check('retry after failed login succeeds with new client and no duplicate probe', rA2.adopted && !rA2.already_adopted && rA2.ready && stA.client === succA && stA.adopted && stA.retiredProbes.length === 1 && loginCalls === 2 && createCalls === 1);
+
+  // 5b. Fail createClient once after login -> retry skips/completes without losing state or duplicating retired probe
+  const oldB = mkClient('old-g1-b', 1);
+  const stB = { ca: 'ca1', policy: g1, client: oldB, configured: true, adopted: true, adoptedPolicyDigest: await digestOf(g1), adoptionPending: null, lastCapturedGenerationId: null, retiredProbes: [] };
+  let lB = 0, cB = 0;
+  const succB = mkClient('new-g2-b', 5);
+  await assert.rejects(() => adoptSuccessorTransition(stB, { ca: 'ca2', code: 'code-b', policy: g2 }, {
+    loginFn: async () => { lB++; },
+    createClientFn: async () => { cB++; if (cB === 1) throw Error('config fetch failed'); return succB; },
+    policyDigestFn: digestOf,
+  }), /config fetch failed/);
+  check('failed createClient keeps adopted=false and pending logged_in=true', !stB.adopted && !stB.configured && stB.client === null && stB.adoptionPending?.logged_in === true && stB.retiredProbes.length === 1);
+  const rB2 = await adoptSuccessorTransition(stB, { ca: 'ca2', code: 'code-b', policy: g2 }, {
+    loginFn: async () => { lB++; },
+    createClientFn: async () => { cB++; return succB; },
+    policyDigestFn: digestOf,
+  });
+  check('retry after failed createClient initializes usable client cleanly', rB2.adopted && !rB2.already_adopted && rB2.ready && stB.client === succB && stB.adopted && lB === 1 && cB === 2 && stB.retiredProbes.length === 1);
+
+  // 5c. Repeated identical adoption preserves wallet & performs no extra login/createClient
+  const rB3 = await adoptSuccessorTransition(stB, { ca: 'ca2', code: 'code-b', policy: g2 }, {
+    loginFn: async () => { lB++; },
+    createClientFn: async () => { cB++; return mkClient('should-not-replace', 0); },
+    policyDigestFn: digestOf,
+  });
+  check('repeated identical adoption returns already_adopted=true and preserves wallet', rB3.already_adopted === true && rB3.ready === true && stB.client === succB && stB.client.status.available === 5 && lB === 1 && cB === 2 && stB.retiredProbes.length === 1);
+
+  // 5d. Same generation with conflicting policy refuses both when adopted and when pending
+  const g2Conflict = { ...g2, quota: 9 };
+  await assert.rejects(() => adoptSuccessorTransition(stB, { ca: 'ca2', code: 'code-b', policy: g2Conflict }, {
+    loginFn: async () => {},
+    createClientFn: async () => mkClient('x'),
+    policyDigestFn: digestOf,
+  }), /conflicting policy/);
+  const stPend = { ca: 'ca1', policy: g1, client: null, configured: false, adopted: false, adoptedPolicyDigest: null, adoptionPending: { generation_id: g2.generation_id, policy_digest: await digestOf(g2), logged_in: true }, lastCapturedGenerationId: null, retiredProbes: [] };
+  await assert.rejects(() => adoptSuccessorTransition(stPend, { ca: 'ca2', code: 'code-b', policy: g2Conflict }, {
+    loginFn: async () => {},
+    createClientFn: async () => mkClient('x'),
+    policyDigestFn: digestOf,
+  }), /conflicting policy/);
+  check('conflicting policy for same generation refuses in both adopted and pending states', stB.client === succB && !stPend.adopted);
 }
 
 console.log(JSON.stringify({ suite: 'demo-flow-step2-sdk', checks, passed: true }));

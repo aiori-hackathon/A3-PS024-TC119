@@ -11,7 +11,55 @@ import * as c from '../web/src/protocol.ts';
 
 const allowed=new Set(['app.localhost:8443','issuer.localhost:8443','gateway.localhost:8443']);
 let ca,policy,client,cookie='',csrf='',configured=false,busy=false,anonymousCredentials=0,tlsVerified=0,testSni,lastAdmissionStatus=null;
+let adopted=false,adoptedPolicyDigest=null,adoptionPending=null,lastCapturedGenerationId=null;
 const retiredProbes=[];
+
+export async function adoptSuccessorTransition(state,input,{loginFn,createClientFn,policyDigestFn,onEventFn}){
+  if(!input||Object.keys(input).sort().join(',')!=='ca,code,policy')throw Error('invalid adopt-successor');
+  const nextDigest=await policyDigestFn(input.policy);
+  const nextGen=input.policy.generation_id;
+  if(state.policy?.generation_id===nextGen&&state.adoptedPolicyDigest&&state.adoptedPolicyDigest!==nextDigest){
+    throw Error('conflicting policy for adopted generation');
+  }
+  if(state.adoptionPending&&state.adoptionPending.generation_id===nextGen&&state.adoptionPending.policy_digest!==nextDigest){
+    throw Error('conflicting policy for pending generation');
+  }
+  if(state.client&&state.configured&&state.adopted&&state.adoptedPolicyDigest===nextDigest&&state.policy?.generation_id===nextGen){
+    state.ca=input.ca;
+    return {adopted:true,already_adopted:true,ready:true,generation_id:nextGen,policy_digest:nextDigest};
+  }
+  if(state.client){
+    const prevGen=state.policy?.generation_id;
+    if(prevGen&&prevGen!==nextGen&&state.lastCapturedGenerationId!==prevGen){
+      state.retiredProbes.push(state.client.captureRetiredProbe());
+      if(state.retiredProbes.length>4)state.retiredProbes.shift();
+      state.lastCapturedGenerationId=prevGen;
+    }
+    state.client.dispose();
+  }
+  // Clear active client/configured/adopted BEFORE any await so a failed login/createClient never leaves a disposed client active.
+  state.client=null;
+  state.configured=false;
+  state.adopted=false;
+  state.adoptedPolicyDigest=null;
+  state.ca=input.ca;
+  if(!state.adoptionPending||state.adoptionPending.generation_id!==nextGen){
+    state.adoptionPending={generation_id:nextGen,policy_digest:nextDigest,logged_in:false};
+  }
+  if(!state.adoptionPending.logged_in){
+    await loginFn(input.code);
+    state.adoptionPending={...state.adoptionPending,logged_in:true};
+  }
+  const nextClient=await createClientFn({policy:input.policy,onEvent:onEventFn});
+  // Commit successor identity and readiness ONLY after login and createClient both succeed.
+  state.client=nextClient;
+  state.policy=input.policy;
+  state.configured=true;
+  state.adopted=true;
+  state.adoptedPolicyDigest=nextDigest;
+  state.adoptionPending=null;
+  return {adopted:true,already_adopted:false,ready:true,generation_id:nextGen,policy_digest:nextDigest};
+}
 let progressId=0;const onEvent=stage=>{if(progressId)console.log(JSON.stringify({id:progressId,event:stage}));};
 const egressPeers=new Set(),gatewayPeers=new Set();
 const gatewayDeliveries={a:0,b:0};let nonceGateway,crossGatewayReads=0;
@@ -151,8 +199,23 @@ async function command(op,input){
       &&r.headers.get('access-control-allow-methods')==='POST'&&r.headers.get('access-control-allow-headers')==='content-type'
       &&!r.headers.has('access-control-allow-credentials')};
   }
+  if(op==='status'){
+    if(!configured||!client){
+      if(adoptionPending)return {available:0,state:'adoption-incomplete',pending:false,voucher:null,generation_id:null,adopted:false,policy_digest:null};
+      throw Error('not configured');
+    }
+    return {...client.status,generation_id:policy?.generation_id??null,adopted:Boolean(adopted&&client),policy_digest:adoptedPolicyDigest};
+  }
+  if(op==='adopt-successor'){
+    const st={ca,policy,client,configured,adopted,adoptedPolicyDigest,adoptionPending,lastCapturedGenerationId,retiredProbes};
+    try{
+      return await adoptSuccessorTransition(st,input,{loginFn:login,createClientFn:createClient,policyDigestFn:c.policyDigest,onEventFn:onEvent});
+    }finally{
+      ca=st.ca;policy=st.policy;client=st.client;configured=st.configured;adopted=st.adopted;
+      adoptedPolicyDigest=st.adoptedPolicyDigest;adoptionPending=st.adoptionPending;lastCapturedGenerationId=st.lastCapturedGenerationId;
+    }
+  }
   if(!configured)throw Error('not configured');
-  if(op==='status')return {...client.status,generation_id:policy?.generation_id??null};
   if(op==='alias'){
     if(!input||Object.keys(input).join(',')!=='code'||client.status.available!==0)throw Error('invalid alias');
     client.dispose();await login(input.code);client=await createClient({policy,onEvent});return {configured:true};
@@ -193,15 +256,6 @@ async function command(op,input){
   }
   if(op==='read'){
     const data=await client.readResource();return {delivered:data==='TokenForge protected research brief',remaining:client.status.available};
-  }
-  if(op==='adopt-successor'){
-    if(!input||Object.keys(input).sort().join(',')!=='ca,code,policy')throw Error('invalid adopt-successor');
-    if(client&&policy?.generation_id===input.policy.generation_id){
-      ca=input.ca;return {adopted:true,already_adopted:true,generation_id:policy.generation_id};
-    }
-    if(client){retiredProbes.push(client.captureRetiredProbe());if(retiredProbes.length>4)retiredProbes.shift();client.dispose();}
-    ca=input.ca;policy=input.policy;await login(input.code);client=await createClient({policy,onEvent});configured=true;
-    return {adopted:true,already_adopted:false,generation_id:policy.generation_id};
   }
   if(op==='test-retired'){
     if(!retiredProbes.length)return {tested:false,reason:'NO_RETIRED_MATERIAL'};

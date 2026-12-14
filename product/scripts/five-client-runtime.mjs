@@ -419,7 +419,15 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
     }
 
     for (const [i, client] of this.clients.entries()) {
-      await client.call('adopt-successor', { ca: this.ca, policy: nextPolicy, code: this.seed.codes[i] });
+      const ack = await client.call('adopt-successor', { ca: this.ca, policy: nextPolicy, code: this.seed.codes[i] });
+      assert.equal(ack?.adopted, true, `client ${i} adopt ack`);
+      assert.equal(ack?.ready, true, `client ${i} adopt ready`);
+      assert.equal(ack?.generation_id, nextPolicy.generation_id, `client ${i} adopt generation mismatch`);
+      assert.match(String(ack?.policy_digest ?? ''), /^[a-f0-9]{64}$/, `client ${i} policy_digest`);
+      const st = await client.call('status');
+      assert.equal(st?.adopted, true, `client ${i} status not adopted`);
+      assert.equal(st?.generation_id, nextPolicy.generation_id, `client ${i} status generation mismatch`);
+      assert.equal(st?.policy_digest, ack.policy_digest, `client ${i} status policy_digest mismatch`);
       if (faultInject === 'after-partial-adopt' && i === 0) throw Error('INJECTED_INTERRUPTION_AFTER_PARTIAL_ADOPT');
     }
     marker = { ...marker, phase: 'SYNCHRONIZED', synchronized_at_ms: Date.now() };
