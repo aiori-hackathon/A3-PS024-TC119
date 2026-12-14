@@ -2447,3 +2447,28 @@ and unstarted Step 4 (`RED-01..RED-16`) / Step 5 (`--release` benchmarks).
   verifiers (`PASS`), `check-five-control.mjs`, `check-five-compose.mjs`, untouched `target/debug/` hashes, links/JSON/`git diff --check`/secret scan.
 - **Unchanged default & limits:** Default remains 14-container SQLite (`runtime_migration_implemented: false`, Step 6
   not started). Single laptop measurements without host power telemetry are not production SLO/capacity or cross-host HA proof.
+## 2026-12-14 — Issuer Redis Step 5 Interpretation & Verifier Follow-Up
+
+- **Reporting & documentation corrections (no benchmark rerun; original `39ff4cd` receipt & checksum
+  `be000d0e5cdd4c799aa7b6fe2d931912588864d444f59a61255d7f7343920134` untouched):**
+  - Updated [ISSUER_REDIS_BENCHMARK_RESULTS.md](docs/ISSUER_REDIS_BENCHMARK_RESULTS.md) and added a dated
+    addendum to [ISSUER_REDIS_BENCHMARK_PLAN.md](docs/ISSUER_REDIS_BENCHMARK_PLAN.md) clarifying
+    client-paced workload wall time, adding the exact sequential `c=1` `issue_b5_c1` HTTP-sum vs
+    `wall_ms` vs derived `outside_http_ms` table across all 5 pairs (replacing the unsupported Pair 2
+    tail claim), distinguishing `14`-container S vs `15`-container R in Lane B without unsupported
+    causal attribution, and framing Step 6 capability vs performance criteria cleanly (`target_met: false`
+    preserved; `5/6` is not a full gate pass).
+- **Hardened Step 5 verifier & driver (`verify-issuer-redis-step5.mjs`, `step5-lane-a-driver.mjs`,
+  `check-issuer-redis-verifier-step5.mjs`):**
+  - Enforced exact scheduled arrival conservation (`stats.offered === expectedScheduledArrivals(spec)`)
+    across `scheduled` workloads while keeping `tf-issuer-redis-step5-1` compatibility intact.
+  - Guarded `executeClosedLoopWorkload` & `executeScheduledWorkload` to throw `incomplete drain` if any
+    pending operation remains unsettled past `drainMs` in future runs (explicit new drain fields deferred
+    to a future schema rather than fabricated into `tf-issuer-redis-step5-1`).
+  - Added `3` new tests in `check-issuer-redis-verifier-step5.mjs` (`25/25 PASS`): missing scheduled
+    arrival row rejection, `scheduled` incomplete-drain rejection, and `closed_loop` incomplete-drain
+    rejection.
+- **Verification after follow-up edits:** `check-issuer-redis-verifier-step5.mjs` (`25/25 PASS`),
+  `verify-issuer-redis-step5.mjs` (`PASS` on unchanged `39ff4cd` receipt and Baseline S receipt),
+  `esbuild` bundle test on `step5-lane-a-driver.mjs`, Step 3 & Step 4 verifiers, Control/Compose checks,
+  and `git diff --check` all passed with no Docker/Rust rerun required.

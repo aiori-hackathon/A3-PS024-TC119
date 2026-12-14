@@ -72,3 +72,10 @@ Pre-scoring performance adoption gate (**project engineering choice** to justify
 - `Lane B` end-to-end 3-period rolling slice `PASS` on both backends without pooling metrics with Lane A.
 
 A result where Profile R meets correctness parity yet fails these gain gates (`"no useful gain demonstrated"`) is an explicit valid decision input.
+
+---
+
+## 5. Addendum (`2026-12-14` Post-Measurement Follow-Up)
+
+- **Throughput & `c=1` decomposition scope:** `new_batches_per_sec` / `new_tokens_per_sec` / `cached_retries_per_sec` measure **client-paced workload wall time** (HTTP duration + sequential validation + driver scheduling + drain), not isolated issuer capacity or reciprocal HTTP latency. At `c=1`, derived `outside_http_ms = wall_ms - sum(http_ms)` is meaningful sequentially, whereas subtraction is invalid for overlapping `c=5` intervals.
+- **Verifier & driver hardening:** `verify-issuer-redis-step5.mjs` now checks scheduled arrival conservation (`stats.offered === expectedScheduledArrivals(spec)`), and `step5-lane-a-driver.mjs` enforces `pending-empty` / `incomplete drain` errors for future runs without altering historical `tf-issuer-redis-step5-1` schemas or frozen thresholds.

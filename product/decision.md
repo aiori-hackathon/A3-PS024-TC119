@@ -972,3 +972,26 @@ unimplemented design and contract before Step 2 implementation:
   unless a deployment explicitly prioritizes `c=5` admission/issuance `BUSY` headroom, cached retry throughput,
   or decoupling issuer state from container disk under R's terminal `history-lost` contract; do not claim
   an end-to-end latency speedup or multi-issuer scaling from Step 5.
+## 2026-12-14 — Issuer Redis Step 5 Interpretation & Verifier Follow-Up (No Rerun)
+
+- **Corrected Lane A throughput & Pair 2 accounting scope (`ISSUER_REDIS_BENCHMARK_RESULTS.md`, addendum to plan):**
+  Lane A throughput reports **client-paced workload wall time** (measured `httpPostUnix` intervals plus
+  post-receipt validation, driver scheduling, and post-offer drain), not isolated issuer service capacity
+  or reciprocal HTTP latency. Replaced the earlier unsupported Pair 2 tail-latency attribution with the
+  exact sequential `c=1` decomposition from the unchanged `39ff4cd` receipt (`be000d0e...`): in Pair 2
+  `issue_b5_c1`, Redis had lower summed HTTP (`1378.025 ms` vs SQLite `1493.395 ms`) but larger derived
+  outside-HTTP wall time (`550.612 ms` vs `378.388 ms`), yielding `1928.637 ms` (`41.48 b/s`) vs S
+  `1871.784 ms` (`42.74 b/s`); no specific client/host mechanism is isolated as causal.
+- **Corrected Lane B descriptive scope & Step 6 decision framing:**
+  Removed unsupported causal attribution in Lane B (separating `14`-container Profile S `p50 = 352.23 ms`
+  from `15`-container Profile R `p50 = 486.61 ms` as un-decomposed descriptive slices that showed no
+  end-to-end Redis speedup). Preserved `target_met: false` (`5/6` gates met is not a gate pass) and
+  framed Step 6 cleanly as a deliberate engineering choice between retaining SQLite (default durability
+  and simpler operations, Redis kept as verified opt-in) vs selecting Redis for its shared-state
+  architectural direction under its terminal `history-lost` contract (acknowledging the performance gate
+  was missed and multi-issuer/HA remain unimplemented).
+- **Nonblocking verifier & driver hardening:**
+  `verify-issuer-redis-step5.mjs` now enforces exact scheduled planned-arrival conservation
+  (`offered === expectedScheduledArrivals(spec)`), and `step5-lane-a-driver.mjs` enforces an explicit
+  `incomplete drain` error (`pending.size === 0` / settled workers) for future runs while preserving
+  compatibility with the immutable `39ff4cd` receipt.

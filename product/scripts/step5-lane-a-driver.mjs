@@ -6,20 +6,33 @@ import { readFile } from 'node:fs/promises';
 import { createHash, randomBytes } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { performance } from 'node:perf_hooks';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { publicVerif, TokenChallenge, TOKEN_TYPES } from '../web/node_modules/@cloudflare/privacypass-ts/lib/src/index.js';
 import * as c from '../web/src/protocol.ts';
 import { admissionDecision, waitUntil } from './benchmark-stats.mjs';
 
-const td = new TextDecoder();
+const isCliMain = Boolean(
+  process.argv[1] && resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase(),
+);
 const hex16 = () => randomBytes(16).toString('hex');
 const shaHex = bytes => createHash('sha256').update(bytes).digest('hex');
 
-const policyRaw = await readFile('/config/policy.json');
-const policy = c.decode('Policy', policyRaw);
-const pDigest = await c.policyDigest(policy);
-const issuerHost = policy.issuer_origin.slice('https://'.length);
-const spkiBytes = c.unb64(policy.issuer_key_spki_b64url, 342);
-const baseChallenge = new TokenChallenge(TOKEN_TYPES.BLIND_RSA, issuerHost, randomBytes(32));
+let policy = null;
+let pDigest = null;
+let issuerHost = null;
+let spkiBytes = null;
+let baseChallenge = null;
+
+async function initConfig() {
+  if (policy) return;
+  const policyRaw = await readFile('/config/policy.json');
+  policy = c.decode('Policy', policyRaw);
+  pDigest = await c.policyDigest(policy);
+  issuerHost = policy.issuer_origin.slice('https://'.length);
+  spkiBytes = c.unb64(policy.issuer_key_spki_b64url, 342);
+  baseChallenge = new TokenChallenge(TOKEN_TYPES.BLIND_RSA, issuerHost, randomBytes(32));
+}
 
 function httpPostUnix(role, path, bodyBuffer, timeoutMs) {
   const socketPath = role === 'admission' ? '/admission/admission.sock' : '/issuer-public/issuer.sock';
@@ -259,11 +272,154 @@ async function runWarmup(input) {
   return stats;
 }
 
+export async function executeClosedLoopWorkload({ spec, items, execOne, httpTimeoutMs = 5000 }) {
+  const drainMs = spec.drain_ms ?? 5000;
+  const drainDeadlineWaitMs = Math.max(drainMs, httpTimeoutMs + 1000);
+  const start = performance.now();
+  const offerDeadline = start + spec.offer_ms;
+  let cursor = 0;
+  let offerClosed = false;
+  let activeCount = 0;
+  const indexedRecords = [];
+
+  const worker = async () => {
+    while (true) {
+      if (performance.now() >= offerDeadline) break;
+      const idx = cursor;
+      if (idx >= items.length) break;
+      cursor += 1;
+      const item = items[idx];
+      let entry = { idx, outcome: 'driver_error', ms: 0, late: false };
+      activeCount += 1;
+      try {
+        const r = await execOne(item);
+        entry = { idx, outcome: r.outcome, ms: r.ms, late: offerClosed || performance.now() > offerDeadline };
+      } catch {
+        entry = { idx, outcome: 'driver_error', ms: 0, late: offerClosed || performance.now() > offerDeadline };
+      } finally {
+        activeCount -= 1;
+        indexedRecords.push(entry);
+      }
+    }
+  };
+
+  const workers = Array.from({ length: spec.concurrency }, () => worker());
+  let allWorkersDone = false;
+  const workersPromise = Promise.all(workers).then(() => {
+    allWorkersDone = true;
+  });
+  const offerWaitMs = Math.max(0, offerDeadline - performance.now());
+  let offerTimer;
+  await Promise.race([
+    workersPromise,
+    new Promise(resolveTimer => {
+      offerTimer = setTimeout(resolveTimer, offerWaitMs);
+    }),
+  ]);
+  clearTimeout(offerTimer);
+  offerClosed = true;
+  const offerElapsedMs = performance.now() - start;
+
+  const drainStart = performance.now();
+  let drainTimer;
+  let drainTimedOut = false;
+  await Promise.race([
+    workersPromise,
+    new Promise(resolveTimer => {
+      drainTimer = setTimeout(() => {
+        drainTimedOut = true;
+        resolveTimer();
+      }, drainDeadlineWaitMs);
+    }),
+  ]);
+  clearTimeout(drainTimer);
+  const drainElapsedMs = performance.now() - drainStart;
+  const wallMs = performance.now() - start;
+  if (drainTimedOut || !allWorkersDone || activeCount !== 0) {
+    throw new Error(`incomplete drain in closed_loop ${spec.id}: active=${activeCount}`);
+  }
+
+  indexedRecords.sort((a, b) => a.idx - b.idx);
+  return {
+    offer_elapsed_ms: offerElapsedMs,
+    drain_elapsed_ms: drainElapsedMs,
+    wall_ms: wallMs,
+    raw_records: indexedRecords.map(({ outcome, ms, late }) => ({ outcome, ms, late })),
+  };
+}
+
+export async function executeScheduledWorkload({ spec, items, execOne, maxLagMs = 250 }) {
+  const drainMs = spec.drain_ms ?? 5000;
+  const start = performance.now();
+  const pending = new Set();
+  const indexedRecords = [];
+  let offerClosed = false;
+  const maxCount = Math.min(items.length, spec.max_requests);
+
+  for (let i = 0; i < maxCount; i += 1) {
+    const planned = (i * 1000) / spec.target_rps;
+    if (spec.offer_ms && planned >= spec.offer_ms) break;
+    await waitUntil(start + planned);
+    const lagMs = performance.now() - start - planned;
+    const decision = admissionDecision(pending.size, spec.concurrency, lagMs, maxLagMs);
+    if (decision !== 'start') {
+      indexedRecords.push({
+        idx: i,
+        outcome: decision === 'capacity' ? 'not_started_capacity' : 'not_started_scheduler_late',
+        ms: null,
+        late: false,
+      });
+      continue;
+    }
+    let task;
+    task = (async () => {
+      let entry = { idx: i, outcome: 'driver_error', ms: 0, late: false };
+      try {
+        const r = await execOne(items[i]);
+        entry = { idx: i, outcome: r.outcome, ms: r.ms, late: offerClosed };
+      } catch {
+        entry = { idx: i, outcome: 'driver_error', ms: 0, late: offerClosed };
+      } finally {
+        indexedRecords.push(entry);
+      }
+    })().finally(() => pending.delete(task));
+    pending.add(task);
+  }
+
+  offerClosed = true;
+  const offerElapsedMs = performance.now() - start;
+  const drainStart = performance.now();
+  let drainTimer;
+  let drainTimedOut = false;
+  await Promise.race([
+    Promise.all(pending),
+    new Promise(resolveTimer => {
+      drainTimer = setTimeout(() => {
+        drainTimedOut = true;
+        resolveTimer();
+      }, drainMs);
+    }),
+  ]);
+  clearTimeout(drainTimer);
+  const drainElapsedMs = performance.now() - drainStart;
+  const wallMs = performance.now() - start;
+  if (drainTimedOut || pending.size !== 0) {
+    throw new Error(`incomplete drain in scheduled ${spec.id}: pending=${pending.size}`);
+  }
+
+  indexedRecords.sort((a, b) => a.idx - b.idx);
+  return {
+    offer_elapsed_ms: offerElapsedMs,
+    drain_elapsed_ms: drainElapsedMs,
+    wall_ms: wallMs,
+    raw_records: indexedRecords.map(({ outcome, ms, late }) => ({ outcome, ms, late })),
+  };
+}
+
 async function runWorkload(spec, opts) {
   if (!warmupDone) throw new Error('warmup must complete before running scored workloads');
   const httpTimeoutMs = opts.http_timeout_ms ?? 5000;
   const maxLagMs = opts.scheduler_max_lag_ms ?? 250;
-  const drainMs = spec.drain_ms ?? 5000;
 
   if (spec.mode === 'fixed_sequential') {
     const cachedList = completedCachedPools[spec.batch_size];
@@ -317,148 +473,41 @@ async function runWorkload(spec, opts) {
   };
 
   if (spec.mode === 'closed_loop') {
-    const start = performance.now();
-    const offerDeadline = start + spec.offer_ms;
-    let cursor = 0;
-    let offerClosed = false;
-    const indexedRecords = [];
-
-    const worker = async () => {
-      while (true) {
-        if (performance.now() >= offerDeadline) break;
-        const idx = cursor;
-        if (idx >= items.length) break;
-        cursor += 1;
-        const item = items[idx];
-        let entry = { idx, outcome: 'driver_error', ms: 0, late: false };
-        try {
-          const r = await execOne(item);
-          entry = { idx, outcome: r.outcome, ms: r.ms, late: offerClosed || performance.now() > offerDeadline };
-        } catch {
-          entry = { idx, outcome: 'driver_error', ms: 0, late: offerClosed || performance.now() > offerDeadline };
-        } finally {
-          indexedRecords.push(entry);
-        }
-      }
-    };
-
-    const workers = Array.from({ length: spec.concurrency }, () => worker());
-    const workersPromise = Promise.all(workers);
-    const offerWaitMs = Math.max(0, offerDeadline - performance.now());
-    let offerTimer;
-    await Promise.race([
-      workersPromise,
-      new Promise(resolve => {
-        offerTimer = setTimeout(resolve, offerWaitMs);
-      }),
-    ]);
-    clearTimeout(offerTimer);
-    offerClosed = true;
-    const offerElapsedMs = performance.now() - start;
-
-    const drainStart = performance.now();
-    let drainTimer;
-    await Promise.race([
-      workersPromise,
-      new Promise(resolve => {
-        drainTimer = setTimeout(resolve, Math.max(drainMs, httpTimeoutMs + 1000));
-      }),
-    ]);
-    clearTimeout(drainTimer);
-    const drainElapsedMs = performance.now() - drainStart;
-    const wallMs = performance.now() - start;
-
-    indexedRecords.sort((a, b) => a.idx - b.idx);
-    return {
-      offer_elapsed_ms: offerElapsedMs,
-      drain_elapsed_ms: drainElapsedMs,
-      wall_ms: wallMs,
-      raw_records: indexedRecords.map(({ outcome, ms, late }) => ({ outcome, ms, late })),
-    };
+    return executeClosedLoopWorkload({ spec, items, execOne, httpTimeoutMs });
   }
-
   if (spec.mode === 'scheduled') {
-    const start = performance.now();
-    const pending = new Set();
-    const indexedRecords = [];
-    let offerClosed = false;
-    const maxCount = Math.min(items.length, spec.max_requests);
-
-    for (let i = 0; i < maxCount; i += 1) {
-      const planned = (i * 1000) / spec.target_rps;
-      if (spec.offer_ms && planned >= spec.offer_ms) break;
-      await waitUntil(start + planned);
-      const lagMs = performance.now() - start - planned;
-      const decision = admissionDecision(pending.size, spec.concurrency, lagMs, maxLagMs);
-      if (decision !== 'start') {
-        indexedRecords.push({
-          idx: i,
-          outcome: decision === 'capacity' ? 'not_started_capacity' : 'not_started_scheduler_late',
-          ms: null,
-          late: false,
-        });
-        continue;
-      }
-      let task;
-      task = (async () => {
-        let entry = { idx: i, outcome: 'driver_error', ms: 0, late: false };
-        try {
-          const r = await execOne(items[i]);
-          entry = { idx: i, outcome: r.outcome, ms: r.ms, late: offerClosed };
-        } catch {
-          entry = { idx: i, outcome: 'driver_error', ms: 0, late: offerClosed };
-        } finally {
-          indexedRecords.push(entry);
-        }
-      })().finally(() => pending.delete(task));
-      pending.add(task);
-    }
-
-    offerClosed = true;
-    const offerElapsedMs = performance.now() - start;
-    const drainStart = performance.now();
-    await Promise.race([
-      Promise.all(pending),
-      new Promise(resolve => setTimeout(resolve, drainMs)),
-    ]);
-    const drainElapsedMs = performance.now() - drainStart;
-    const wallMs = performance.now() - start;
-
-    indexedRecords.sort((a, b) => a.idx - b.idx);
-    return {
-      offer_elapsed_ms: offerElapsedMs,
-      drain_elapsed_ms: drainElapsedMs,
-      wall_ms: wallMs,
-      raw_records: indexedRecords.map(({ outcome, ms, late }) => ({ outcome, ms, late })),
-    };
+    return executeScheduledWorkload({ spec, items, execOne, maxLagMs });
   }
 
   throw new Error(`unsupported workload mode: ${spec.mode}`);
 }
 
-createInterface({ input: process.stdin }).on('line', async line => {
-  let id = 0;
-  try {
-    const msg = JSON.parse(line);
-    id = msg.id;
-    let data;
-    if (msg.op === 'prepare') data = await prepareAll(msg.input);
-    else if (msg.op === 'warmup') data = await runWarmup(msg.input);
-    else if (msg.op === 'run-workload') data = await runWorkload(msg.input.spec, msg.input.opts);
-    else if (msg.op === 'driver-stats') {
-      data = {
-        cpu_user_us: process.cpuUsage().user,
-        cpu_system_us: process.cpuUsage().system,
-        rss_after_bytes: process.memoryUsage().rss,
-      };
-    } else {
-      throw new Error(`unknown op ${msg.op}`);
+if (isCliMain) {
+  await initConfig();
+  createInterface({ input: process.stdin }).on('line', async line => {
+    let id = 0;
+    try {
+      const msg = JSON.parse(line);
+      id = msg.id;
+      let data;
+      if (msg.op === 'prepare') data = await prepareAll(msg.input);
+      else if (msg.op === 'warmup') data = await runWarmup(msg.input);
+      else if (msg.op === 'run-workload') data = await runWorkload(msg.input.spec, msg.input.opts);
+      else if (msg.op === 'driver-stats') {
+        data = {
+          cpu_user_us: process.cpuUsage().user,
+          cpu_system_us: process.cpuUsage().system,
+          rss_after_bytes: process.memoryUsage().rss,
+        };
+      } else {
+        throw new Error(`unknown op ${msg.op}`);
+      }
+      console.log(JSON.stringify({ id, ok: true, data }));
+    } catch (err) {
+      console.log(JSON.stringify({ id, ok: false, error: String(err?.message ?? 'driver-error').slice(0, 120) }));
     }
-    console.log(JSON.stringify({ id, ok: true, data }));
-  } catch (err) {
-    console.log(JSON.stringify({ id, ok: false, error: String(err?.message ?? 'driver-error').slice(0, 120) }));
-  }
-});
+  });
 
-process.stdin.on('end', () => process.exit(0));
-console.log(JSON.stringify({ ready: true }));
+  process.stdin.on('end', () => process.exit(0));
+  console.log(JSON.stringify({ ready: true }));
+}

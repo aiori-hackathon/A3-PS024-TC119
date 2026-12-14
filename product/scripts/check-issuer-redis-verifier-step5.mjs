@@ -14,12 +14,14 @@ import {
   STEP5_IMAGES,
   STEP5_REPORT_SCHEMA,
   evaluateAdoptionCriteria,
+  expectedScheduledArrivals,
   recomputePairedSummary,
   recomputeWorkloadStats,
   validateStep5BuildReceipt,
   validateStep5Report,
   verifyStep5ReceiptFiles,
 } from './verify-issuer-redis-step5.mjs';
+import { executeClosedLoopWorkload, executeScheduledWorkload } from './step5-lane-a-driver.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 const baseManifest = JSON.parse(await readFile(resolve(repoRoot, 'product/contracts/issuer-redis-benchmark-1.json'), 'utf8'));
@@ -91,9 +93,10 @@ function syntheticHalf(backend, manifest, repIndex) {
     const raw_records = [];
     if (spec.kind === 'cached_retry') {
       for (let i = 0; i < spec.fixed_count; i += 1) raw_records.push({ outcome: 'accepted', ms: 0.4 * sFactor + (i % 3) * 0.05, late: false });
-    } else if (spec.concurrency === 5) {
-      for (let i = 0; i < 20; i += 1) {
-        raw_records.push({ outcome: i % 4 === 0 ? 'busy' : 'accepted', ms: (i % 4 === 0 ? 0.2 : 10 * sFactor) + (i % 2), late: i === 19 });
+    } else if (spec.mode === 'scheduled') {
+      const planned = expectedScheduledArrivals(spec);
+      for (let i = 0; i < planned; i += 1) {
+        raw_records.push({ outcome: i % 5 === 0 ? 'busy' : 'accepted', ms: (i % 5 === 0 ? 0.2 : 10 * sFactor) + (i % 2), late: i === planned - 1 });
       }
     } else {
       for (let i = 0; i < 25; i += 1) {
@@ -304,6 +307,15 @@ const negativeMutations = [
     const w = r.lane_a.pairs[0].halves[0].workloads.find(x => x.id === 'issue_b5_c5');
     w.stats.late_completions = 0;
   }],
+  ['rejects missing scheduled row below planned arrival schedule', (r, m) => {
+    const h = r.lane_a.pairs[0].halves[0];
+    const spec = m.lane_a.workloads.find(s => s.id === 'issue_b5_c5');
+    const w = h.workloads.find(x => x.id === 'issue_b5_c5');
+    w.raw_records.pop();
+    w.stats = recomputeWorkloadStats(w.raw_records, spec, w.wall_ms);
+    r.lane_a.paired_summary = recomputePairedSummary(r.lane_a.pairs, m);
+    r.adoption_evaluation = evaluateAdoptionCriteria(r.lane_a.paired_summary, r.lane_b.slices, m);
+  }],
   ['rejects Redis run missing issuer_redis telemetry', r => {
     const h = r.lane_a.pairs[0].halves.find(x => x.backend === 'redis');
     h.telemetry.issuer_redis = null;
@@ -358,6 +370,39 @@ for (const [label, mutate] of negativeMutations) {
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+}
+
+// 5. Driver drain guard regressions (no Docker required)
+{
+  const releaseStall = [];
+  await assert.rejects(
+    () => executeScheduledWorkload({
+      spec: { id: 'test_sched', mode: 'scheduled', target_rps: 100, offer_ms: 40, max_requests: 3, concurrency: 2, drain_ms: 20 },
+      items: [0, 1, 2],
+      execOne: idx => new Promise(resolve => {
+        if (idx === 2) releaseStall.push(() => resolve({ outcome: 'accepted', ms: 1 }));
+        else resolve({ outcome: 'accepted', ms: 1 });
+      }),
+    }),
+    /incomplete drain in scheduled test_sched/,
+  );
+  for (const fn of releaseStall) fn();
+  check('driver regression: scheduled rejects incomplete drain', true);
+
+  const releaseClosed = [];
+  await assert.rejects(
+    () => executeClosedLoopWorkload({
+      spec: { id: 'test_closed', mode: 'closed_loop', offer_ms: 15, max_requests: 5, concurrency: 1, drain_ms: 20 },
+      items: [0, 1, 2, 3, 4],
+      httpTimeoutMs: 10,
+      execOne: () => new Promise(resolve => {
+        releaseClosed.push(() => resolve({ outcome: 'accepted', ms: 1 }));
+      }),
+    }),
+    /incomplete drain in closed_loop test_closed/,
+  );
+  for (const fn of releaseClosed) fn();
+  check('driver regression: closed_loop rejects incomplete drain', true);
 }
 
 console.log(JSON.stringify({ verified: true, checks }));

@@ -137,6 +137,18 @@ export function validateStep5BuildReceipt(build, { requireClean = false } = {}) 
   return build;
 }
 
+export function expectedScheduledArrivals(spec) {
+  assert.equal(spec.mode, 'scheduled');
+  assert.ok(isPosNum(spec.target_rps), `scheduled workload ${spec.id} requires positive target_rps`);
+  let count = 0;
+  for (let i = 0; i < spec.max_requests; i += 1) {
+    const planned = (i * 1000) / spec.target_rps;
+    if (spec.offer_ms && planned >= spec.offer_ms) break;
+    count += 1;
+  }
+  return count;
+}
+
 export function recomputeWorkloadStats(rawRecords, workloadSpec, wallMs) {
   assert.ok(Array.isArray(rawRecords), 'raw_records must be array');
   assert.ok(isPosNum(wallMs), 'wall_ms must be positive');
@@ -339,6 +351,13 @@ function validateLaneAHalf(half, manifest, { allowNullTargetRps = false, baselin
     } else {
       assert.equal(w.stats.accepted_cached_retries, 0);
       assert.ok(w.stats.offered > 0 && w.stats.offered <= spec.max_requests, `${w.id}: offered out of bounds`);
+      if (spec.mode === 'scheduled') {
+        assert.equal(
+          w.stats.offered,
+          expectedScheduledArrivals(spec),
+          `${w.id}: scheduled arrival/result conservation failed`,
+        );
+      }
       assert.ok(w.stats.accepted_new_batches > 0, `${w.id}: must record real accepted successes`);
       assert.equal(w.stats.timeouts_uncertain, 0, `${w.id}: unexpected uncertain/timeout failure`);
       assert.equal(w.stats.protocol_refusals, 0, `${w.id}: unexpected protocol refusal`);
