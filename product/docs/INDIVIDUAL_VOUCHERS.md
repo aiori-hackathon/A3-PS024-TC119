@@ -31,3 +31,11 @@ node product/scripts/check-unit-vouchers.mjs
 ```
 
 The last command uses real issuer/gateway containers and headless Chrome for both Redis and SQLite modes. It writes a new local, sanitized report/screenshots under `product/evidence/unit-vouchers-*/`. Historical batch-era receipts are unchanged and are not new evidence for this behavior. Offline bundles, video, slides and main merge remain deferred.
+
+## Recorded validation
+
+- [Selective wallet acceptance](unit-voucher-wallet-receipt.json): both Redis and SQLite; tested source `0c4d751`.
+- [Restart and recovery compatibility](unit-voucher-recovery-receipt.json): both Redis and SQLite; tested source `8b1550c`. Run with `node product/scripts/check-unit-vouchers.mjs --recovery-only`.
+- SDK regression suite: 33 checks including partial admission/issuance response loss and unchanged exact pending envelopes.
+
+One earlier recovery diagnostic failed with `stop incomplete` during cleanup, obscuring its preceding error. That failed local report is preserved; its underlying cause was not established. The subsequent run with improved original-error diagnostics passed both modes. These are scoped current observations, not new throughput benchmarks or human approval.
