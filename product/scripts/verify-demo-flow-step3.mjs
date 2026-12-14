@@ -7,6 +7,7 @@ import { assertNoSensitiveData } from './verify-issuer-redis-step5.mjs';
 import { DEMO_FLOW_BIN_DIR, DEMO_FLOW_BUILD_SCHEMA } from './build-demo-flow.mjs';
 
 export const STEP3_REPORT_SCHEMA = 'tf-demo-flow-step3-1';
+export const STEP3_FOLLOWUP_REPORT_SCHEMA = 'tf-demo-flow-step3-2';
 const exact = (obj, keys, label = 'object') => {
   assert.ok(obj && typeof obj === 'object' && !Array.isArray(obj), `${label} must be plain object`);
   assert.deepEqual(Object.keys(obj).sort(), keys.slice().sort(), `${label} keys mismatch`);
@@ -29,6 +30,22 @@ function validateRaceEntry(entry, label) {
   assert.deepEqual(entry.deltas, { spends: 1, origin_arrivals: 1, origin_served: 1 }, `${label}.deltas must be +1/+1/+1`);
 }
 
+function validateHolderAttempt(h, label, requireServedDeltas) {
+  const keys = ['state', 'probe', 'owner', 'spends_delta_probe', 'arrivals_delta_probe', 'spends_delta_owner', 'arrivals_delta_owner', ...(requireServedDeltas ? ['served_delta_probe', 'served_delta_owner'] : [])];
+  exact(h, keys, label);
+  assert.equal(h.state, 'PASS');
+  assert.equal(h.probe, 'REFUSED_WITHOUT_SPEND');
+  assert.equal(h.owner, 'DELIVERED');
+  assert.equal(h.spends_delta_probe, 0);
+  assert.equal(h.arrivals_delta_probe, 0);
+  assert.equal(h.spends_delta_owner, 1);
+  assert.equal(h.arrivals_delta_owner, 1);
+  if (requireServedDeltas) {
+    assert.equal(h.served_delta_probe, 0);
+    assert.equal(h.served_delta_owner, 1);
+  }
+}
+
 export function validateStep3Report(report, { requirePass = false } = {}) {
   assertNoSensitiveData(report);
   exact(report, [
@@ -36,7 +53,8 @@ export function validateStep3Report(report, { requirePass = false } = {}) {
     'fixture_checks', 'live_r_15', 'live_s_14', 'cleanup', 'elapsed_ms', 'failure',
   ], 'step3_report');
 
-  assert.equal(report.schema, STEP3_REPORT_SCHEMA);
+  const isFollowup = report.schema === STEP3_FOLLOWUP_REPORT_SCHEMA;
+  assert.ok([STEP3_REPORT_SCHEMA, STEP3_FOLLOWUP_REPORT_SCHEMA].includes(report.schema), 'unsupported Step 3 report schema');
   assert.ok(isIsoTimestamp(report.at), 'invalid timestamp');
   assert.ok(['PASS', 'FAIL', 'INCONCLUSIVE'].includes(report.state));
   assert.ok(isPosNum(report.elapsed_ms));
@@ -74,16 +92,7 @@ export function validateStep3Report(report, { requirePass = false } = {}) {
     assert.equal(r.ui_page_errors, 0);
     assert.equal(r.ui_horizontal_overflow, 0);
     assert.ok(Array.isArray(r.holder_protection_attempts) && r.holder_protection_attempts.length >= 2);
-    for (const h of r.holder_protection_attempts) {
-      exact(h, ['state', 'probe', 'owner', 'spends_delta_probe', 'arrivals_delta_probe', 'spends_delta_owner', 'arrivals_delta_owner'], 'r.holder');
-      assert.equal(h.state, 'PASS');
-      assert.equal(h.probe, 'REFUSED_WITHOUT_SPEND');
-      assert.equal(h.owner, 'DELIVERED');
-      assert.equal(h.spends_delta_probe, 0);
-      assert.equal(h.arrivals_delta_probe, 0);
-      assert.equal(h.spends_delta_owner, 1);
-      assert.equal(h.arrivals_delta_owner, 1);
-    }
+    r.holder_protection_attempts.forEach((h, idx) => validateHolderAttempt(h, `live_r_15.holder_protection_attempts[${idx}]`, isFollowup));
     assert.ok(Array.isArray(r.same_token_races) && r.same_token_races.length >= 2);
     r.same_token_races.forEach((entry, idx) => validateRaceEntry(entry, `live_r_15.same_token_races[${idx}]`));
     assert.ok(isNonNegInt(r.observations.final.origin_arrivals) && r.observations.final.origin_arrivals >= 4);
@@ -102,13 +111,11 @@ export function validateStep3Report(report, { requirePass = false } = {}) {
     assert.equal(s.issuer_available, true);
     assert.equal(s.common_egress, true);
     assert.equal(s.ui_page_errors, 0);
-    exact(s.holder_protection, ['state', 'probe', 'owner', 'spends_delta_probe', 'arrivals_delta_probe', 'spends_delta_owner', 'arrivals_delta_owner'], 's.holder');
-    assert.equal(s.holder_protection.state, 'PASS');
-    assert.equal(s.holder_protection.spends_delta_probe, 0);
-    assert.equal(s.holder_protection.spends_delta_owner, 1);
+    validateHolderAttempt(s.holder_protection, 'live_s_14.holder_protection', isFollowup);
     validateRaceEntry(s.same_token_race, 'live_s_14.same_token_race');
     assert.deepEqual(s.cleanup, { fence: true, removed: true });
     assert.ok(s.observations.final.origin_arrivals >= 2 && s.observations.final.spends === s.observations.final.origin_arrivals);
+    if (isFollowup) assert.equal(s.observations.final.origin_served, s.observations.final.origin_arrivals);
 
     assert.equal(report.cleanup.all_removed, true);
   }

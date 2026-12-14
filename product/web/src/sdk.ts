@@ -364,13 +364,16 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
           return {status:null,gateway:null,delivered:false,code:'TRANSPORT_UNCERTAIN',uncertain:true,resource:null};
         }finally{clearTimeout(timer);}
         const gw=response.headers.get('x-tokenforge-gateway');
-        if(response.ok){
+        if(response.status===200){
           try{
             const bodyText=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
             return {status:response.status,gateway:gw,delivered:true,code:'RESOURCE_DELIVERED',uncertain:false,resource:bodyText};
           }catch{
             return {status:response.status,gateway:gw,delivered:false,code:'INVALID_RESPONSE',uncertain:true,resource:null};
           }
+        }
+        if(response.ok){
+          return {status:response.status,gateway:gw,delivered:false,code:'INVALID_RESPONSE',uncertain:true,resource:null};
         }
         let code='INVALID_RESPONSE';
         try{const err=c.decode<WireError>('Error',bytes);c.validateError(err,response.status);code=err.code;}catch{code='INVALID_RESPONSE';}

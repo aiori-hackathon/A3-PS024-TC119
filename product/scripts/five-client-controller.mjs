@@ -140,8 +140,8 @@ export class FiveClientController {
       if(!before){this.holderCheck.state='INCONCLUSIVE';this.event(action,'E','OBSERVATION_UNAVAILABLE');return;}
       this.event(action,'E','STARTED');
       const probe=await this.call(4,'holder-check');await this.observe();const after=this.observation;await this.clientStatus(4);
-      const probeViolated=probe.reason==='PROOF_CHECK_UNEXPECTED_ACCEPTANCE'||(after&&(after.origin_arrivals!==before.origin_arrivals||after.spends!==before.spends));
-      const unchanged=after&&after.origin_arrivals===before.origin_arrivals&&after.spends===before.spends;
+      const probeViolated=probe.reason==='PROOF_CHECK_UNEXPECTED_ACCEPTANCE'||(after&&(after.origin_arrivals!==before.origin_arrivals||after.origin_served!==before.origin_served||after.spends!==before.spends));
+      const unchanged=after&&after.origin_arrivals===before.origin_arrivals&&after.origin_served===before.origin_served&&after.spends===before.spends;
       this.holderCheck.probe=probeViolated?'INVARIANT_VIOLATION':probe.refused&&unchanged?'REFUSED_WITHOUT_SPEND':'INCONCLUSIVE';this.changed();
       if(probeViolated){this.holderCheck.state='FAIL';this.event(action,'E','HOLDER_CHECK_FAILED');return;}
       if(!probe.refused||!unchanged){this.holderCheck.state='INCONCLUSIVE';this.event(action,'E','HOLDER_CHECK_INCONCLUSIVE');return;}
@@ -184,14 +184,15 @@ export class FiveClientController {
       const aSummary=race.a?{status:race.a.status,gateway:race.a.gateway,delivered:race.a.delivered,code:race.a.code}:null;
       const bSummary=race.b?{status:race.b.status,gateway:race.b.gateway,delivered:race.b.delivered,code:race.b.code}:null;
       const bothRouted=race.ok&&race.a?.gateway==='a'&&race.b?.gateway==='b';
-      const winners=race.ok?[race.a,race.b].filter(x=>x?.delivered):[];
-      const spentRefusals=race.ok?[race.a,race.b].filter(x=>x&&!x.delivered&&x.code==='ALREADY_SPENT'):[];
+      const winners=race.ok?[race.a,race.b].filter(x=>x?.delivered&&x.status===200&&x.code==='RESOURCE_DELIVERED'&&x.resource==='TokenForge protected research brief'):[];
+      const anyDelivered=race.ok?[race.a,race.b].filter(x=>x?.delivered):[];
+      const spentRefusals=race.ok?[race.a,race.b].filter(x=>x&&!x.delivered&&x.status===403&&x.code==='ALREADY_SPENT'):[];
       let state='INCONCLUSIVE',evt='RACE_INCONCLUSIVE';
       if(!race.ok){state='UNAVAILABLE';evt=race.reason??'RACE_INCONCLUSIVE';}
-      else if(winners.length>1||(deltas&&(deltas.spends>1||deltas.origin_arrivals>1))){state='FAIL';evt='RACE_DUPLICATE_CLAIM';}
-      else if(bothRouted&&winners.length===1&&spentRefusals.length===1&&deltas&&deltas.spends===1&&deltas.origin_arrivals===1&&deltas.origin_served===1){
+      else if(anyDelivered.length>1||winners.length>1||(deltas&&(deltas.spends>1||deltas.origin_arrivals>1||deltas.origin_served>1))){state='FAIL';evt='RACE_DUPLICATE_CLAIM';}
+      else if(bothRouted&&winners.length===1&&anyDelivered.length===1&&spentRefusals.length===1&&deltas&&deltas.spends===1&&deltas.origin_arrivals===1&&deltas.origin_served===1){
         state='PASS';evt='RACE_SINGLE_CLAIM';c.delivered++;c.refused++;this.received(label,{resource:winners[0].resource});
-      }else if(bothRouted&&deltas&&deltas.spends===1&&winners.length===0&&spentRefusals.length===1){
+      }else if(bothRouted&&deltas&&deltas.spends===1&&anyDelivered.length===0&&spentRefusals.length===1){
         state='CLAIM_ONCE_ORIGIN_UNCERTAIN';evt='CLAIM_ONCE_ORIGIN_UNCERTAIN';c.uncertain++;c.refused++;
       }
       this.raceResult={state,client:label,a:aSummary,b:bSummary,deltas,before,after};

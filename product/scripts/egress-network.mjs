@@ -25,7 +25,9 @@ if(role==='proxy'){
     relay(socket,Buffer.alloc(0),Number(req.url.split(':')[1]));
   });server.on('clientError',(_error,socket)=>{refused++;socket.destroy();});
 }
-server.listen(role==='proxy'?8080:9443,'0.0.0.0',()=>console.log(JSON.stringify({ready:true,role})));
+const listenPort=role==='proxy'&&process.env.TOKENFORGE_PROXY_PORT!==undefined?Number(process.env.TOKENFORGE_PROXY_PORT):role==='proxy'?8080:9443;
+if(!Number.isInteger(listenPort)||listenPort<0||listenPort>65535)process.exit(78);
+server.listen(listenPort,'0.0.0.0',()=>console.log(JSON.stringify({ready:true,role,port:server.address().port})));
 createInterface({input:process.stdin}).on('line',line=>{
   try{const input=JSON.parse(line);if(Object.keys(input).sort().join(',')!=='id,op'||!Number.isSafeInteger(input.id))throw Error('invalid');
     if(input.op==='pause'){enabled=false;for(const s of sockets)s.destroy();}

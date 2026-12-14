@@ -12,7 +12,7 @@ import { FiveClientController } from './five-client-controller.mjs';
 import { docker, root } from './separated-runtime.mjs';
 import { computeStep3SourceHashes, policyEpochRemainingMs, readBinaryHashes } from './verify-issuer-redis-step3.mjs';
 import { DEMO_FLOW_BIN_DIR, readContractDigests, verifyDemoFlowBuild } from './build-demo-flow.mjs';
-import { STEP3_REPORT_SCHEMA, validateStep3Report } from './verify-demo-flow-step3.mjs';
+import { STEP3_FOLLOWUP_REPORT_SCHEMA, validateStep3Report } from './verify-demo-flow-step3.mjs';
 
 const exec = promisify(execFile);
 const require = createRequire(new URL('../web/package.json', import.meta.url));
@@ -53,7 +53,7 @@ for (const [k, ref] of [
 
 const chromePath = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const report = {
-  schema: STEP3_REPORT_SCHEMA,
+  schema: STEP3_FOLLOWUP_REPORT_SCHEMA,
   at: new Date().toISOString(),
   state: 'INCONCLUSIVE',
   source: {
@@ -157,8 +157,10 @@ try {
       owner: snapH1.holder_check.owner,
       spends_delta_probe: snapH1.holder_check.evidence.after_probe.spends - snapH1.holder_check.evidence.before.spends,
       arrivals_delta_probe: snapH1.holder_check.evidence.after_probe.origin_arrivals - snapH1.holder_check.evidence.before.origin_arrivals,
+      served_delta_probe: snapH1.holder_check.evidence.after_probe.origin_served - snapH1.holder_check.evidence.before.origin_served,
       spends_delta_owner: snapH1.holder_check.evidence.after_owner.spends - snapH1.holder_check.evidence.after_probe.spends,
       arrivals_delta_owner: snapH1.holder_check.evidence.after_owner.origin_arrivals - snapH1.holder_check.evidence.after_probe.origin_arrivals,
+      served_delta_owner: snapH1.holder_check.evidence.after_owner.origin_served - snapH1.holder_check.evidence.after_probe.origin_served,
     };
 
     // 2. Holder protection attempt #2 (warm repeat on Client E surviving wallet)
@@ -173,8 +175,10 @@ try {
       owner: snapH2.holder_check.owner,
       spends_delta_probe: snapH2.holder_check.evidence.after_probe.spends - snapH2.holder_check.evidence.before.spends,
       arrivals_delta_probe: snapH2.holder_check.evidence.after_probe.origin_arrivals - snapH2.holder_check.evidence.before.origin_arrivals,
+      served_delta_probe: snapH2.holder_check.evidence.after_probe.origin_served - snapH2.holder_check.evidence.before.origin_served,
       spends_delta_owner: snapH2.holder_check.evidence.after_owner.spends - snapH2.holder_check.evidence.after_probe.spends,
       arrivals_delta_owner: snapH2.holder_check.evidence.after_owner.origin_arrivals - snapH2.holder_check.evidence.after_probe.origin_arrivals,
+      served_delta_owner: snapH2.holder_check.evidence.after_owner.origin_served - snapH2.holder_check.evidence.after_probe.origin_served,
     };
 
     // 3. Client A: Get voucher -> Get tokens (5 tokens), then two sequential Same-token double-spend races
@@ -286,8 +290,10 @@ try {
         owner: snapHS.holder_check.owner,
         spends_delta_probe: snapHS.holder_check.evidence.after_probe.spends - snapHS.holder_check.evidence.before.spends,
         arrivals_delta_probe: snapHS.holder_check.evidence.after_probe.origin_arrivals - snapHS.holder_check.evidence.before.origin_arrivals,
+        served_delta_probe: snapHS.holder_check.evidence.after_probe.origin_served - snapHS.holder_check.evidence.before.origin_served,
         spends_delta_owner: snapHS.holder_check.evidence.after_owner.spends - snapHS.holder_check.evidence.after_probe.spends,
         arrivals_delta_owner: snapHS.holder_check.evidence.after_owner.origin_arrivals - snapHS.holder_check.evidence.after_probe.origin_arrivals,
+        served_delta_owner: snapHS.holder_check.evidence.after_owner.origin_served - snapHS.holder_check.evidence.after_probe.origin_served,
       },
       same_token_race: {
         client: snapRS.race_result.client,
@@ -344,8 +350,8 @@ const digestHex = sha256(Buffer.from(body, 'utf8'));
 await writeFile(evidenceDir + '/report.json', body);
 await writeFile(evidenceDir + '/report.sha256', digestHex + '\n');
 if (report.state === 'PASS' && !report.source.executable_dirty) {
-  const pubJson = root + 'product/docs/step3-demo-flow-receipt.json';
-  const pubSha = root + 'product/docs/step3-demo-flow-receipt.sha256';
+  const pubJson = root + 'product/docs/step3-demo-flow-followup-receipt.json';
+  const pubSha = root + 'product/docs/step3-demo-flow-followup-receipt.sha256';
   await writeFile(pubJson + '.tmp', body);
   await rename(pubJson + '.tmp', pubJson);
   await writeFile(pubSha + '.tmp', digestHex + '\n');

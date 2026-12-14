@@ -52,8 +52,9 @@ Step 3 uses the exact same isolated `--release` build target (`product/rust/targ
    - Reserves and removes **one** valid FIFO token from the selected client's wallet before dispatch (never restored, even on transport uncertainty, and never retried).
    - Fetches **two distinct valid nonces** (one from Gateway A `:8444`, one from Gateway B `:8445`) for the same token and bound holder key, signs two distinct valid P-256 proofs, and dispatches both `RedeemRequest`s concurrently over independent proxy/TLS connections.
 3. **Truthful outcome classification:**
-   - `PASS` requires both `gateway: "a"` and `gateway: "b"` observed, one `200 RESOURCE_DELIVERED`, one `403 ALREADY_SPENT`, and independent deltas `spends +1`, `origin_arrivals +1`, `origin_served +1`.
-   - Duplicate acceptance or `> 1` spend/arrival marks `FAIL` (`RACE_DUPLICATE_CLAIM`).
+   - `PASS` requires both `gateway: "a"` and `gateway: "b"` observed, one `200 RESOURCE_DELIVERED` with the exact `"TokenForge protected research brief"` body, one `403 ALREADY_SPENT`, and independent deltas `spends +1`, `origin_arrivals +1`, `origin_served +1`. (Because the Rust gateway verifies the token and holder P-256 signature before replay arbitration, an `ALREADY_SPENT` response supports reaching replay arbitration.)
+   - Duplicate acceptance or `> 1` spend, arrival, or `origin_served` marks `FAIL` (`RACE_DUPLICATE_CLAIM`).
+   - Invalid `2xx` status or wrong `200` body is marked `INVALID_RESPONSE` (`uncertain: true`), never `RESOURCE_DELIVERED`, and never restores or retries the reserved token.
    - `spends +1` with uncertain upstream delivery marks `CLAIM_ONCE_ORIGIN_UNCERTAIN`.
    - Missing gateway header or observation marks `INCONCLUSIVE`.
 
@@ -64,4 +65,4 @@ Step 3 uses the exact same isolated `--release` build target (`product/rust/targ
 - **Routing & transport:** [nginx-separated.conf](../deploy/nginx-separated.conf), [egress-network.mjs](../scripts/egress-network.mjs), [egress-client.mjs](../scripts/egress-client.mjs)
 - **SDK, controller & UI:** [sdk.ts](../web/src/sdk.ts), [five-client-controller.mjs](../scripts/five-client-controller.mjs), [index.html](../control/index.html), [control.css](../control/control.css), [control.js](../control/control.js)
 - **Acceptance & verifier:** [check-demo-flow-step3.mjs](../scripts/check-demo-flow-step3.mjs), [verify-demo-flow-step3.mjs](../scripts/verify-demo-flow-step3.mjs), [check-demo-flow-step3-unit.mjs](../scripts/check-demo-flow-step3-unit.mjs)
-- **Limitations:** `human_visual_approval: false` (manual review pending); `410 GENERATION_RETIRED` recovery testing and Step 4–6 controls remain unstarted.
+- **Limitations & receipt scope:** `human_visual_approval: false` (manual review pending); `410 GENERATION_RETIRED` recovery testing and Step 4–6 controls remain unstarted. Historical `step3-demo-flow-receipt.json` (`tf-demo-flow-step3-1`) remains immutable with narrower SQLite holder/served-delta checks; [step3-demo-flow-followup-receipt.json](step3-demo-flow-followup-receipt.json) (`tf-demo-flow-step3-2`) enforces identical R/S holder `probe`/`owner`/`arrivals`/`served`/`spends` parity and race body verification.

@@ -153,7 +153,10 @@ async function command(op,input){
   if(op==='same-token-race'){
     try{
       const result=await client.raceSameToken({fetchA:fetchSlotA,fetchB:fetchSlotB});
-      return {ok:true,a:result.a,b:result.b,remaining:result.remaining,reason:null};
+      const norm=slot=>slot.delivered&&(slot.status!==200||slot.resource!=='TokenForge protected research brief')
+        ?{...slot,delivered:false,code:'INVALID_RESPONSE',uncertain:true,resource:null}
+        :slot;
+      return {ok:true,a:norm(result.a),b:norm(result.b),remaining:result.remaining,reason:null};
     }catch(error){
       return {ok:false,a:null,b:null,remaining:client.status.available,reason:error instanceof TokenForgeError?error.code:'UNAVAILABLE'};
     }

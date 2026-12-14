@@ -248,6 +248,60 @@ function makeControllerFixture({ observeSeq = null, raceOverride = null, acquire
   check('exhausted allowance on race refuses without hidden refill', ctrl.snapshot().race_result?.state === 'UNAVAILABLE');
   await ctrl.close();
 }
+{
+  const ctrl = makeControllerFixture({
+    raceOverride: st => {
+      st.spends += 1; st.arrivals += 1; st.served += 1;
+      return {
+        ok: true,
+        a: { status: 200, gateway: 'a', delivered: true, code: 'RESOURCE_DELIVERED', uncertain: false, resource: 'WRONG BODY' },
+        b: { status: 403, gateway: 'b', delivered: false, code: 'ALREADY_SPENT', uncertain: false, resource: null },
+        remaining: st.wallets[0],
+        reason: null,
+      };
+    },
+  });
+  ctrl.submit({ action: 'start' }); await ctrl.job;
+  ctrl.submit({ action: 'same-token-race', client: 'A' }); await ctrl.job;
+  check('wrong 200 body cannot PASS race', ctrl.snapshot().race_result?.state !== 'PASS');
+  await ctrl.close();
+}
+{
+  const ctrl = makeControllerFixture({
+    raceOverride: st => {
+      st.spends += 1; st.arrivals += 1; st.served += 1;
+      return {
+        ok: true,
+        a: { status: 204, gateway: 'a', delivered: false, code: 'INVALID_RESPONSE', uncertain: true, resource: null },
+        b: { status: 403, gateway: 'b', delivered: false, code: 'ALREADY_SPENT', uncertain: false, resource: null },
+        remaining: st.wallets[0],
+        reason: null,
+      };
+    },
+  });
+  ctrl.submit({ action: 'start' }); await ctrl.job;
+  ctrl.submit({ action: 'same-token-race', client: 'A' }); await ctrl.job;
+  check('inappropriate 2xx status cannot PASS race', ctrl.snapshot().race_result?.state !== 'PASS');
+  await ctrl.close();
+}
+{
+  const ctrl = makeControllerFixture({
+    raceOverride: st => {
+      st.spends += 1; st.arrivals += 1; st.served += 2;
+      return {
+        ok: true,
+        a: { status: 200, gateway: 'a', delivered: true, code: 'RESOURCE_DELIVERED', uncertain: false, resource: 'TokenForge protected research brief' },
+        b: { status: 403, gateway: 'b', delivered: false, code: 'ALREADY_SPENT', uncertain: false, resource: null },
+        remaining: st.wallets[0],
+        reason: null,
+      };
+    },
+  });
+  ctrl.submit({ action: 'start' }); await ctrl.job;
+  ctrl.submit({ action: 'same-token-race', client: 'A' }); await ctrl.job;
+  check('origin_served > 1 marks race FAIL (duplicate delivery)', ctrl.snapshot().race_result?.state === 'FAIL');
+  await ctrl.close();
+}
 
 // ---------------------------------------------------------------------------
 // 3. Proxy slot routing & nginx-separated.conf checks
@@ -262,14 +316,49 @@ function makeControllerFixture({ observeSeq = null, raceOverride = null, acquire
   await assert.rejects(() => slotFetchBadPort('https://gateway.localhost:8443/v2/holder/nonce'), /unapproved race authority/);
   checks++;
 
-  // Verify egress-network.mjs refuses 8444/8445 in witness mode and refuses unapproved targets in --direct-tls mode
-  const proxyProc = spawn(process.execPath, [new URL('./egress-network.mjs', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'), 'proxy'], { stdio: ['pipe', 'pipe', 'pipe'] });
-  const lines = createInterface({ input: proxyProc.stdout });
-  const ready = JSON.parse((await lines[Symbol.asyncIterator]().next()).value);
-  check('egress-network proxy started', ready.ready === true);
-  // Witness mode proxy rejects :8444 CONNECT
-  const witnessPort = 8080; // Note: egress-network binds 8080; skip live bind if busy, just verify syntax/process startup or test when free
-  proxyProc.kill();
+  const sendRaw = (port, rawReq) => new Promise((resolve, reject) => {
+    const sock = tcpConnect({ host: '127.0.0.1', port });
+    const chunks = [];
+    sock.setTimeout(2500, () => { sock.destroy(); reject(Error('proxy socket timeout')); });
+    sock.on('error', reject);
+    sock.on('connect', () => sock.write(rawReq));
+    sock.on('data', d => chunks.push(d));
+    sock.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+  });
+  const startProxy = async args => {
+    const scriptPath = new URL('./egress-network.mjs', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+    const proc = spawn(process.execPath, [scriptPath, 'proxy', ...args], {
+      env: { ...process.env, TOKENFORGE_PROXY_PORT: '0' },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    const rl = createInterface({ input: proc.stdout });
+    const ready = JSON.parse((await rl[Symbol.asyncIterator]().next()).value);
+    assert.equal(ready.ready, true);
+    assert.ok(Number.isInteger(ready.port) && ready.port > 0);
+    return { proc, port: ready.port };
+  };
+
+  // Non-direct (witness) proxy rejects 8444 & 8445 CONNECT
+  const pWitness = await startProxy([]);
+  try {
+    const r8444 = await sendRaw(pWitness.port, 'CONNECT gateway.localhost:8444 HTTP/1.1\r\nHost: gateway.localhost:8444\r\n\r\n');
+    const r8445 = await sendRaw(pWitness.port, 'CONNECT gateway.localhost:8445 HTTP/1.1\r\nHost: gateway.localhost:8445\r\n\r\n');
+    check('witness-mode proxy rejects :8444 and :8445', r8444.startsWith('HTTP/1.1 403') && r8445.startsWith('HTTP/1.1 403'));
+  } finally {
+    pWitness.proc.kill();
+  }
+
+  // Direct-TLS proxy rejects unsupported destination, unsupported port, credentialed CONNECT, and non-CONNECT GET
+  const pDirect = await startProxy(['--direct-tls']);
+  try {
+    const rBadHost = await sendRaw(pDirect.port, 'CONNECT evil.example:8443 HTTP/1.1\r\nHost: evil.example:8443\r\n\r\n');
+    const rBadPort = await sendRaw(pDirect.port, 'CONNECT gateway.localhost:9999 HTTP/1.1\r\nHost: gateway.localhost:9999\r\n\r\n');
+    const rCred = await sendRaw(pDirect.port, 'CONNECT gateway.localhost:8444 HTTP/1.1\r\nHost: gateway.localhost:8444\r\nProxy-Authorization: Basic YWJj\r\n\r\n');
+    const rGet = await sendRaw(pDirect.port, 'GET http://gateway.localhost:8443/ HTTP/1.1\r\nHost: gateway.localhost:8443\r\nConnection: close\r\n\r\n');
+    check('direct-tls proxy rejects bad host, bad port, credentialed CONNECT, and GET', rBadHost.startsWith('HTTP/1.1 403') && rBadPort.startsWith('HTTP/1.1 403') && rCred.startsWith('HTTP/1.1 403') && rGet.startsWith('HTTP/1.1 403'));
+  } finally {
+    pDirect.proc.kill();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -324,6 +413,29 @@ function makeControllerFixture({ observeSeq = null, raceOverride = null, acquire
     ['secret field rejected', r => { r.live_s_14.token_b64url = 'secret'; }],
   ]) {
     const copy = structuredClone(base);
+    mutate(copy);
+    assert.throws(() => validateStep3Report(copy, { requirePass: true }), name);
+    checks++;
+  }
+
+  const baseV2 = structuredClone(base);
+  baseV2.schema = 'tf-demo-flow-step3-2';
+  for (const h of baseV2.live_r_15.holder_protection_attempts) {
+    h.served_delta_probe = 0;
+    h.served_delta_owner = 1;
+  }
+  baseV2.live_s_14.holder_protection.served_delta_probe = 0;
+  baseV2.live_s_14.holder_protection.served_delta_owner = 1;
+  check('valid Step 3 v2 receipt passes', validateStep3Report(structuredClone(baseV2), { requirePass: true }).state === 'PASS');
+  for (const [name, mutate] of [
+    ['v2 SQLite wrong probe label rejected', r => { r.live_s_14.holder_protection.probe = 'WRONG'; }],
+    ['v2 SQLite wrong owner label rejected', r => { r.live_s_14.holder_protection.owner = 'WRONG'; }],
+    ['v2 SQLite probe arrival > 0 rejected', r => { r.live_s_14.holder_protection.arrivals_delta_probe = 1; }],
+    ['v2 SQLite probe served > 0 rejected', r => { r.live_s_14.holder_protection.served_delta_probe = 1; }],
+    ['v2 SQLite owner served != 1 rejected', r => { r.live_s_14.holder_protection.served_delta_owner = 0; }],
+    ['v2 SQLite final origin_served mismatch rejected', r => { r.live_s_14.observations.final.origin_served = 1; }],
+  ]) {
+    const copy = structuredClone(baseV2);
     mutate(copy);
     assert.throws(() => validateStep3Report(copy, { requirePass: true }), name);
     checks++;
