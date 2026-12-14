@@ -8,11 +8,13 @@ import {createControlServer} from './serve-five-clients.mjs';
 import {verifyDemoFlowBuild,DEMO_FLOW_BIN_DIR} from './build-demo-flow.mjs';
 const require=createRequire(new URL('../web/package.json',import.meta.url));
 const {chromium}=require('playwright-core');
+assert.ok(process.argv.slice(2).every(a=>a==='--recovery-only'));
+const recoveryOnly=process.argv.includes('--recovery-only');
 await verifyDemoFlowBuild();
 const source=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
 const dir=new URL('../evidence/unit-vouchers-'+Date.now()+'/',import.meta.url);
 await mkdir(dir,{recursive:true});
-const report={schema:'tf-unit-vouchers-1',source,state:'INCONCLUSIVE',modes:[],failure:null};
+const report={schema:'tf-unit-vouchers-1',source,scope:recoveryOnly?'recovery-compatibility':'selective-issuance',state:'INCONCLUSIVE',modes:[],failure:null};
 const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
 try{
   for(const issuerStorage of ['redis','sqlite']){
@@ -30,6 +32,30 @@ try{
     try{
       await page.goto(srv.url);await click('#start');assert.equal(ctrl.phase,'RUNNING');
       assert.equal(ctrl.runtime.seed.policy.rolling.token_ttl_ms,600000);
+      if(recoveryOnly){
+        await page.selectOption('#selected','A');await click('#get-voucher');
+        await page.fill('#token-count','2');await click('#get-tokens');
+        await page.fill('#count','1');await click('#access');
+        const oldPolicy=structuredClone(ctrl.runtime.seed.policy);
+        ctrl.submit({action:'kill-issuer'});await ctrl.job;assert.equal(ctrl.phase,'ISSUER_OUTAGE');
+        await click('#access');assert.equal(ctrl.snapshot().clients[0].available,0);
+        await page.click('#recovery-panel summary');await click('#restart-issuer');assert.equal(ctrl.phase,'RUNNING');
+        await page.selectOption('#selected','C');await click('#get-voucher');
+        await click('#lose-replay-redis');assert.equal(ctrl.phase,'REPLAY_LOST');
+        await click('#recover-generation');assert.equal(ctrl.phase,'RUNNING');
+        assert.equal(ctrl.recoveryState.recovery.marker_phase,'SYNCHRONIZED');
+        assert.equal(ctrl.runtime.seed.policy.service_id,oldPolicy.service_id);
+        assert.deepEqual(ctrl.runtime.seed.policy.rolling,oldPolicy.rolling);
+        await click('#test-retired');const retired=ctrl.recoveryState.retired_test;
+        assert.equal(retired.state,'PASS');assert.equal(retired.old_voucher.status,410);
+        assert.deepEqual(retired.deltas,{spends:0,origin_arrivals:0,origin_served:0});
+        await page.selectOption('#selected','D');await click('#get-voucher');
+        await page.fill('#token-count','1');await click('#get-tokens');
+        assert.equal(ctrl.snapshot().clients[3].available,1);assert.equal(ctrl.snapshot().clients[3].voucher.availableCount,4);
+        await click('#stop');assert.equal(ctrl.cleanup.removed,true);assert.deepEqual(errors,[]);
+        report.modes.push({backend:issuerStorage,state:'PASS',issuer_restart:true,recovery:'SYNCHRONIZED',old_voucher_status:410,successor_unit_wallet:true,token_ttl_ms:600000,cleanup:true});
+        continue;
+      }
       await page.selectOption('#selected','A');await click('#get-voucher');
       let a=ctrl.snapshot().clients[0];assert.equal(a.available,0);assert.equal(a.voucher.availableCount,5);
       assert.equal(a.voucher.state,'AVAILABLE');
