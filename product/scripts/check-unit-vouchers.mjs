@@ -23,9 +23,11 @@ try{
     const page=await browser.newPage({viewport:{width:1440,height:900}});
     page.setDefaultTimeout(45000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
     const click=async(selector)=>{
+      await page.waitForFunction(()=>document.body.dataset.actionSubmitting!=='true');
       await page.waitForFunction(s=>!document.querySelector(s).disabled,selector);
       await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/action')&&r.request().method()==='POST'),page.waitForResponse(r=>r.url().endsWith('/api/state')),page.click(selector)]);
       await ctrl.job;
+      await page.waitForFunction(()=>document.body.dataset.actionSubmitting!=='true');
       await page.waitForFunction(()=>!document.getElementById('phase').textContent.includes('STARTING'));
       if(ctrl.phase==='RUNNING')await page.waitForFunction(()=>!document.getElementById('get-voucher').disabled);
     };

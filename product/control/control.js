@@ -40,7 +40,17 @@ const explain={
 };
 function text(tag,value,className){const el=document.createElement(tag);el.textContent=value;if(className)el.className=className;return el;}
 async function api(path,options={}){const r=await fetch(path,{...options,cache:'no-store',credentials:'same-origin'});const data=await r.json();if(!r.ok)throw Error(data.error??'CONTROL_UNAVAILABLE');return data;}
-async function action(value){if(busy)return;busy=true;try{await api('/api/action',{method:'POST',headers:{'content-type':'application/json','x-tokenforge-csrf':csrf},body:JSON.stringify(value)});}catch(error){$('notice').textContent=error.message;return;}finally{busy=false;}await refresh();}
+async function action(value){
+  if(busy)return;
+  busy=true;document.body.dataset.actionSubmitting='true';syncSelectedControls();
+  let failure=null;
+  try{await api('/api/action',{method:'POST',headers:{'content-type':'application/json','x-tokenforge-csrf':csrf},body:JSON.stringify(value)});}
+  catch(error){failure=error;}
+  finally{busy=false;document.body.dataset.actionSubmitting='false';if(snapshot)render(snapshot);}
+  if(failure){$('notice').textContent=failure.message;return;}
+  await refresh();
+}
+
 function selectedClient(){return $('selected')?.value||'A';}
 function voucherBadge(v,now){
   if(!v||v.state==='NONE')return 'Vouchers: 0';
@@ -76,7 +86,7 @@ function syncSelectedControls(){
   }
   if(!snapshot)return;
   const s=snapshot,now=Date.now()+delta;
-  const live=streamHealthy&&['RUNNING','ISSUER_OUTAGE'].includes(s.phase)&&!s.busy&&(!s.policy||now<s.policy.end);
+  const live=streamHealthy&&['RUNNING','ISSUER_OUTAGE'].includes(s.phase)&&!busy&&!s.busy&&(!s.policy||now<s.policy.end);
   const c=s.clients.find(x=>x.label===sel);
   const v=c?.voucher;
   const availVoucher=v&&v.state==='AVAILABLE'&&v.expiresMs&&now<v.expiresMs;
@@ -94,16 +104,17 @@ function syncSelectedControls(){
   $('access').disabled=!live||c?.state==='unavailable';
   $('same-token-race').disabled=!live||c?.state==='unavailable';
   $('race-scope').textContent='Client '+sel+': the SAME token goes to both gateways at once. Each request has its own valid nonce and holder proof. Only one can spend it.';
-  const canRecover=streamHealthy&&['RUNNING','FENCED','REPLAY_LOST','ISSUER_OUTAGE'].includes(s.phase)&&!s.busy;
+  const canRecover=streamHealthy&&['RUNNING','FENCED','REPLAY_LOST','ISSUER_OUTAGE'].includes(s.phase)&&!busy&&!s.busy;
   $('restart-issuer').disabled=!live;
   $('lose-replay-redis').disabled=!live;
   $('recover-generation').disabled=!canRecover;
   $('test-retired').disabled=!live||!(s.recovery_state?.recovery);
+  if(busy)for(const id of ['start','stop','observe','get-voucher','get-tokens','access','alias','holder-check','same-token-race','restart-issuer','lose-replay-redis','recover-generation','test-retired'])$(id).disabled=true;
 }
 function render(s){if(snapshot&&s.revision<snapshot.revision)return;snapshot=s;csrf=s.csrf;delta=s.server_now-Date.now();$('phase').textContent=s.phase+(s.busy?' · working':'');
   $('start').disabled=!streamHealthy||s.phase!=='IDLE'||s.busy;$('stop').disabled=!streamHealthy||['IDLE','STOPPED'].includes(s.phase)||s.busy||s.cleanup.removed;
   $('observe').disabled=!streamHealthy||!['RUNNING','EXPIRED','FENCED','ISSUER_OUTAGE','REPLAY_LOST'].includes(s.phase)||s.busy;
-  const live=streamHealthy&&['RUNNING','ISSUER_OUTAGE'].includes(s.phase)&&!s.busy;$('alias').disabled=!live||s.clients[0].available!==0;
+  const live=streamHealthy&&['RUNNING','ISSUER_OUTAGE'].includes(s.phase)&&!busy&&!s.busy;$('alias').disabled=!live||s.clients[0].available!==0;
   $('holder-check').disabled=!live;
   const resource=s.resource;
   $('resource-body').hidden=!resource?.body;$('resource-body').textContent=resource?.body??'';
