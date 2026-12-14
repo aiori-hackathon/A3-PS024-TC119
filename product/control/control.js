@@ -28,6 +28,10 @@ const explain={
   ISSUER_OUTAGE:'Issuer process stopped; existing valid wallet tokens remain redeemable while acquisition is unavailable.',
   ISSUER_REATTACHED:'Issuer restarted and reattached cleanly with preserved store and authority.',
   ISSUER_FAULTED_TERMINAL:'Issuer restart refused: terminal store fault or continuity mismatch (ISSUER_FAULTED_TERMINAL).',
+  ISSUER_RESTART_UNAVAILABLE:'Issuer restart unavailable or status uncertain; existing tokens stay redeemable.',
+  RETIRED_CREDENTIALS_INCONCLUSIVE:'Retired-credential check inconclusive (transport or invalid response); refusal not confirmed.',
+  RETIRED_CREDENTIALS_NOT_TESTED:'No retired credential material available for this client.',
+  RECOVERY_FAILED:'Generation recovery interrupted; candidate state preserved safely for retry.',
   REPLAY_LOST:'Replay Redis history lost; old generation closed. Run Recover generation to stage a fresh successor.',
   GENERATION_RECOVERED:'Successor generation staged and activated with preserved quota accounting.',
   RETIRED_CREDENTIALS_REFUSED:'Old-generation credentials refused under new generation (zero spend/origin effect).',
@@ -115,7 +119,7 @@ function render(s){if(snapshot&&s.revision<snapshot.revision)return;snapshot=s;c
     if(rec.issuer_restart)lines.push('Issuer restart: '+(rec.issuer_restart.issuer_store_faulted?'ISSUER_FAULTED_TERMINAL':rec.issuer_restart.issuer_available?'REATTACHED (store & authority preserved)':'UNAVAILABLE'));
     if(rec.replay_loss)lines.push('Replay Redis: replaced ('+(rec.replay_loss.online_fence_complete?'fenced':'online fence incomplete — guard lost')+')');
     if(rec.recovery)lines.push('Recovery: '+rec.recovery.marker_phase+' · generations '+rec.recovery.generation_history.length);
-    if(rec.retired_test){const rt=rec.retired_test;lines.push('Retired check ('+rt.client+'): '+rt.state+(rt.old_voucher?' · old voucher HTTP '+rt.old_voucher.status+' '+rt.old_voucher.code:'')+(rt.deltas?' · deltas '+rt.deltas.spends+'/'+rt.deltas.origin_arrivals+'/'+rt.deltas.origin_served:''));}
+    if(rec.retired_test){const rt=rec.retired_test;lines.push('Retired check ('+rt.client+'): '+rt.state+(rt.old_voucher?' · old voucher HTTP '+(rt.old_voucher.status??'ERR')+' '+rt.old_voucher.code:'')+(rt.deltas?' · deltas '+rt.deltas.spends+'/'+rt.deltas.origin_arrivals+'/'+rt.deltas.origin_served:''));}
     $('recovery-result').textContent=lines.join('\n');
   }else{$('recovery-result').textContent='Ready when services are running.';}
   for(const [id,key]of [['arrivals','origin_arrivals'],['served','origin_served'],['spends','spends']])$(id).textContent=s.observation?.[key]??'—';

@@ -135,22 +135,43 @@ export class FiveClientController {
       }
       const res=await this.runtime.restartIssuer();
       await this.observe();
-      const faulted=res.status.issuer_store_faulted===true||!res.status.issuer_available||res.status.state!=='ACTIVE';
-      this.phase=faulted?'ISSUER_FAULTED_TERMINAL':'RUNNING';
-      this.recoveryState={...this.recoveryState,phase:faulted?'ISSUER_FAULTED_TERMINAL':'REATTACHED',issuer_restart:{status:res.status.state,issuer_available:res.status.issuer_available,issuer_store_faulted:res.status.issuer_store_faulted===true,identity:res.identity}};
-      this.event(action,null,faulted?'ISSUER_FAULTED_TERMINAL':'ISSUER_REATTACHED');return;
+      const confirmedFault=res.status?.issuer_store_faulted===true;
+      const reattached=!confirmedFault&&res.status?.issuer_available===true&&res.status?.state==='ACTIVE';
+      if(confirmedFault){
+        this.phase='ISSUER_FAULTED_TERMINAL';
+        this.recoveryState={...this.recoveryState,phase:'ISSUER_FAULTED_TERMINAL',issuer_restart:{status:res.status.state,issuer_available:false,issuer_store_faulted:true,cause:'CONFIRMED_STORE_FAULT',identity:res.identity??null}};
+        this.event(action,null,'ISSUER_FAULTED_TERMINAL');return;
+      }
+      if(reattached){
+        this.phase='RUNNING';
+        this.recoveryState={...this.recoveryState,phase:'REATTACHED',issuer_restart:{status:res.status.state,issuer_available:true,issuer_store_faulted:false,cause:'REATTACHED',identity:res.identity??null}};
+        this.event(action,null,'ISSUER_REATTACHED');return;
+      }
+      this.phase='ISSUER_OUTAGE';
+      const cause=res.status?.status_unavailable?'STATUS_UNAVAILABLE':'ISSUER_UNAVAILABLE';
+      this.recoveryState={...this.recoveryState,phase:'ISSUER_UNAVAILABLE',issuer_restart:{status:res.status?.state??'UNKNOWN',issuer_available:res.status?.issuer_available===true,issuer_store_faulted:false,cause,identity:res.identity??null}};
+      this.event(action,null,'ISSUER_RESTART_UNAVAILABLE');return;
     }
     if(action==='lose-replay-redis'){
       this.event(action,null,'STARTED');
       const res=await this.runtime.loseReplayRedis();
       this.phase='REPLAY_LOST';this.observation=null;this.members={processes:{...this.members?.processes,redis:true},authority:res.status.state,issuer_available:res.status.issuer_available===true};
-      this.recoveryState={...this.recoveryState,phase:'REPLAY_LOST',replay_loss:{before_id:res.before_id,before_run_id:res.before_run_id,after_id:res.after_id,after_run_id:res.after_run_id,authority:res.status.state,online_fence_complete:res.online_fence_complete}};
+      this.recoveryState={...this.recoveryState,phase:'REPLAY_LOST',replay_loss:{before_id:res.before_id,before_run_id:res.before_run_id,after_id:res.after_id,after_run_id:res.after_run_id,authority:res.status.state,online_fence_complete:res.online_fence_complete,fence_reason:res.online_fence_complete?null:'replay-guard-lost'}};
       this.event(action,null,'REPLAY_LOST');return;
     }
     if(action==='recover-generation'){
+      const prevPhase=this.phase;
       this.event(action,null,'STARTED');
       this.recoveryState={...this.recoveryState,phase:'RECOVERING'};this.changed();
-      const res=await this.runtime.recoverGeneration();
+      let res;
+      try{
+        res=await this.runtime.recoverGeneration();
+      }catch(error){
+        this.phase=this.runtime.replayLost?'REPLAY_LOST':prevPhase;
+        this.recoveryState={...this.recoveryState,phase:'RECOVERY_INCOMPLETE',recovery_error:String(error?.message||'recovery-failed').slice(0,80)};
+        this.event(action,null,'RECOVERY_FAILED');
+        return;
+      }
       this.policy={quota:this.runtime.seed.policy.quota,start:this.runtime.seed.policy.window_start_ms,end:this.runtime.seed.policy.window_end_ms,...(this.runtime.seed.policy.rolling?{rolling:this.runtime.seed.policy.rolling}:{})};
       this.phase='RUNNING';await this.observe(true);
       this.recoveryState={...this.recoveryState,phase:'RECOVERED',recovery:res};
@@ -161,17 +182,32 @@ export class FiveClientController {
       this.event(action,label,'STARTED');
       await this.diagnostics;await this.observe(false);
       const before=this.observation;
-      if(!before){this.event(action,label,'OBSERVATION_UNAVAILABLE');return;}
+      if(!before){
+        this.recoveryState={...this.recoveryState,retired_test:{client:label,state:'INCONCLUSIVE',reason:'OBSERVATION_UNAVAILABLE',tested:false,has_spent:false,has_unspent:false,has_voucher:false,spent_status:'INCONCLUSIVE',unspent_nonce_status:'INCONCLUSIVE',old_voucher_status:'INCONCLUSIVE',spent_token:null,unspent_token:null,old_voucher:null,deltas:null}};
+        this.event(action,label,'OBSERVATION_UNAVAILABLE');return;
+      }
       const res=await this.call(index,'test-retired');
       await this.observe(false);const after=this.observation;
       const deltas=after?{spends:after.spends-before.spends,origin_arrivals:after.origin_arrivals-before.origin_arrivals,origin_served:after.origin_served-before.origin_served}:null;
-      const zeroEffect=deltas&&deltas.spends===0&&deltas.origin_arrivals===0&&deltas.origin_served===0;
-      const spentOk=!res.has_spent||(res.spent_token&&!res.spent_token.delivered);
-      const unspentOk=!res.has_unspent||(res.unspent_token&&!res.unspent_token.delivered);
-      const voucherOk=!res.has_voucher||(res.old_voucher&&res.old_voucher.status===410&&res.old_voucher.code==='GENERATION_RETIRED');
-      const ok=res.tested&&zeroEffect&&spentOk&&unspentOk&&voucherOk;
-      this.recoveryState={...this.recoveryState,retired_test:{client:label,state:ok?'PASS':'FAIL',...res,deltas}};
-      this.event(action,label,ok?'RETIRED_CREDENTIALS_REFUSED':'RETIRED_CREDENTIALS_FAILED');return;
+      if(!res?.tested||(!res.has_spent&&!res.has_unspent&&!res.has_voucher)){
+        this.recoveryState={...this.recoveryState,retired_test:{client:label,state:'NOT_TESTED',reason:'NO_RETIRED_MATERIAL',tested:false,has_spent:false,has_unspent:false,has_voucher:false,spent_status:'NOT_TESTED',unspent_nonce_status:'NOT_TESTED',old_voucher_status:'NOT_TESTED',spent_token:null,unspent_token:null,old_voucher:null,deltas}};
+        this.event(action,label,'RETIRED_CREDENTIALS_NOT_TESTED');return;
+      }
+      const anyAccepted=res.spent_token?.delivered===true||res.unspent_token?.delivered===true||res.old_voucher?.delivered===true;
+      const positiveEffect=Boolean(deltas&&(deltas.spends>0||deltas.origin_arrivals>0||deltas.origin_served>0));
+      const zeroEffect=Boolean(deltas&&deltas.spends===0&&deltas.origin_arrivals===0&&deltas.origin_served===0);
+      const refusalCodes=['ACCESS_DENIED','ALREADY_SPENT','EXPIRED','GENERATION_RETIRED'];
+      const spentOk=!res.has_spent||Boolean(res.spent_token&&!res.spent_token.delivered&&!res.spent_token.transport_error&&res.spent_token.refused===true&&res.spent_token.status!==null&&refusalCodes.includes(res.spent_token.code));
+      const unspentOk=!res.has_unspent||Boolean(res.unspent_token&&res.unspent_token.stage==='nonce'&&!res.unspent_token.delivered&&!res.unspent_token.transport_error&&res.unspent_token.refused===true&&res.unspent_token.status!==null&&refusalCodes.includes(res.unspent_token.code));
+      const voucherOk=!res.has_voucher||Boolean(res.old_voucher&&!res.old_voucher.delivered&&!res.old_voucher.transport_error&&res.old_voucher.refused===true&&res.old_voucher.status===410&&res.old_voucher.code==='GENERATION_RETIRED');
+      const spent_status=!res.has_spent?'NOT_TESTED':res.spent_token?.delivered?'UNEXPECTED_ACCEPTANCE':spentOk?'REFUSED':'INCONCLUSIVE';
+      const unspent_nonce_status=!res.has_unspent?'NOT_TESTED':res.unspent_token?.delivered?'UNEXPECTED_ACCEPTANCE':unspentOk?'REFUSED':'INCONCLUSIVE';
+      const old_voucher_status=!res.has_voucher?'NOT_TESTED':res.old_voucher?.delivered?'UNEXPECTED_ACCEPTANCE':voucherOk?'REFUSED_410':'INCONCLUSIVE';
+      let state='INCONCLUSIVE',evt='RETIRED_CREDENTIALS_INCONCLUSIVE';
+      if(anyAccepted||positiveEffect){state='FAIL';evt='RETIRED_CREDENTIALS_FAILED';}
+      else if(zeroEffect&&spentOk&&unspentOk&&voucherOk){state='PASS';evt='RETIRED_CREDENTIALS_REFUSED';}
+      this.recoveryState={...this.recoveryState,retired_test:{client:label,state,reason:state==='PASS'?null:state==='FAIL'?'UNEXPECTED_ACCEPTANCE_OR_EFFECT':(!after?'OBSERVATION_UNAVAILABLE':'TRANSPORT_OR_INVALID_RESPONSE'),...res,spent_status,unspent_nonce_status,old_voucher_status,deltas}};
+      this.event(action,label,evt);return;
     }
     if(action==='observe'){await this.diagnostics;await this.observe();return;}
     if(action==='holder-check'){

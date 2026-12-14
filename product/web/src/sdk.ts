@@ -396,15 +396,25 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
     const savedEntry=wallet[0]??null;
     const savedVoucher=vouchers.find(v=>!v.used)??expiredRetainedVoucher??null;
     const probeFetch=async(url:string,wire:Uint8Array<ArrayBuffer>)=>{
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
+      let response:Response,bytes:Uint8Array<ArrayBuffer>;
       try{
-        const res=await requestRaw(url,wire);
-        return {status:res.status,code:'UNEXPECTED_OK',delivered:true};
-      }catch(error){
-        if(error instanceof TokenForgeError){
-          const status=error.code==='GENERATION_RETIRED'||error.code==='EXPIRED'?410:error.code==='ACCESS_DENIED'||error.code==='ALREADY_SPENT'||error.code==='ADMISSION_DENIED'?403:error.code==='INVALID_REQUEST'?400:error.code==='ISSUANCE_CONFLICT'?409:503;
-          return {status,code:error.code,delivered:false};
-        }
-        return {status:503,code:'TRANSPORT_UNCERTAIN',delivered:false};
+        response=await fetch(url,{method:'POST',body:wire,headers:{'content-type':'application/json'},
+          credentials:'omit',cache:'no-store',redirect:'error',mode:'cors',referrerPolicy:'no-referrer',signal:controller.signal});
+        bytes=await bounded(response);
+      }catch{
+        return {status:null as number|null,code:'TRANSPORT_UNCERTAIN',delivered:false,refused:false,transport_error:true};
+      }finally{clearTimeout(timer);}
+      if(response.ok){
+        return {status:response.status,code:'UNEXPECTED_OK',delivered:true,refused:false,transport_error:false};
+      }
+      try{
+        const err=c.decode<WireError>('Error',bytes);
+        c.validateError(err,response.status);
+        const refused=['ACCESS_DENIED','ALREADY_SPENT','EXPIRED','GENERATION_RETIRED'].includes(err.code);
+        return {status:response.status,code:err.code,delivered:false,refused,transport_error:false};
+      }catch{
+        return {status:response.status,code:'INVALID_RESPONSE',delivered:false,refused:false,transport_error:false};
       }
     };
     return Object.freeze({
@@ -413,7 +423,7 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
       hasVoucher:!!savedVoucher,
       async testOldSpentToken(targetPolicy:Policy){
         if(!savedSpentWire)return null;
-        return probeFetch(targetPolicy.gateway_origin+c.spec.routes.redeem,savedSpentWire);
+        return {stage:'redeem' as const,...await probeFetch(targetPolicy.gateway_origin+c.spec.routes.redeem,savedSpentWire)};
       },
       async testOldUnspentToken(targetPolicy:Policy){
         if(!savedEntry?.token)return null;
@@ -434,7 +444,7 @@ export async function createClient(config:{policy:Policy;onState?:(status:Readon
         const req:BindIssueRequest={profile:PROFILE,grant_id:savedVoucher.ack.grant_id,operation_id:randomId(),
           descriptor:savedVoucher.descriptor,voucher_b64url:savedVoucher.voucher,
           batch_digest:await c.batchDigest(policy,batch),blinded_requests_b64url:batch};
-        return probeFetch(targetPolicy.issuer_origin+c.spec.routes_voucher_extension.bind_issue,c.encode('BindIssueRequest',req));
+        return {stage:'bind_issue' as const,...await probeFetch(targetPolicy.issuer_origin+c.spec.routes_voucher_extension.bind_issue,c.encode('BindIssueRequest',req))};
       },
     });
   }

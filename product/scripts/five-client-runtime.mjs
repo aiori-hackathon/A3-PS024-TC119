@@ -1,5 +1,6 @@
 // Private five-client network fixture; reusable by the local demo controller.
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {readFile,mkdir,unlink} from 'node:fs/promises';
@@ -59,6 +60,7 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
       '--entrypoint','cat',cryptoImage,'/operator/ca.crt')).stdout;
   }
   async startNetwork() {
+    assert.ok(typeof this.bundle === 'string' && this.bundle.startsWith('product/') && !this.bundle.includes('undefined'), 'invalid client bundle path');
     if(packaged)for(const image of Object.values(packaged.images)){
       const actual=JSON.parse((await docker('image','inspect',image.reference)).stdout)[0];assert.equal(actual.Id,image.id,'frozen image identity');
     }
@@ -141,14 +143,25 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
         ['/binaries/tokenforge-admin', 'serve-separated-role', '--role', 'issuer', ...this.storageArgs()],
         'issuer-managed-started', false, { suffix });
     } catch {
-      const status = await this.control({ action: 'status' }).catch(() => ({ issuer_available: false, issuer_store_faulted: true }));
-      return { refused: true, status, identity: await this.runtimeIdentity() };
+      const status = await this.control({ action: 'status' }).catch(() => null);
+      return {
+        refused: true,
+        status: status ?? { state: 'UNKNOWN', issuer_available: false, issuer_store_faulted: false, status_unavailable: true },
+        identity: await this.runtimeIdentity().catch(() => null),
+      };
     }
     const deadline = Date.now() + 12000;
-    let status = await this.control({ action: 'status' });
-    while (!status.issuer_available && !status.issuer_store_faulted && status.state === 'ACTIVE' && Date.now() < deadline) {
+    let status = await this.control({ action: 'status' }).catch(() => null);
+    while (status && !status.issuer_available && !status.issuer_store_faulted && status.state === 'ACTIVE' && Date.now() < deadline) {
       await sleep(150);
-      status = await this.control({ action: 'status' });
+      status = await this.control({ action: 'status' }).catch(() => null);
+    }
+    if (!status) {
+      return {
+        refused: false,
+        status: { state: 'UNKNOWN', issuer_available: false, issuer_store_faulted: false, status_unavailable: true },
+        identity: await this.runtimeIdentity().catch(() => null),
+      };
     }
     if (status.issuer_available && status.state === 'ACTIVE') {
       this.identity = await this.serviceIdentity();
@@ -199,49 +212,105 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
         '--entrypoint', 'node', node, '-e',
         `const fs=require('fs');const d=Buffer.from(${JSON.stringify(b64)},'base64');const tmp='/fixture/recovery-candidate.json.tmp';const fd=fs.openSync(tmp,'w',0o600);fs.writeSync(fd,d);fs.fsyncSync(fd);fs.closeSync(fd);fs.renameSync(tmp,'/fixture/recovery-candidate.json');const dfd=fs.openSync('/fixture','r');fs.fsyncSync(dfd);fs.closeSync(dfd);`);
     };
-
-    let marker = await readMarker();
-    const oldGen = this.seed.policy.generation_id;
-    const hasResumableCandidate = Boolean(marker && marker.old_generation_id === oldGen && ['PREPARED', 'STAGED'].includes(marker.phase));
-    if (!hasResumableCandidate) {
-      const remHorizon = this.seed.policy.window_end_ms - Date.now();
-      if (remHorizon < 120000) throw Error('HORIZON_EXHAUSTED');
-    }
-
-    // 1. Stop all old authority-serving processes (keep issuer-redis running in R).
-    this.supervising = false;
-    await this.heartbeat?.catch(() => {});
-    for (const item of [this.coordinator, this.a, this.b, this.issuer, this.origin, this.app, this.tls]) {
-      if (!item) continue;
-      const running = (await docker('inspect', '--format', '{{.State.Running}}', item.name)).stdout.trim() === 'true';
-      if (running) await this.stop(item);
-    }
-    let candDir = hasResumableCandidate ? `candidates/${marker.candidate_generation_id}` : null;
+    const hashCandidateFiles = async dir => {
+      const out = (await docker('run', '--rm', ...common(),
+        ...this.sub(`${dir}/config`, '/cfg', true),
+        ...this.sub(`${dir}/issuer-key`, '/ik', true),
+        ...this.sub(`${dir}/holder`, '/hl', true),
+        '--entrypoint', 'node', node, '-e',
+        `const fs=require('fs'),c=require('crypto');const h=b=>c.createHash('sha256').update(b).digest('hex');const pol=fs.readFileSync('/cfg/policy.json');const keys=Buffer.concat([fs.readFileSync('/ik/issuer-key.der'),fs.readFileSync('/hl/context.key'),fs.readFileSync('/hl/nonce.key')]);console.log(JSON.stringify({policy_sha256:h(pol),key_sha256:h(keys),policy:JSON.parse(pol.toString('utf8'))}));`)).stdout.trim();
+      return JSON.parse(out);
+    };
     const checkStaged = async dir => docker('run', '--rm', ...common(), ...this.bin(), ...this.sub(`${dir}/config`, '/config', true),
       ...this.sub('state', '/state'), ...(this.issuerStorage === 'redis' ? this.sub('issuer-redis', '/issuer-redis') : []),
       rust, '/binaries/examples/separated-fixture', 'allocation', ...this.storageArgs()).then(() => true, () => false);
-    let alreadyStaged = hasResumableCandidate ? await checkStaged(candDir) : false;
+    const removeSocketsAll = () => this.removeSockets(
+      [...this.sub('app', '/app'), ...this.sub('gateway', '/gateway'), ...this.sub('gateway-b', '/gateway-b'),
+        ...this.sub('issuer-public', '/issuer-public'), ...this.sub('admission', '/admission'),
+        ...this.sub('issuer-control', '/issuer-control'), ...this.sub('a-control', '/a-control'), ...this.sub('b-control', '/b-control'),
+        ...this.sub('coordinator', '/coordinator'), ...this.sub('origin', '/origin'), ...this.sub('origin-observer', '/origin-observer')],
+      'rm -f /app/app.sock /gateway/gateway.sock /gateway-b/gateway.sock /issuer-public/issuer.sock /admission/admission.sock /issuer-control/control.sock /a-control/control.sock /b-control/control.sock /coordinator/control.sock /origin/resource.sock /origin-observer/resource.sock',
+    );
 
-    // 2. Acquire kernel locks & offline-retire old generation in intact ledger (skip if candidate already staged).
-    if (!alreadyStaged) await this.offline('retire-separated-after-stop');
+    let marker = await readMarker();
+    const validPhases = ['PREPARED', 'STAGED', 'SERVICES_STARTED', 'ACTIVATED', 'SYNCHRONIZED'];
+    if (marker !== null) {
+      if (!marker || typeof marker !== 'object' || marker.schema !== 'tf-recovery-candidate-1'
+        || !validPhases.includes(marker.phase)
+        || typeof marker.old_generation_id !== 'string' || !marker.old_generation_id
+        || typeof marker.candidate_generation_id !== 'string' || !marker.candidate_generation_id
+        || typeof marker.candidate_policy_sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(marker.candidate_policy_sha256)
+        || typeof marker.candidate_key_sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(marker.candidate_key_sha256)
+        || !Number.isSafeInteger(marker.candidate_gen_index) || marker.candidate_gen_index < 1) {
+        throw Error('RECOVERY_MARKER_MISMATCH');
+      }
+    }
 
-    // 3. Read/reuse or prepare resumable candidate in candidates/<candidate_generation_id>/
-    let nextPolicy;
+    const hasResumableCandidate = Boolean(marker && marker.phase !== 'SYNCHRONIZED');
+    const prevPolicy = this.seed.policy;
+    const prevCandidateDir = this.activeCandidateDir;
+    const prevGenIndex = this.generationIndex;
+    const oldGen = hasResumableCandidate ? marker.old_generation_id : prevPolicy.generation_id;
+    let candDir, candGenIndex, nextPolicy, alreadyStaged = false;
+
     if (hasResumableCandidate) {
-      nextPolicy = JSON.parse((await docker('run', '--rm', ...common(), ...this.sub(`${candDir}/config`, '/cfg', true),
-        '--entrypoint', 'cat', rust, '/cfg/policy.json')).stdout);
+      candDir = `candidates/${marker.candidate_generation_id}`;
+      candGenIndex = marker.candidate_gen_index;
+      let candInfo;
+      try { candInfo = await hashCandidateFiles(candDir); } catch { throw Error('RECOVERY_MARKER_MISMATCH'); }
+      if (candInfo.policy.generation_id !== marker.candidate_generation_id
+        || candInfo.policy_sha256 !== marker.candidate_policy_sha256
+        || candInfo.key_sha256 !== marker.candidate_key_sha256) {
+        throw Error('RECOVERY_MARKER_MISMATCH');
+      }
+      nextPolicy = candInfo.policy;
+      if (marker.phase !== 'ACTIVATED') {
+        const remHorizon = nextPolicy.window_end_ms - Date.now();
+        if (remHorizon < 120000) throw Error('HORIZON_EXHAUSTED');
+      }
+      alreadyStaged = await checkStaged(candDir);
     } else {
+      if (marker && marker.candidate_generation_id !== prevPolicy.generation_id) {
+        throw Error('RECOVERY_MARKER_MISMATCH');
+      }
+      const remHorizon = prevPolicy.window_end_ms - Date.now();
+      if (remHorizon < 120000) throw Error('HORIZON_EXHAUSTED');
+      if (faultInject === 'after-seed-select') throw Error('INJECTED_INTERRUPTION_AFTER_SEED_SELECT');
+
+      // 1. Stop all old authority-serving processes (keep issuer-redis running in R).
+      this.supervising = false;
+      await this.heartbeat?.catch(() => {});
+      for (const item of [this.coordinator, this.a, this.b, this.issuer, this.origin, this.app, this.tls]) {
+        if (!item) continue;
+        const running = (await docker('inspect', '--format', '{{.State.Running}}', item.name)).stdout.trim() === 'true';
+        if (running) await this.stop(item);
+      }
+      // 2. Acquire kernel locks & offline-retire old generation in intact ledger.
+      await this.offline('retire-separated-after-stop');
+      // 3. Prepare successor candidate into candidates/<candidate_generation_id>/
       await docker('run', '--rm', ...common(), '--mount', `type=volume,source=${this.volume},target=/fixture`,
         '--entrypoint', 'sh', rust, '-euc', 'rm -rf /fixture/next-config /fixture/next-issuer-key /fixture/next-holder');
       await this.helper('prepare-successor', ['--mount', `type=volume,source=${this.volume},target=/fixture`]);
-      nextPolicy = JSON.parse((await docker('run', '--rm', ...common(), ...this.sub('next-config', '/cfg', true),
-        '--entrypoint', 'cat', rust, '/cfg/policy.json')).stdout);
+      const rawNextPol = (await docker('run', '--rm', ...common(), ...this.sub('next-config', '/cfg', true),
+        '--entrypoint', 'cat', rust, '/cfg/policy.json')).stdout;
+      nextPolicy = JSON.parse(rawNextPol);
       const candId = nextPolicy.generation_id;
       candDir = `candidates/${candId}`;
+      candGenIndex = prevGenIndex + 1;
       await docker('run', '--rm', ...common(), '--mount', `type=volume,source=${this.volume},target=/fixture`,
         '--entrypoint', 'sh', rust, '-euc',
         `mkdir -m 700 -p /fixture/candidates /fixture/${candDir} && mv /fixture/next-config /fixture/${candDir}/config && mv /fixture/next-issuer-key /fixture/${candDir}/issuer-key && mv /fixture/next-holder /fixture/${candDir}/holder`);
-      marker = { schema: 'tf-recovery-candidate-1', old_generation_id: oldGen, candidate_generation_id: candId, phase: 'PREPARED', created_at_ms: Date.now() };
+      const candInfo = await hashCandidateFiles(candDir);
+      marker = {
+        schema: 'tf-recovery-candidate-1',
+        old_generation_id: oldGen,
+        candidate_generation_id: candId,
+        candidate_gen_index: candGenIndex,
+        candidate_policy_sha256: candInfo.policy_sha256,
+        candidate_key_sha256: candInfo.key_sha256,
+        phase: 'PREPARED',
+        created_at_ms: Date.now(),
+      };
       await writeMarker(marker);
     }
 
@@ -249,6 +318,15 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
 
     if (marker.phase === 'PREPARED') {
       if (!alreadyStaged) {
+        // Ensure old roles are stopped and old generation retired before staging.
+        this.supervising = false;
+        await this.heartbeat?.catch(() => {});
+        for (const item of [this.coordinator, this.a, this.b, this.issuer, this.origin, this.app, this.tls]) {
+          if (!item) continue;
+          const running = (await docker('inspect', '--format', '{{.State.Running}}', item.name)).stdout.trim() === 'true';
+          if (running) await this.stop(item);
+        }
+        await this.offline('retire-separated-after-stop');
         try {
           await this.offline('stage-separated-successor-after-stop', [
             ...this.sub(`${candDir}/config`, '/next-config'),
@@ -265,39 +343,93 @@ openssl x509 -req -in /operator/server.csr -CA /operator/ca.crt -CAkey /operator
       await writeMarker(marker);
     }
 
-    // 4. Remove stale sockets ONLY and start successor generation services.
-    await this.removeSockets(
-      [...this.sub('app', '/app'), ...this.sub('gateway', '/gateway'), ...this.sub('gateway-b', '/gateway-b'),
-        ...this.sub('issuer-public', '/issuer-public'), ...this.sub('admission', '/admission'),
-        ...this.sub('issuer-control', '/issuer-control'), ...this.sub('a-control', '/a-control'), ...this.sub('b-control', '/b-control'),
-        ...this.sub('coordinator', '/coordinator'), ...this.sub('origin', '/origin'), ...this.sub('origin-observer', '/origin-observer')],
-      'rm -f /app/app.sock /gateway/gateway.sock /gateway-b/gateway.sock /issuer-public/issuer.sock /admission/admission.sock /issuer-control/control.sock /a-control/control.sock /b-control/control.sock /coordinator/control.sock /origin/resource.sock /origin-observer/resource.sock',
-    );
-    this.activeCandidateDir = candDir;
-    this.generationIndex++;
-    this.seed.policy = nextPolicy;
-    this.replayLost = false;
-    this.fenceResult = null;
-    await this.startGeneration();
-    const tlsMounts = [...this.sub('tls', '/tls', true), ...this.sub('app', '/app', true),
-      ...this.sub('gateway', '/gateway-a', true), ...this.sub('gateway-b', '/gateway-b', true), ...bind('product/deploy/nginx-separated.conf', '/etc/nginx/nginx.conf')];
-    this.tls = await this.createNetworkService(`tls-g${this.generationIndex}`, this.egress, tlsImage, tlsMounts, [], { alias: 'tls' });
-    await docker('exec', this.tls.name, 'nginx', '-t');
-    await this.startCoordinator();
-    marker = { ...marker, phase: 'ACTIVATED', activated_at_ms: Date.now() };
-    await writeMarker(marker);
+    // Check if coordinator is already ACTIVE on this exact candidate (e.g. interrupted after activation before marker write).
+    let alreadyActivated = marker.phase === 'ACTIVATED';
+    if (!alreadyActivated && marker.phase === 'SERVICES_STARTED' && this.coordinator?.name?.includes(`-g${candGenIndex}`) && this.control) {
+      const st = await this.control({ action: 'status' }).catch(() => null);
+      if (st?.state === 'ACTIVE' && alreadyStaged) {
+        alreadyActivated = true;
+        this.activeCandidateDir = candDir;
+        this.generationIndex = candGenIndex;
+        this.seed.policy = nextPolicy;
+        this.replayLost = false;
+        this.fenceResult = null;
+        marker = { ...marker, phase: 'ACTIVATED', activated_at_ms: Date.now(), reconciled_activation: true };
+        await writeMarker(marker);
+      }
+    }
+
+    if (!alreadyActivated) {
+      // Stop/remove any partial candidate containers from an interrupted startup before retrying.
+      this.supervising = false;
+      await this.heartbeat?.catch(() => {});
+      const partialNames = (await docker('ps', '-a', '--filter', `label=tokenforge.owner=${this.prefix}`, '--format', '{{.Names}}')).stdout
+        .trim().split(/\r?\n/).filter(n => n && n.includes(`-g${candGenIndex}`));
+      for (const n of partialNames) {
+        await docker('stop', '--time', '2', n).catch(() => {});
+        await docker('rm', '-f', '-v', n).catch(() => {});
+      }
+      await removeSocketsAll();
+
+      marker = { ...marker, phase: 'SERVICES_STARTED', services_started_at_ms: Date.now() };
+      await writeMarker(marker);
+
+      this.activeCandidateDir = candDir;
+      this.generationIndex = candGenIndex;
+      this.seed.policy = nextPolicy;
+      this.replayLost = false;
+      this.fenceResult = null;
+      try {
+        if (faultInject === 'after-partial-start') {
+          this.origin = await this.start('origin', rust, [...this.bin(), ...this.sub('origin', '/origin'), ...this.sub('origin-observer', '/origin-observer')],
+            ['/binaries/tokenforge-example-app', 'serve-origin', '--origin-dir', '/origin', '--observer-dir', '/origin-observer'], 'resource-local-started');
+          this.issuer = await this.start('issuer', rust, this.issuerMounts(),
+            ['/binaries/tokenforge-admin', 'serve-separated-role', '--role', 'issuer', ...this.storageArgs()], 'issuer-managed-started');
+          this.a = await this.start('a', rust, this.gatewayMounts('a'),
+            ['/binaries/tokenforge-admin', 'serve-separated-role', '--role', 'a'], 'gateway-managed-started');
+          throw Error('INJECTED_INTERRUPTION_AFTER_PARTIAL_START');
+        }
+        await this.startGeneration();
+        const tlsMounts = [...this.sub('tls', '/tls', true), ...this.sub('app', '/app', true),
+          ...this.sub('gateway', '/gateway-a', true), ...this.sub('gateway-b', '/gateway-b', true), ...bind('product/deploy/nginx-separated.conf', '/etc/nginx/nginx.conf')];
+        this.tls = await this.createNetworkService(`tls-g${this.generationIndex}`, this.egress, tlsImage, tlsMounts, [], { alias: 'tls' });
+        await docker('exec', this.tls.name, 'nginx', '-t');
+        await this.startCoordinator();
+      } catch (e) {
+        // Restore in-memory policy/dir only if coordinator did not activate; marker remains authoritative on disk.
+        const st = await this.control?.({ action: 'status' }).catch(() => null);
+        if (st?.state !== 'ACTIVE') {
+          this.activeCandidateDir = prevCandidateDir;
+          this.generationIndex = prevGenIndex;
+          this.seed.policy = prevPolicy;
+        }
+        throw e;
+      }
+      if (faultInject === 'after-activation-before-marker') throw Error('INJECTED_INTERRUPTION_AFTER_ACTIVATION_BEFORE_MARKER');
+      marker = { ...marker, phase: 'ACTIVATED', activated_at_ms: Date.now() };
+      await writeMarker(marker);
+    }
 
     this.recovered = true;
     this.identity = await this.serviceIdentity();
     this.coreIdentity = await this.coreServiceIdentity();
-    this.generationHistory.push(nextPolicy.generation_id);
+    if (!this.generationHistory.includes(nextPolicy.generation_id)) {
+      this.generationHistory.push(nextPolicy.generation_id);
+    }
+
     for (const [i, client] of this.clients.entries()) {
       await client.call('adopt-successor', { ca: this.ca, policy: nextPolicy, code: this.seed.codes[i] });
+      if (faultInject === 'after-partial-adopt' && i === 0) throw Error('INJECTED_INTERRUPTION_AFTER_PARTIAL_ADOPT');
     }
+    marker = { ...marker, phase: 'SYNCHRONIZED', synchronized_at_ms: Date.now() };
+    await writeMarker(marker);
+
     return {
       old_generation_id: oldGen,
       new_generation_id: nextPolicy.generation_id,
       candidate_dir: candDir,
+      candidate_policy_sha256: marker.candidate_policy_sha256,
+      candidate_key_sha256: marker.candidate_key_sha256,
       marker_phase: marker.phase,
       generation_history: [...this.generationHistory],
       identity: await this.runtimeIdentity(),

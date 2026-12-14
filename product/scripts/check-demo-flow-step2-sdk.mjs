@@ -390,4 +390,48 @@ const makeAck = async (desc, overrides = {}) => ({
   });
 }
 
+// 4. Step 4 captureRetiredProbe: unreachable, malformed error body, actual 410/403 refusal, unexpected OK, no auto-retry
+{
+  const state = { bindCalls: 0, signCalls: 0, seenOps: new Map() };
+  await withFixture(makeStandardHandlers(state), async () => {
+    const client = await createClient({ policy });
+    await client.getVoucher({ admitVoucher: desc => makeAck(desc), count: 1 });
+    await client.getTokens();
+    await client.getVoucher({ admitVoucher: desc => makeAck(desc), count: 1 });
+    const probe = client.captureRetiredProbe();
+    check('captureRetiredProbe captures unspent token and unbound voucher', !probe.hasSpentToken && probe.hasUnspentToken && probe.hasVoucher);
+    client.dispose();
+
+    const target = { ...policy, generation_id: '2'.repeat(32) };
+    const origFetch = globalThis.fetch;
+    try {
+      // Unreachable gateway/issuer -> status: null, TRANSPORT_UNCERTAIN, refused: false, transport_error: true (no auto-retry)
+      let calls = 0;
+      globalThis.fetch = async () => { calls++; throw Error('ECONNREFUSED'); };
+      const netUnspent = await probe.testOldUnspentToken(target);
+      const netVoucher = await probe.testOldVoucherBind(target);
+      check('unreachable gateway returns status:null TRANSPORT_UNCERTAIN without retry', netUnspent.stage === 'nonce' && netUnspent.status === null && netUnspent.code === 'TRANSPORT_UNCERTAIN' && netUnspent.refused === false && netUnspent.transport_error === true && netUnspent.delivered === false);
+      check('unreachable issuer returns status:null TRANSPORT_UNCERTAIN without retry', netVoucher.stage === 'bind_issue' && netVoucher.status === null && netVoucher.code === 'TRANSPORT_UNCERTAIN' && netVoucher.refused === false && netVoucher.transport_error === true && calls === 2);
+
+      // Malformed error body -> preserves HTTP status, INVALID_RESPONSE, refused: false
+      globalThis.fetch = async () => new Response('{bad-error', { status: 403 });
+      const malUnspent = await probe.testOldUnspentToken(target);
+      check('malformed error body returns INVALID_RESPONSE and refused:false', malUnspent.status === 403 && malUnspent.code === 'INVALID_RESPONSE' && malUnspent.refused === false && malUnspent.transport_error === false);
+
+      // Actual 403 ACCESS_DENIED and 410 GENERATION_RETIRED -> refused: true with real HTTP status
+      globalThis.fetch = async url => {
+        const isBind = String(url).includes('/bind-issue');
+        const code = isBind ? 'GENERATION_RETIRED' : 'ACCESS_DENIED';
+        const status = isBind ? 410 : 403;
+        return new Response(c.encode('Error', { profile: c.spec.profile, code, retry: 'none' }), { status });
+      };
+      const okUnspent = await probe.testOldUnspentToken(target);
+      const okVoucher = await probe.testOldVoucherBind(target);
+      check('actual 403 ACCESS_DENIED and 410 GENERATION_RETIRED preserve status and refused:true', okUnspent.stage === 'nonce' && okUnspent.status === 403 && okUnspent.code === 'ACCESS_DENIED' && okUnspent.refused === true && okVoucher.status === 410 && okVoucher.code === 'GENERATION_RETIRED' && okVoucher.refused === true);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+}
+
 console.log(JSON.stringify({ suite: 'demo-flow-step2-sdk', checks, passed: true }));

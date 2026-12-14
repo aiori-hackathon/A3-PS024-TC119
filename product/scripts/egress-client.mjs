@@ -81,6 +81,12 @@ const recordResponse=({egress,gateway,path,status})=>{
   }
 };
 const throughProxy=createProxyFetch({onResponse:recordResponse});
+let dropNextBind=false;
+const fetchWithDrop=async(url,options)=>{
+  const res=await throughProxy(url,options);
+  if(dropNextBind&&typeof url==='string'&&url.includes('/v2/holder/bind-issue')){dropNextBind=false;throw Error('simulated response loss');}
+  return res;
+};
 const fetchSlotA=createProxyFetch({slotPort:8444,onResponse:recordResponse});
 const fetchSlotB=createProxyFetch({slotPort:8445,onResponse:recordResponse});
 const app=path=>'https://app.localhost:8443'+path;
@@ -182,9 +188,12 @@ async function command(op,input){
   }
   if(op==='adopt-successor'){
     if(!input||Object.keys(input).sort().join(',')!=='ca,code,policy')throw Error('invalid adopt-successor');
+    if(client&&policy?.generation_id===input.policy.generation_id){
+      ca=input.ca;return {adopted:true,already_adopted:true,generation_id:policy.generation_id};
+    }
     if(client){retiredProbes.push(client.captureRetiredProbe());if(retiredProbes.length>4)retiredProbes.shift();client.dispose();}
     ca=input.ca;policy=input.policy;await login(input.code);client=await createClient({policy,onEvent});configured=true;
-    return {adopted:true,generation_id:policy.generation_id};
+    return {adopted:true,already_adopted:false,generation_id:policy.generation_id};
   }
   if(op==='test-retired'){
     if(!retiredProbes.length)return {tested:false,reason:'NO_RETIRED_MATERIAL'};
@@ -197,11 +206,12 @@ async function command(op,input){
     const old_voucher=voucherProbe?await voucherProbe.testOldVoucherBind(policy):null;
     return {tested:true,has_spent:!!spentProbe,has_unspent:!!unspentProbe,has_voucher:!!voucherProbe,spent_token,unspent_token,old_voucher};
   }
+  if(op==='drop-next-bind-response'){dropNextBind=true;return {armed:true};}
   if(op==='stats')return {anonymous_credentials:anonymousCredentials,tls_verified:tlsVerified,available:client.status.available};
   throw Error('unknown command');
 }
 if(process.argv[1]&&resolve(process.argv[1]).toLowerCase()===fileURLToPath(import.meta.url).toLowerCase()){
-  globalThis.fetch=throughProxy;
+  globalThis.fetch=fetchWithDrop;
   createInterface({input:process.stdin}).on('line',async line=>{
     let id=0;try{if(busy||line.length>20000)throw Error('busy');busy=true;const message=JSON.parse(line);
       if(!message||Object.keys(message).sort().join(',')!=='id,input,op'||!Number.isSafeInteger(message.id))throw Error('invalid');id=message.id;progressId=id;
