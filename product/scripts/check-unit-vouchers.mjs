@@ -44,6 +44,8 @@ try{
         await click('#access');assert.equal(ctrl.snapshot().clients[0].available,1);
         await page.click('#recovery-panel summary');await click('#restart-issuer');assert.equal(ctrl.phase,'RUNNING');
         await page.selectOption('#selected','C');await click('#get-voucher');
+        assert.equal(ctrl.last,'VOUCHER_ACQUIRED','Client C must actually obtain vouchers before recovery');
+        assert.equal(ctrl.snapshot().clients[2].voucher.availableCount,5);
         await click('#lose-replay-redis');assert.equal(ctrl.phase,'REPLAY_LOST');
         await click('#recover-generation');assert.equal(ctrl.phase,'RUNNING');
         assert.equal(ctrl.recoveryState.recovery.marker_phase,'SYNCHRONIZED');
@@ -52,6 +54,7 @@ try{
         assert.ok((await page.locator('[data-client="A"] .retired-line').textContent()).includes('Retired: 1'));
         assert.equal(ctrl.runtime.seed.policy.service_id,oldPolicy.service_id);
         assert.deepEqual(ctrl.runtime.seed.policy.rolling,oldPolicy.rolling);
+        await page.selectOption('#selected','C');
         await click('#test-retired');const retired=ctrl.recoveryState.retired_test;
         assert.equal(retired.state,'PASS');assert.equal(retired.old_voucher.status,410);
         assert.deepEqual(retired.deltas,{spends:0,origin_arrivals:0,origin_served:0});
@@ -99,7 +102,7 @@ try{
       await click('#stop');assert.equal(ctrl.phase,'STOPPED');assert.equal(ctrl.cleanup.removed,true);
       report.modes.push({backend:issuerStorage,state:'PASS',voucher_counts:[5,4,2],token_counts:[0,1,3],token_ttl_ms:600000,holder:'PASS',holder_attacker:'D',holder_owner:'E',race:'PASS',race_nonce_kind:'redemption',cleanup:true});
     }catch(error){
-      console.error(JSON.stringify({test_backend:issuerStorage,phase:ctrl.phase,last:ctrl.last,recovery_error:ctrl.recoveryState?.recovery_error??null,test_error:error instanceof assert.AssertionError?{expected:error.expected,actual:error.actual}:error.name}));
+      console.error(JSON.stringify({test_backend:issuerStorage,phase:ctrl.phase,last:ctrl.last,selected:await page.inputValue('#selected').catch(()=>null),retired_client:ctrl.recoveryState?.retired_test?.client??null,recovery_error:ctrl.recoveryState?.recovery_error??null,test_error:error instanceof assert.AssertionError?{expected:error.expected,actual:error.actual}:error.name}));
       throw error;
     }finally{
       await page.close();
