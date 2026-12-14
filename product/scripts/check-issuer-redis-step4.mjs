@@ -977,7 +977,7 @@ try {
     await rt9Param.heartbeat?.catch(() => {});
     const fenceParamRes = await rt9Param.control({ action: 'fence' });
     assert.equal(fenceParamRes.state, 'CLOSED');
-    assert.equal(fenceParamRes.fence.complete, true);
+    assert.equal(fenceParamRes.fence.fence_complete, true);
     await rt9Param.stop(rt9Param.coordinator);
     await rt9Param.stop(rt9Param.issuer);
     await rt9Param.stop(rt9Param.a);

@@ -351,8 +351,21 @@ fn redis_explicit_create_strict_open_and_lifecycle() {
         ledger.stage_successor(&bad_quota, &[9u8; 32], &[10u8; 32], now + 10),
         Err(LedgerError::PolicyMismatch)
     ));
+    let mut bad_service_bad_epoch = next_policy.clone();
+    bad_service_bad_epoch.service_id = "tampered-service".into();
+    assert!(matches!(
+        ledger.stage_successor(&bad_service_bad_epoch, &[9u8; 32], &[10u8; 32], now + 10),
+        Err(LedgerError::InvalidInput)
+    ));
     let mut bad_service = next_policy.clone();
     bad_service.service_id = "tampered-service".into();
+    let r_cfg = bad_service.rolling.as_ref().unwrap();
+    bad_service.quota_epoch_id = p::epoch_id(
+        &bad_service.service_id,
+        r_cfg.quota_anchor_ms,
+        r_cfg.quota_anchor_ms + r_cfg.quota_period_ms,
+    )
+    .unwrap();
     assert!(matches!(
         ledger.stage_successor(&bad_service, &[9u8; 32], &[10u8; 32], now + 10),
         Err(LedgerError::PolicyMismatch)
@@ -1638,9 +1651,11 @@ fn redis_capacity_constants_and_real_noeviction_oom() {
     let keys = dir.0.join("keys");
     let key_file = keys.join("issuer-key.der");
     let policy = unique_policy(false, &keys);
-    let mut ledger = Ledger::create_with_backend(&state, &policy, &cfg, now).unwrap();
+    let l = Ledger::create_with_backend(&state, &policy, &cfg, now).unwrap();
+    drop(l);
+    let mut issuer = Issuer::open_with_backend(&state, &policy, &key_file, &cfg, now + 1).unwrap();
     let (r1, b1, v1) = make_registration(&policy, now + 1, 41, 1);
-    let ack1 = ledger.register(&r1, now + 1).unwrap();
+    let ack1 = issuer.register(&r1, now + 1).unwrap();
 
     let meta_key = format!("tf:issuer:v1:{}:meta", policy.service_id);
     let _: i64 = redis::cmd("HSET")
@@ -1651,14 +1666,10 @@ fn redis_capacity_constants_and_real_noeviction_oom() {
         .unwrap();
     let (r2, _, _) = make_registration(&policy, now + 2, 42, 1);
     assert!(matches!(
-        ledger.register(&r2, now + 2),
+        issuer.register(&r2, now + 2),
         Err(LedgerError::Capacity)
     ));
     // Capacity refusal MUST NOT latch store faulted: existing grant still issues cleanly!
-    assert_eq!(ledger.status().unwrap().grants, 10000);
-    drop(ledger);
-
-    let mut issuer = Issuer::open_with_backend(&state, &policy, &key_file, &cfg, now + 3).unwrap();
     let req1 = IssueRequest {
         profile: p::profile().into(),
         grant_id: ack1.grant_id,
@@ -1669,25 +1680,37 @@ fn redis_capacity_constants_and_real_noeviction_oom() {
     let resp1 = issuer.issue(&req1, || Ok(now + 3)).unwrap();
     p::validate_issue_response(&resp1, &req1, &policy).unwrap();
     drop(issuer);
+    // Open-time accounting check catches injected grants_count=10000 vs actual=1.
+    assert!(matches!(
+        Ledger::open_with_backend(&state, &policy, &cfg, false, now + 4),
+        Err(LedgerError::Storage)
+    ));
 
-    // Stage successor at MAX_GENERATIONS=256 -> Err(Capacity)
-    let mut ledger = Ledger::open_with_backend(&state, &policy, &cfg, false, now + 4).unwrap();
-    ledger.begin_revoke(now + 4).unwrap();
-    ledger.finish_fence(now + 5).unwrap();
+    // Stage successor at MAX_GENERATIONS=256 on a managed retired generation -> Err(Capacity)
+    let dir_g = TempDir::new("cap-gens");
+    let st_g = dir_g.0.join("state");
+    let p_g = unique_policy(false, &dir_g.0.join("keys"));
+    let mut ledger = Ledger::create_with_backend(&st_g, &p_g, &cfg, now).unwrap();
+    ledger
+        .stage_initial(&[7u8; 32], &[8u8; 32], now + 1)
+        .unwrap();
+    ledger.begin_revoke(now + 2).unwrap();
+    ledger.finish_fence(now + 3).unwrap();
+    let meta_g = format!("tf:issuer:v1:{}:meta", p_g.service_id);
     let _: i64 = redis::cmd("HSET")
-        .arg(&meta_key)
+        .arg(&meta_g)
         .arg("generations_count")
         .arg("256")
         .query(&mut raw)
         .unwrap();
-    let next_keys = dir.0.join("next-keys");
+    let next_keys = dir_g.0.join("next-keys");
     let mut next_p = unique_policy(false, &next_keys);
-    next_p.service_id = policy.service_id.clone();
-    next_p.issuer_origin = policy.issuer_origin.clone();
-    next_p.gateway_origin = policy.gateway_origin.clone();
-    next_p.resource_id = policy.resource_id.clone();
-    next_p.window_start_ms = policy.window_end_ms;
-    next_p.window_end_ms = policy.window_end_ms + 300_000;
+    next_p.service_id = p_g.service_id.clone();
+    next_p.issuer_origin = p_g.issuer_origin.clone();
+    next_p.gateway_origin = p_g.gateway_origin.clone();
+    next_p.resource_id = p_g.resource_id.clone();
+    next_p.window_start_ms = p_g.window_end_ms;
+    next_p.window_end_ms = p_g.window_end_ms + 300_000;
     next_p.quota_epoch_id = p::epoch_id(
         &next_p.service_id,
         next_p.window_start_ms,
@@ -1695,7 +1718,7 @@ fn redis_capacity_constants_and_real_noeviction_oom() {
     )
     .unwrap();
     assert!(matches!(
-        ledger.stage_successor(&next_p, &[9u8; 32], &[10u8; 32], now + 6),
+        ledger.stage_successor(&next_p, &[9u8; 32], &[10u8; 32], now + 4),
         Err(LedgerError::Capacity)
     ));
 
@@ -1844,17 +1867,18 @@ fn redis_inconsistent_accounting_and_all_dangling_indexes_refused() {
         assert!(matches!(l.status(), Err(LedgerError::Faulted)));
     }
 
-    // 3. REGISTERED grant with unexpected op hash -> Err(Storage) on reserve
+    // 3. REGISTERED grant with unexpected op state -> Err(Storage) on open-time reconciliation AND runtime issue
     {
         let dir = TempDir::new("inc-reg-op");
         let st = dir.0.join("state");
         let keys = dir.0.join("keys");
         let key_file = keys.join("issuer-key.der");
         let p = unique_policy(false, &keys);
-        let mut l = Ledger::create_with_backend(&st, &p, &cfg, now).unwrap();
-        let (r1, b1, v1) = make_registration(&p, now + 1, 55, 1);
-        let ack1 = l.register(&r1, now + 1).unwrap();
+        let l = Ledger::create_with_backend(&st, &p, &cfg, now).unwrap();
         drop(l);
+        let mut issuer = Issuer::open_with_backend(&st, &p, &key_file, &cfg, now + 1).unwrap();
+        let (r1, b1, v1) = make_registration(&p, now + 1, 55, 1);
+        let ack1 = issuer.register(&r1, now + 1).unwrap();
         let _: i64 = redis::cmd("HSET")
             .arg(format!(
                 "tf:issuer:v1:{}:op:{}",
@@ -1871,13 +1895,18 @@ fn redis_inconsistent_accounting_and_all_dangling_indexes_refused() {
             voucher_b64url: p::b64(&v1),
             blinded_requests_b64url: b1,
         };
-        let mut issuer = Issuer::open_with_backend(&st, &p, &key_file, &cfg, now + 2).unwrap();
         assert!(matches!(
             issuer.issue(&req1, || Ok(now + 2)),
             Err(LedgerError::Storage)
         ));
         assert!(matches!(
             issuer.register(&make_registration(&p, now + 3, 58, 1).0, now + 3),
+            Err(LedgerError::Faulted)
+        ));
+        drop(issuer);
+        // Fresh open also fails closed because issuer.issue latched terminal_faulted = true on disk and Redis.
+        assert!(matches!(
+            Issuer::open_with_backend(&st, &p, &key_file, &cfg, now + 4),
             Err(LedgerError::Faulted)
         ));
     }
@@ -1986,13 +2015,41 @@ fn redis_split_anchor_failures_across_create_enable_and_successor() {
             serde_json::from_slice(&fs::read(st.join("issuer-redis-anchor.json")).unwrap())
                 .unwrap();
         assert_eq!(anchor["current_generation"], p1.generation_id);
+        assert_eq!(anchor["terminal_faulted"], false);
         assert!(matches!(
             Ledger::open_with_backend(&st, &p1, &cfg, false, now + 5),
-            Err(LedgerError::Storage)
+            Err(LedgerError::PolicyMismatch)
         ));
         assert!(matches!(
             Ledger::open_with_backend(&st, &p2, &cfg, false, now + 5),
             Err(LedgerError::PolicyMismatch)
+        ));
+    }
+
+    // 3. Split failure during enable_separated: Redis set separated=1, disk anchor stayed separated=false; both separated=true/false open refuse cleanly
+    {
+        let dir = TempDir::new("split-enable");
+        let st = dir.0.join("state");
+        let p = unique_policy(false, &dir.0.join("keys"));
+        let mut l = Ledger::create_with_backend(&st, &p, &cfg, now).unwrap();
+        l.stage_initial(&[7u8; 32], &[8u8; 32], now + 1).unwrap();
+        set_fault_mode(1);
+        assert!(matches!(l.enable_separated(), Err(LedgerError::Storage)));
+        set_fault_mode(0);
+        assert!(matches!(l.status(), Err(LedgerError::Faulted)));
+        drop(l);
+        let anchor: serde_json::Value =
+            serde_json::from_slice(&fs::read(st.join("issuer-redis-anchor.json")).unwrap())
+                .unwrap();
+        assert_eq!(anchor["separated"], false);
+        assert_eq!(anchor["terminal_faulted"], false);
+        assert!(matches!(
+            Ledger::open_with_backend(&st, &p, &cfg, true, now + 2),
+            Err(LedgerError::Uninitialized)
+        ));
+        assert!(matches!(
+            Ledger::open_with_backend(&st, &p, &cfg, false, now + 2),
+            Err(LedgerError::Uninitialized)
         ));
     }
 }
