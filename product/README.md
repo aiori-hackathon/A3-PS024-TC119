@@ -4,18 +4,25 @@ This workspace is the standalone Rust implementation path for holder-bound
 Privacy Pass Type 2. The existing implementation, IP baseline and ARC remain in
 `src/` and use their existing deployment.
 
-## Rolling-window checkout update
+## Start here: current finals demo
 
-The current controller uses SSE live snapshots and independent 60-second quota,
-30-second voucher and 120-second token clocks. See [Rolling windows](docs/ROLLING_WINDOWS.md)
-for the versioned protocol extension, exact retry rules and verification commands.
-This checkout requires the updated Rust binaries and client build. The frozen T06
-offline kit below remains an unchanged fixed-window fallback; do not edit its files
-or present its older receipts as verification of the rolling extension.
+Use the [live-demo and startup guide](docs/FINALS_LIVE_DEMO.md). Defaults are
+five individual vouchers per principal per 60-second quota period, a 45-second
+voucher exchange deadline and up-to-10-minute token validity. Get vouchers,
+select a token count, then access the protected resource. The quota rolls over
+automatically. Expired vouchers never refill it.
 
-The [presentation controls guide](docs/PRESENTATION_CONTROLS.md) covers the actual
-Compose stack, protected-resource panel, controlled holder check and native
-service/client timeline. Start through the controller so supervision remains active.
+Primary mode uses separate issuer Redis (15 containers); SQLite remains an
+explicit 14-container alternative. Both gateways share a different replay Redis.
+The one-window controller uses SSE. Current details:
+[individual vouchers](docs/INDIVIDUAL_VOUCHERS.md),
+[recovery and timeline](docs/DEMO_CONTROLS.md),
+[deck](presentation/finals/TokenForge-Finals-2026.pdf),
+[speech](presentation/finals/speech.md), and
+[offline delivery](docs/FINAL_DELIVERY.md).
+
+The sections below retain the history of earlier freezes. Their old clock,
+SQLite-only kit and batch-token references do not override the current guide.
 
 ## Current status
 

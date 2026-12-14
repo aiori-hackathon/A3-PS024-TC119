@@ -1,5 +1,7 @@
 # Finals topology: startup and six-minute runbook
 
+> **Current presenter:** use [FINALS_LIVE_DEMO.md](FINALS_LIVE_DEMO.md) and [FINAL_DELIVERY.md](FINAL_DELIVERY.md) for the individual-voucher flow, 45-second vouchers, 10-minute tokens and dual-demo Redis-primary offline kit. The T06 instructions and earlier rolling-clock values below describe historical freezes.
+
 > **Scope note (`14 December 2026`, Step 6):** For the **current repository checkout** (separate 15-role `Profile R` primary Redis demo + explicit 14-role `--issuer-storage sqlite` option using `--release` artifacts), follow [FINALS_CURRENT_DEMO.md](FINALS_CURRENT_DEMO.md) and [ISSUER_STORAGE_FINAL_DECISION.md](ISSUER_STORAGE_FINAL_DECISION.md). The commands and 14-container SQLite kit instructions below remain accurate for the immutable historical T06 fixed-window offline bundle.
 
 This is the T06 replacement journey: five SDK client containers, one shared
@@ -8,7 +10,7 @@ resource, shared replay Redis and private coordinator. Fourteen containers reuse
 five prebuilt images. The browser controls actors; it is not five native browsers.
 The earlier compact deployment and its timing/media remain historical references.
 
-## Current checkout versus frozen fallback
+## Historical checkout versus frozen fallback
 
 The updated checkout uses [independent rolling clocks](ROLLING_WINDOWS.md) and SSE:
 quota 60 seconds, voucher 30 seconds, token validity 120 seconds. Its one-hour

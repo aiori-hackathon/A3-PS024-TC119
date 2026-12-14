@@ -10,6 +10,7 @@ import {validateFiveClientReport} from './five-client-report.mjs';
 import {readSecurityReceipt} from './five-security-receipt.mjs';
 import {packaged} from './five-package-config.mjs';
 import {verifyFiveRelease} from './verify-five-release.mjs';
+import {verifyFinalDelivery} from './verify-final-delivery.mjs';
 const assets=new URL('../control/',import.meta.url),evidence=new URL('../evidence/',import.meta.url);
 const equal=(a,b)=>typeof a==='string'&&a.length===b.length&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 async function jsonBody(req){
@@ -33,8 +34,8 @@ async function topologyReceipt(){
 }
 export const CHECKOUT_RELEASE_BIN_DIR='product/rust/target/demo-flow/release';
 const BUILD_RECEIPT_REL='product/.runtime/demo-flow-build.json';
-export async function createControlServer({issuerStorage=packaged?'sqlite':'redis',binariesDir=packaged?null:CHECKOUT_RELEASE_BIN_DIR,controller=new FiveClientController({issuerStorage,binariesDir}),port=8787,observeMs=15000}={}){
-  if(packaged)await verifyFiveRelease(fileURLToPath(new URL('../../',import.meta.url)));
+export async function createControlServer({issuerStorage=packaged?.default_issuer_storage??(packaged?'sqlite':'redis'),binariesDir=packaged?null:CHECKOUT_RELEASE_BIN_DIR,controller=new FiveClientController({issuerStorage,binariesDir}),port=8787,observeMs=15000}={}){
+  if(packaged)await (packaged.schema==='tf-five-runtime-2'?verifyFinalDelivery:verifyFiveRelease)(fileURLToPath(new URL('../../',import.meta.url)));
   const bootstrap=randomBytes(32).toString('hex'),session=randomBytes(32).toString('hex'),csrf=randomBytes(32).toString('hex');
   const content=new Map();for(const [path,name,type]of [['/','index.html','text/html'],['/control.js','control.js','text/javascript'],['/control.css','control.css','text/css']])content.set(path,{body:await readFile(new URL(name,assets)),type});
   let origin,closing=false,revision=0;const streams=new Set();
@@ -84,7 +85,7 @@ export async function createControlServer({issuerStorage=packaged?'sqlite':'redi
     async close(){closing=true;clearInterval(timer);clearInterval(heartbeat);unsubscribe();for(const res of streams)res.end();streams.clear();try{await controller.close();}finally{server.closeAllConnections();await new Promise(done=>server.close(done));}}};
 }
 export function parseServeArgs(argv,{isPackaged=Boolean(packaged)}={}){
-  let issuerStorage=isPackaged?'sqlite':'redis',binariesDir=null,seenStorage=false,seenBin=false;
+  let issuerStorage=isPackaged?(packaged?.default_issuer_storage??'sqlite'):'redis',binariesDir=null,seenStorage=false,seenBin=false;
   for(let i=0;i<argv.length;i++){
     const arg=argv[i];
     if(arg==='--issuer-storage'){
@@ -98,7 +99,7 @@ export function parseServeArgs(argv,{isPackaged=Boolean(packaged)}={}){
     }else throw Error('invalid-args');
   }
   if(isPackaged){
-    if(issuerStorage!=='sqlite')throw Error('packaged-sqlite-only');
+    if(packaged?.schema!=='tf-five-runtime-2'&&issuerStorage!=='sqlite')throw Error('packaged-sqlite-only');
     if(seenBin)throw Error('packaged-binaries-fixed');
     return {issuerStorage,binariesDir:null,explicitBinariesDir:false};
   }
@@ -150,7 +151,7 @@ if(process.argv[1]&&resolve(process.argv[1]).toLowerCase()===fileURLToPath(impor
           throw e;
         }
         const modeDesc=packaged
-          ?'packaged sqlite offline kit (14 roles)'
+          ?('packaged '+cli.issuerStorage+' offline kit ('+(cli.issuerStorage==='redis'?15:14)+' roles)')
           :(cli.issuerStorage==='redis'?'redis primary checkout storage, 15 roles':'explicit sqlite checkout storage, 14 roles');
         console.log('Open this local operator window ('+modeDesc+'; keep the fragment private):\n'+service.url);
         let stopping=false;for(const signal of ['SIGINT','SIGTERM'])process.on(signal,async()=>{if(stopping)return;stopping=true;

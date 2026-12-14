@@ -1,4 +1,4 @@
-﻿# Five-client operator panel (T05)
+# Five-client operator panel (T05)
 
 This local panel controls five real SDK containers behind the shared proxy and
 separate Rust services described in [FIVE_CLIENT_TOPOLOGY.md](FIVE_CLIENT_TOPOLOGY.md).

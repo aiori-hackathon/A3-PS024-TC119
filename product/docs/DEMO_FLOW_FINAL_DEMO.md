@@ -1,5 +1,7 @@
 # TokenForge Demo-Flow Presenter Guide
 
+> Current combined IP/finals click sequence and offline commands: [FINALS_LIVE_DEMO.md](FINALS_LIVE_DEMO.md). This guide retains the earlier step-by-step acceptance context.
+
 This guide is the canonical click-by-click runbook for the five-client holder-bound TokenForge demo (`A`–`E` -> shared proxy -> TLS -> Rust Gateways `A`/`B` -> protected origin + separate Rust issuer + storage).
 
 Current log and recovery controls: [Demo controls](DEMO_CONTROLS.md).
@@ -98,4 +100,4 @@ Current wallet policy: [Individual vouchers and selective issuance](INDIVIDUAL_V
 ## 5. Completed vs Manual / Deferred Items
 
 - **Technically verified:** Steps 1–6 (`step2`–`step6` clean-source receipts, `tf-demo-flow-step6-1`).
-- **Pending manual / deferred by user:** Human visual sign-off (`human_visual_approval: false`), timed human rehearsal, final offline bundle, fallback video recording, slide updates, and `main` branch merge.
+- **Pending manual / deferred by user:** Human visual sign-off (`human_visual_approval: false`), timed human rehearsal, fallback video recording. The new presentation, offline packaging and repository integration are tracked in [FINAL_DELIVERY.md](FINAL_DELIVERY.md).

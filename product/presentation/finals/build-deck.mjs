@@ -11,6 +11,7 @@ import {Presentation, PresentationFile} from 'file:///C:/Users/krish/.cache/code
 import {finalizePresentation} from 'file:///C:/Users/krish/.codex/plugins/cache/openai-primary-runtime/presentations/26.1130.10127/skills/presentations/container_tools/artifact_tool_utils.mjs';
 
 const exec = promisify(execFile);
+process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES ??= 'C:/Users/krish/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules';
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../../..');
 const buildTmp = resolve(repoRoot, 'product/.runtime/deck-build');
@@ -109,35 +110,72 @@ const TOTAL = 10;
   txt(s, 'Regional implementation:\nMihir Goswami', 850, 522, 350, 76, {size: 18, color: C.muted});
 
   txt(s, '01 / 10', 1100, 678, 124, 24, {size: 14, color: C.muted, align: 'right'});
-  s.speakerNotes.text = 'Cue [0:00-0:20]: Introduce TokenForge (A3-PS024-TC119, PDEU), Krish Sonpal presenting (target ~5 min inside assumed 6-min slot; confirm with organizers), Dr. Kaushal Shah as faculty guide, and acknowledge historical regional contributions by Mihir Goswami.';
+  s.speakerNotes.text = 'Cue [0:00-0:20]: Introduce TokenForge (A3-PS024-TC119, PDEU), Krish Sonpal presenting (roughly four-minute talk; confirm the official total slot), Dr. Kaushal Shah as faculty guide, and acknowledge historical regional contributions by Mihir Goswami.';
 }
 
-const evidence = JSON.parse(await readFile(resolve(here, 'topology-evidence.json'), 'utf8'));
-assert.equal(evidence.automated_state, 'PASS');
-assert.match(evidence.source_commit, /^[a-f0-9]{40}$/);
-function panels(n, section, title, subtitle, leftTitle, left, rightTitle, right) {
- const s=addChrome(n,TOTAL,section,title,subtitle,'Explain the concrete behavior and distinguish live results from source-bound recorded evidence.');
+
+function panels(n, section, title, subtitle, leftTitle, left, rightTitle, right, notes='') {
+ const s=addChrome(n,TOTAL,section,title,subtitle,notes);
  box(s,56,166,570,480,{line:C.emerald});box(s,654,166,570,480,{line:C.cyan});
- txt(s,leftTitle,80,188,522,40,{size:22,color:C.emerald,bold:true});txt(s,left,80,246,522,370,{size:20});
- txt(s,rightTitle,678,188,522,40,{size:22,color:C.cyan,bold:true});txt(s,right,678,246,522,370,{size:20,color:C.muted});return s;
+ txt(s,leftTitle,80,190,522,42,{size:28,color:C.emerald,bold:true});txt(s,left,80,253,522,365,{size:24});
+ txt(s,rightTitle,678,190,522,42,{size:28,color:C.cyan,bold:true});txt(s,right,678,253,522,365,{size:24,color:C.muted});return s;
 }
-panels(2,"Problem","One shared IP is not one person","PS-024 asks for an integrated Privacy Pass issuer, client and verification gateway.","What goes wrong","A busy user shares a college, office or VPN exit with genuine users.\n\nAn IP-wide limit can block everyone. A login cookie on every resource request also exposes account activity.\n\nWe need admission limits without using the shared IP as the user identity.","Our approach","Admit a stable principal once for a bounded allowance.\n\nBlind-issue standard Type 2 tokens. Redeem without account cookies.\n\nRequire holder proof before one atomic shared replay claim.\n\nShow A exhausted while B-E still receive the resource.");
-panels(3,"Protocol flow","Standard Type 2 + per-token holder proof","RFC 9578 token bytes stay standard; TF-HOLDER-2.0.0 adds application context and proof.","Issuance","1. App authenticates the client and registers its bounded grant.\n\n2. Client generates a fresh P-256 key per token and blinds the Type 2 inputs.\n\n3. Rust issuer reserves quota, signs the batch and persists the complete response.\n\n4. Client unblinds and keeps keys/tokens in its container wallet.","Redemption","1. Client obtains a fresh server nonce.\n\n2. Its holder key signs the intended request context, token and nonce.\n\n3. Gateway verifies context, RSA token and holder proof BEFORE the Redis claim.\n\n4. One shared claim wins, then the gateway forwards to the isolated resource. No automatic refund after dispatch.");
+panels(2,'The problem','One shared IP is not one person',
+ 'College networks, offices and VPNs put independent users behind one public address.',
+ 'IP-wide limiting','Client A uses the shared allowance.\n\nClient B is refused, even though B has made no earlier request.\n\nThe website sees one exit address for both clients.',
+ 'What should change','Limit the allowance of each admitted principal.\n\nKeep resource access separate from the account login.\n\nShow both outcomes using real clients behind a common proxy.',
+ 'Show IP baseline first: shared limit 5; A sends 5, B sends 1. Origin must remain at 5. The baseline has its own 300-second manual window; the finals quota uses 60 seconds. Do not call this a matched latency comparison. Sources: docs/demo and product/docs/FINALS_LIVE_DEMO.md.');
 {
- const s=addChrome(4,TOTAL,'Architecture','Five clients - shared proxy - two gateways','Separate issuer, admission, resource, Redis and coordinator containers; same-host private sockets.','Point out the actual process boundaries. Redis is a gateway dependency, not a hop carrying resource content.');
- s.images.add({blob:new Uint8Array(await readFile(archPng)),contentType:'image/png',position:{left:56,top:148,width:1168,height:520},fit:'contain',geometry:'rect',alt:'Five client containers and shared proxy with separate issuer, two gateways, Redis, resource and coordinator'});
+ const s=addChrome(3,TOTAL,'Architecture','Five clients. One exit. Separate Rust services.',
+ 'Primary deployment: 15 containers, controlled from one private browser window.',
+ 'Arrows show request routes and dependencies, not a single Redis content pipeline. Each named role is a separate container. Host controller is outside Docker. Source: product/scripts/five-client-runtime.mjs and product/docs/FINALS_LIVE_DEMO.md.');
+ const node=(x,y,w,h,title,body,color=C.cyan)=>{box(s,x,y,w,h,{line:color});txt(s,title,x+14,y+14,w-28,32,{size:24,bold:true,color});txt(s,body,x+14,y+54,w-28,h-62,{size:20,color:C.muted});};
+ node(56,177,205,195,'Clients A–E','5 containers\nTypeScript SDK\nPrivate wallets');
+ node(301,177,190,195,'Shared proxy','CONNECT relay\nOne exit address\nEncrypted stream');
+ node(531,177,183,195,'TLS ingress','Nginx routing\nTLS 1.3\nHTTP termination');
+ node(754,177,209,195,'Gateways A / B','2 Rust containers\nVerify holder proof\nAtomic spend');
+ node(1003,177,221,195,'Resource','Separate Rust origin\nNo public route\nArrival counters');
+ for(const x of [266,496,719,968])txt(s,'→',x,248,30,40,{size:30,color:C.cyan});
+ node(56,402,330,176,'App / admission','Rust service\nAuthenticates the principal\nPrivate voucher registration',C.emerald);
+ node(416,402,420,176,'Issuer → separate issuer Redis','Rust blind signer + accounting store\nVoucher quota and retained response\nIndependent from replay Redis',C.emerald);
+ node(866,402,358,176,'Shared replay Redis','One namespace for both gateways\nSingle spend + authority guards\nNo resource content',C.emerald);
+ box(s,56,604,1168,47,{line:C.amber});txt(s,'Private coordinator: fixed membership • safety leases • explicit recovery',72,615,1136,28,{size:22,color:C.amber,align:'center'});
 }
-panels(5,"Working demonstration","One window, five real SDK containers","The browser is the operator panel; cryptographic requests run inside the selected client container.","Live sequence","1. Start and warm services before the timed slot.\n\n2. A gets five tokens; request six accesses. Five deliver; the empty wallet sends no sixth redemption.\n\n3. A cannot obtain another allocation; its alias cannot refill it.\n\n4. B-E still get resources through the same proxy.\n\n5. Refresh and repeat: same wallets and service generation.","Separate verified evidence","Holder validation: invalid proof leaves the owner's token usable.\n\nCross-gateway nonce/redemption and single shared spend are checked independently.\n\nIssuer-only restart can recover the exact retained response while A/B/coordinator/Redis remain continuous.\n\nStop requires observed fencing. Closure is terminal; two gateways are not an HA claim.");
-panels(6,'Evidence','Current topology: observed, not inferred','Prepared-laptop evidence tied to source, image identities and independent origin observations.',
- 'Current automated record',
- 'Source freeze: '+evidence.source_commit.slice(0,12)+'\n\n'+evidence.ui_checks+' UI/container checks; '+evidence.native_checks+' native HTTPS/auth/CORS checks.\n\n'+evidence.sink_checks+' finite metadata inventory checks.\n\nFinal live origin arrivals / handling / spends: '+evidence.origin_arrivals+' / '+evidence.resources_served+' / '+evidence.spends+'.',
- 'How to inspect the result',
- 'Inspect live actor wallets, the common exit and independent origin/spend counters.\n\nNative Chrome checks cover TLS, authentication and CORS boundaries.\n\nRecorded component tests cover shared spend, holder validation and exact issuer-response recovery.\n\nSource and image hashes pin the running system to the trusted offline kit.');
-
-panels(7,"Contribution","A complete, inspectable integration","Engineering contribution: protocol-preserving composition, holder binding and explicit recovery boundaries.","What we built","Fresh per-token holder keys and proof-before-spend verification.\n\nPrincipal/window quota survives aliases and same-window key rotation.\n\nExact issuance response recovery avoids a second allocation.\n\nFixed-member A/B authority, shared replay and observed resource fencing.\n\nSingle-screen control over the real shared-proxy topology.","Honest operating boundaries","Application holder profile, not an IETF-standard sender-constrained token or new cryptographic primitive.\n\nTrusted single-host operator; TLS ingress sees decrypted HTTP.\n\nNo unique-human enrollment, traffic-analysis resistance, Redis failover or rolling gateway replacement.\n\nWallet loss and post-dispatch uncertainty do not earn refunds. Scheduling stalls can close safety leases.");
-panels(8,"Delivery","Ready to rehearse from a trusted offline kit","Prebuilt images and client code; startup uses no compiler, npm install, registry or cloud service.","What to bring","Five frozen images with source and image identities.\n\nSingle-window controller, operational runbook and strict integrity verifier.\n\nThis editable deck, PDF, architecture image, speech and recorded checkpoint walkthrough.\n\nEarlier compact and regional artifacts remain historical fallbacks.","Before the final slot","Import the trusted archive and warm the services.\n\nCheck enough time remains in the actual allowance window.\n\nKeep the runbook and labelled fallback available. Record timed rehearsals and the physical offline check in the delivery checklist.\n\nClose with explicit Stop.\n\nThank you - questions?");
-panels(9,"Backup - performance","Historical measurements keep their scope","No historical result is relabelled as current five-client topology latency. T07 is the next measured decision.","Matched implementation reference","Earlier paired TLS 1.3 campaign: both lanes delivered 250/250 requests.\n\nAccess c=1 p50: Rust 24.00 ms; TypeScript reference 33.42 ms.\n\nFresh five-token issuance HTTP p50: Rust 20.91 ms; TypeScript reference 1511.28 ms.\n\nDifferent persistence details remain disclosed. This is not a pure language-causation result.","Browser and current topology","Earlier native browser sample: access median 53.20 ms, n=25 nested in five wallets.\n\nThose measurements used the compact deployment and their original freeze.\n\nCurrent topology acceptance proves behavior and counts, not a new latency SLO.\n\nT07 measures marginal issuer recovery-persistence cost before changing durability.");
-panels(10,"Backup - privacy","What each component can observe","Separating containers limits access; it does not hide transport addresses or remove trust assumptions.","Admission and stored state","App: access-code hashes, sessions, CSRF and transient admission envelopes.\n\nIssuer: stable principal/window allocation, blinded requests and retained complete responses in SQLite.\n\nClient: holder keys, pending issuance and token wallet in process memory. Panel refresh preserves that actor; actor loss does not.","Redemption and control","Proxy: client peers, CONNECT authority, sizes and timing; no TLS decryption.\n\nIngress: decrypted HTTP. Gateways: anonymous token/proof; no admission principal.\n\nRedis: shared guards and opaque spends.\n\nPrivate RPC logging disabled; aggregate service logs bounded. Metadata audit is finite and explicitly scoped.");
+panels(4,'Admission and issuance','A voucher authorizes one token',
+ 'Three separate clocks: quota period, voucher deadline and token validity.',
+ '1. Get vouchers','The app authenticates the principal.\n\nDefault: 5 individual vouchers per 60-second quota period.\n\nEach voucher has a 45-second exchange deadline.\n\nThe token wallet is still empty.',
+ '2. Get tokens','Choose how many tokens to obtain.\n\nEach token consumes one voucher and gets a fresh holder key.\n\nClient obtains a gateway challenge, blinds the request, then finalizes the issuer response.\n\nToken validity: up to 10 minutes.',
+ 'Quota does not reset when a voucher expires. A new quota period starts automatically. Tokens can overlap later quota periods; issuance quota is not a strict same-window redemption cap. Token validity is capped by authorization-context end. Sources: product/docs/INDIVIDUAL_VOUCHERS.md; product/contracts/holder-v2.json. RFC 9578 defines Type 2 issuance, not this application voucher policy: https://www.rfc-editor.org/rfc/rfc9578.html');
+panels(5,'Holder protection','Copied token bytes are not enough',
+ 'Standard Type 2 token encoding, plus our application holder-proof profile.',
+ '3. Access resource','Gateway provides a fresh redemption nonce.\n\nThe holder signs the token, intended request and nonce.\n\nGateway checks the token and proof BEFORE claiming the spend.\n\nOnly then does it contact the origin.',
+ 'Live copied-token check','Client E owns the token and private key.\n\nClient D tries a copied token with an unrelated private key.\n\nD is refused: no spend, no origin arrival.\n\nE then redeems the same token.',
+ 'Demonstration uses a controlled public-material transfer through private trusted RPC; no holder private key is copied. It does not protect against complete client compromise or stolen private keys. Fresh per-token keys avoid an intentionally persistent holder identifier; no traffic-analysis resistance claim. Sources: product/docs/DEMO_CONTROLS.md; separate-client-holder-receipt.json.');
+panels(6,'Replay protection','Two gateways. One token. One winner.',
+ 'Concurrent valid requests exercise the shared atomic spend decision.',
+ 'What is sent','The exact SAME token is sent to Gateway A and Gateway B.\n\nEach request gets its own redemption nonce and valid holder signature.\n\nDifferent nonces must never create another allowance.',
+ 'What must be observed','One request: resource delivered.\n\nOther request: ALREADY_SPENT.\n\nIndependent counters increase by:\n1 spend • 1 arrival • 1 resource.\n\nNo claim of exactly-once business processing after a crash.',
+ 'Distinguish the token nonce/challenge context from fresh redemption nonces. The holder-proof signatures differ because the redemption nonces differ; the spend identity is still the same token. Check actual independent deltas before PASS. Sources: product/docs/DEMO_CONTROLS.md; product/web/src/sdk.ts; separate-client-holder-receipt.json.');
+panels(7,'Crash and recovery','Restart safely without forgetting spent tokens',
+ 'Issuer restart and loss of replay history are different failure cases.',
+ 'Issuer process restart','Keep the separate issuer store running.\n\nRestarted issuer verifies continuity and reattaches.\n\nQuota accounting and completed issuance responses remain available.\n\nStore uncertainty stops new issuance.',
+ 'Replay Redis history loss','Close the old authorization generation.\n\nExplicitly establish and synchronize a successor.\n\nKeep issuer quota accounting; invalidate old credentials.\n\nRetired wallet count stays visible; usable balance becomes zero.',
+ 'The new generation is not an automatic quota refill. Fresh nonce alone cannot revive old tokens. Redis restart/history loss is not transparent HA; single-host trust, sampled continuity and fail-closed limitations remain. Recovery preserves the absolute context horizon and quota schedule. Sources: product/docs/DEMO_CONTROLS.md; context-24h-retired-wallet-receipt.json; ISSUER_REDIS_DESIGN.md.');
+panels(8,'Verification','Show the evidence behind each result',
+ 'Source-bound receipts complement the live screen; missing evidence is not a pass.',
+ 'Behavior checked','Individual voucher issuance and quota refusal.\n\nCopied-token refusal followed by owner delivery.\n\nSame-token race across both gateways.\n\nIssuer restart, generation recovery and retired-credential rejection.',
+ 'Evidence to inspect','Actual client responses and service events.\n\nIndependent origin / spend counters.\n\nVersioned JSON receipts with source and checksum references.\n\nHistorical benchmarks retain their original deployment scope.',
+ 'Recorded verification is not a certification of all future deployments. Individual voucher, holder and 24h recovery receipts are later than original batch-era Step 2–6 receipts; do not conflate them. Sources: product/docs/DEMO_FLOW_EVIDENCE_INDEX.md and FINALS_LIVE_DEMO.md.');
+panels(9,'Contribution and impact','Fair access with inspectable security decisions',
+ 'A working Privacy Pass integration for services behind shared network addresses.',
+ 'Our engineering contribution','Per-token holder binding and proof-before-spend checks.\n\nShared atomic replay protection across separate gateways.\n\nQuota-preserving issuance retry and explicit recovery.\n\nRust services with a TypeScript client SDK.',
+ 'Where it helps','Colleges, offices, VPN exits and shared-access APIs.\n\nOne admitted client cannot consume another client’s allowance.\n\nResource requests omit account cookies.\n\nThank you — let’s see the live demo.',
+ 'Application profile TF-HOLDER-2.0.0, not a new blind-signature primitive or IETF-standard sender-constrained Privacy Pass token. Admission does not prove unique humanity. Two gateways do not imply HA. Sources: product/docs/PRIVACY_THREAT_MODEL.md; RFC 9576 https://www.rfc-editor.org/rfc/rfc9576.html');
+panels(10,'Backup — operational choices','What is ready, and what remains bounded',
+ 'Keep this slide for questions rather than the main four-minute talk.',
+ 'Current implementation','Redis primary issuer store; separate replay Redis.\n\nSQLite remains an explicit alternative.\n\nPrebuilt, source-pinned offline images and client code.\n\nLoopback control; isolated resource and private lifecycle operations.',
+ 'Limits to explain clearly','Single-host trusted operator deployment.\n\nNo multi-issuer HA or transparent Redis failover claim.\n\nNo token refund after uncertain origin dispatch.\n\nStored-state loss retires authority rather than silently accepting forgotten spends.',
+ 'Redis was selected for the accepted shared-state architecture, not a claim it won every benchmark. SQLite durability and Redis history-loss tradeoffs remain documented. Existing latency reports are descriptive, source-bound, and do not prove pure language causation. Sources: product/docs/ISSUER_REDIS_BENCHMARK_RESULTS.md; ISSUER_STORAGE_FINAL_DECISION.md; PRIVACY_THREAT_MODEL.md.');
 
 await mkdir(buildTmp, {recursive: true});
 await rm(outPptx, {force: true});

@@ -1,82 +1,61 @@
-﻿# TokenForge finals speech - separate topology
+# TokenForge finals speech
 
-Use slides 1-8; keep 9-10 for questions. Warm the service before the timed slot.
-This narration is roughly three minutes before pauses and live clicks. Confirm
-the official slot and rehearse the full flow; do not read every slide aloud.
+About four minutes at a natural pace. Use slides 1–9; slide 10 is for questions. Practise with the official slot before the event. The live clicks are in [the demo guide](../../docs/FINALS_LIVE_DEMO.md).
 
-## Opening and problem
+## 1 — Introduction
 
-Hello, I am Krish Sonpal from PDEU, presenting TokenForge for PS-024.
+Good morning. I’m Krish Sonpal from Pandit Deendayal Energy University, presenting TokenForge. Our faculty guide is Dr. Kaushal Shah. Mihir Goswami contributed to the regional implementation.
 
-Imagine five people using the same college network. One person sends too many
-requests. If the service limits their shared IP address, the other four can lose
-access too. Our goal is to limit an admitted user's allowance without attaching
-their login identity to every resource request.
+TokenForge gives independent users fair access behind a shared IP, with holder protection and replay prevention.
 
-## How it works
+## 2 — The problem
 
-We use standard Privacy Pass Type 2 tokens. The issuer signs blinded inputs,
-so issuance and redemption do not carry the same visible token value.
+Imagine a college network or a VPN. Many people use the same public IP address. One busy client can use the shared allowance, and the next genuine client gets blocked without making any earlier request.
 
-We also add holder protection. Each token has a fresh client key. When a client
-uses the token, it signs the request context and a fresh server nonce. The
-gateway checks that proof before recording the token as spent. A copied token
-alone should not consume its owner's access.
+We will first show this with our IP baseline. Then we will show how TokenForge gives each admitted client an independent allowance, while keeping account login separate from resource access.
 
-Admission and redemption have different jobs. Admission knows the principal
-and its window allowance. The gateway checks an anonymous token and its proof,
-then makes one atomic claim in the shared Redis cache.
+## 3 — Architecture
 
-## Architecture and live demonstration
+These are real container boundaries. Five clients run our TypeScript SDK. Their requests pass through one shared proxy and a TLS router.
 
-These boxes are actual separate containers. We have five client processes, one
-shared proxy, two Rust gateways, a separate Rust issuer and a separate resource.
-The issuer uses its private SQLite ledger. Both gateways share one replay cache.
-A private coordinator controls their authority. The browser controls these
-clients; it is not pretending that five tabs are five network clients.
+There are two separate Rust gateways, one protected resource and a separate Rust issuer. The app handles admission. Both gateways share replay Redis, while the issuer uses its own Redis store. A private coordinator manages the active authorization context.
 
-[Switch to the warmed panel.]
+One browser window controls the clients; it does not replace those separate services.
 
-Client A gets five tokens. I ask it to perform six accesses. Five resources are
-delivered. The sixth has no token, so the SDK does not send another redemption.
-Now I ask for another allowance: the issuer refuses it for this principal.
+## 4 — Vouchers and tokens
 
-Client B uses the same proxy exit, but it can still get its own allowance and
-receive the resource. C, D and E work in the same way. These origin and Redis
-counters are independent observations of the work that actually happened.
-Refreshing this panel keeps the existing container wallets and service alive.
+The demo separates three actions. First, get vouchers. By default, each principal can receive five individual vouchers per minute. Each voucher must be exchanged within forty-five seconds. Obtaining vouchers does not add tokens to the wallet.
 
-[Show recorded component evidence if time permits.]
+Next, choose how many tokens to obtain. Each voucher authorizes one token. The client prepares a fresh holder key, obtains a gateway challenge, blinds its request and finalizes the issuer’s response. Issued tokens remain valid for up to ten minutes.
 
-These are separately recorded checks from the displayed source. They verify
-that invalid holder proof leaves the owner usable, both gateways share one
-spend decision, and an issuer-only restart can return the exact saved response
-without granting another allowance. I am showing these as recorded evidence,
-not claiming that those tests just ran through this button.
+Voucher expiry does not refill the quota. A new quota period begins automatically. Tokens from an earlier period may still be valid.
 
-## Contribution and close
+## 5 — Holder protection
 
-Our contribution is the complete integration: standard blind tokens, per-token
-holder protection, principal-based admission, shared replay prevention and
-explicit recovery and shutdown rules, with a usable single-window demo.
+Before redemption, the gateway supplies a fresh nonce. The client signs the token and intended request with its holder private key. The gateway verifies this proof before spending the token.
 
-We keep the limits clear. The TLS edge sees decrypted requests. This is one
-trusted host, and two gateways do not make it a highly available service. Lost
-wallets and uncertain resource responses do not automatically earn refunds.
+In our demonstration, Client D tries a controlled copy of Client E’s token using an unrelated key. D is refused without spending the token. E then redeems that same token successfully. This protects against copied token bytes; losing the holder private key as well is outside this protection.
 
-The replacement has a prebuilt offline kit and source-bound verification.
-Earlier latency numbers keep their original deployment scope; our next cost
-study measures the extra issuer recovery work directly.
+## 6 — Double spending
 
-Thank you. I am ready for your questions.
+We also race the exact same token against both gateways. Each request has a different redemption nonce and a valid holder proof. Despite that, both requests refer to the same spendable token.
 
-## Delivery evidence (not spoken)
+One gateway succeeds. The other receives already spent. We confirm one spend and one resource arrival using independent counters.
 
-The fallback MP4 is an edited automated checkpoint walkthrough of a real run,
-with three-second holds; its cuts and duration do not represent operation latency.
-For the current source-bound acceptance and the failed/inconclusive history,
-see product/docs/TOPOLOGY_RELEASE_ACCEPTANCE.md in the checkout. In the offline
-kit, topology-evidence.json lists the hashes for original verification receipts.
-The runtime verifier binds the runtime; the delivery verifier additionally binds
-these six presentation files. Human rehearsals and physical disconnection remain
-separate checklist items until Krish records them.
+## 7 — Recovery
+
+We distinguish two failures. Restarting only the issuer preserves its separate store, including quota accounting and completed issuance responses.
+
+Losing replay history is more serious. We close the old generation, explicitly establish a successor and keep issuer quota accounting. Old credentials remain invalid. The wallet shows those tokens as retired, rather than silently making them usable again.
+
+## 8 — Evidence
+
+The live screen shows client results and service events. Recorded receipts also tie tests to their source and include independent origin and spend observations. Earlier performance measurements keep their original scope; we do not present them as measurements of this exact deployment.
+
+## 9 — Contribution and close
+
+Our contribution is a working integration: per-token holder binding, proof before spending, shared replay protection, recoverable issuance and explicit recovery boundaries.
+
+This can help services used through colleges, offices and VPNs. It builds on Privacy Pass rather than introducing a new signing primitive. It remains a single-host deployment, with its limits documented.
+
+Thank you. I’ll now show the IP problem and the TokenForge solution.

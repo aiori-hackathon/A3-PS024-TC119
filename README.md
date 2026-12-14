@@ -8,14 +8,21 @@ TokenForge protects a research resource through a Privacy Pass gateway, with one
 
 The Rust holder product in [`product/`](product/README.md) runs five real client
 containers through one shared proxy, two separate gateways and an isolated
-resource, with a separate issuer and shared replay cache. Use the
-[current startup and demo runbook](product/docs/FINALS_TOPOLOGY_RUNBOOK.md),
-[automated acceptance record](product/docs/TOPOLOGY_RELEASE_ACCEPTANCE.md), and
-[working-demo deck](product/presentation/finals/TokenForge-Finals-2026.pdf).
-The prepared-laptop offline kit contains five prebuilt images and the recorded
-checkpoint walkthrough. Human timed rehearsals and a physical offline check
-remain separate completion gates. Earlier videos and `src/` profiles below are
-preserved regional references.
+resource. A separate issuer uses its own Redis store; both gateways share a
+second replay Redis. The browser controls the real clients from one window.
+
+Start with the [current live-demo guide](product/docs/FINALS_LIVE_DEMO.md),
+[working-demo deck](product/presentation/finals/TokenForge-Finals-2026.pdf),
+[speaking script](product/presentation/finals/speech.md), and
+[evidence index](product/docs/DEMO_FLOW_EVIDENCE_INDEX.md).
+
+The IP-only regional portal demonstrates the shared-address problem. The finals
+portal demonstrates individual vouchers (one per token), selective issuance,
+holder protection, concurrent replay prevention and explicit recovery.
+The latest offline delivery packages both launchers with prebuilt images;
+see [offline delivery](product/docs/FINAL_DELIVERY.md). Older videos and frozen
+kits retain their historical scope. Human rehearsals and a physical offline
+check remain separate manual gates.
 
 ## TokenForge — PS-024
 
