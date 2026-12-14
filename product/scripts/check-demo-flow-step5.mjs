@@ -232,8 +232,13 @@ try {
       await page.goto(srv.url, { waitUntil: 'networkidle' });
       if (takeScreenshots) await page.screenshot({ path: uiDir + '/before-step5-idle-1440x900.png', fullPage: true });
 
-      await page.click('#start');
-      await page.waitForFunction(() => document.getElementById('phase')?.textContent?.startsWith('RUNNING'), undefined, { timeout: 60000 });
+      await Promise.all([
+        page.waitForResponse(r => r.url().includes('/api/action') && r.request().method() === 'POST', { timeout: 45000 }),
+        page.waitForResponse(r => r.url().includes('/api/state') && r.request().method() === 'GET', { timeout: 45000 }),
+        page.click('#start'),
+      ]);
+      await page.waitForFunction(() => document.getElementById('phase')?.textContent === 'RUNNING' && !document.getElementById('get-voucher')?.disabled, undefined, { timeout: 60000 });
+      await sleep(100);
       ownedPrefixes.push(ctrl.run);
       const rem = policyEpochRemainingMs(ctrl.runtime.seed.policy).epochRemainingMs;
       if (rem < 50000) await sleep(rem + 300);
