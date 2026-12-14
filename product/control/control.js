@@ -76,7 +76,7 @@ function syncSelectedControls(){
   $('tokens-hint').textContent=expVoucher&&!availVoucher?'Expired voucher retained: sends real BindIssueRequest to prove 410 EXPIRED.':boundPending?'Pending batch retained for exact idempotent retry.':'Gateway prepare + P-256 keys + bind/issue · 0 extra quota';
   $('access').disabled=!live||c?.state==='unavailable';
   $('same-token-race').disabled=!live||c?.state==='unavailable';
-  $('race-scope').textContent='Client '+label+': concurrent redeem of one valid token across Gateway A (:8444) and Gateway B (:8445) with distinct nonces and proofs.';
+  $('race-scope').textContent='Client '+sel+': concurrent redeem of one valid token across Gateway A (:8444) and Gateway B (:8445) with distinct nonces and proofs.';
 }
 function render(s){if(snapshot&&s.revision<snapshot.revision)return;snapshot=s;csrf=s.csrf;delta=s.server_now-Date.now();$('phase').textContent=s.phase+(s.busy?' · working':'');
   $('start').disabled=!streamHealthy||s.phase!=='IDLE'||s.busy;$('stop').disabled=!streamHealthy||['IDLE','STOPPED'].includes(s.phase)||s.busy||s.cleanup.removed;
