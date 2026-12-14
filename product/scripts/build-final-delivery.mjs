@@ -30,10 +30,15 @@ for(const name of ['tokenforge-admin','tokenforge-issuer','tokenforge-gateway','
 }
 const baseRefs={runtime:'tokenforge-product:finals',tls:'tokenforge-product-tls:finals',node:'node:24.22.1-bookworm-slim',redis:'redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe'};
 const bases={};for(const [role,ref]of Object.entries(baseRefs))bases[role]=JSON.parse((await docker('image','inspect',ref)).stdout)[0].Id;
-await writeFile(join(stage,'Dockerfile'),`FROM ${bases.runtime}\nLABEL org.opencontainers.image.revision="${source}"\nCOPY --chmod=0755 bin/ /binaries/\nENTRYPOINT []\nCMD ["/binaries/tokenforge-admin", "--help"]\n`);
+// BuildKit interprets bare sha256 IDs in FROM as registry names. A unique local
+// tag plus before/after ID checks pins the already cached base without that lookup.
+const baseTag='tokenforge-finals-base:'+short;
+await docker('tag',bases.runtime,baseTag);
+await writeFile(join(stage,'Dockerfile'),`FROM ${baseTag}\nLABEL org.opencontainers.image.revision="${source}"\nCOPY --chmod=0755 bin/ /binaries/\nENTRYPOINT []\nCMD ["/binaries/tokenforge-admin", "--help"]\n`);
 const runtimeRef='tokenforge-finals-runtime:'+short;
 console.log('Building offline runtime from local base and current isolated release binaries.');
 await docker('build','--network=none','--pull=false','-t',runtimeRef,stage);
+assert.equal(JSON.parse((await docker('image','inspect',baseTag)).stdout)[0].Id,bases.runtime,'local base identity moved during build');
 const images={};
 for(const role of ['runtime','operator','tls','node','redis']){
  const reference='tokenforge-finals-'+role+':'+short;
