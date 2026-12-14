@@ -725,8 +725,8 @@ try {
       const ackD = c.decode('GrantAck', new TextEncoder().encode(regD.body));
       const { issueBody: bodyD } = buildIssuePayload(prepD, ackD);
       const resD = await callH({ op: 'issuer-http', private: false, path: '/v2/holder/issue', body: bodyD, target: 'sign-started', index: 1, action: 'drain' });
-      assert.equal(resD.status, 410);
-      assert.equal(c.decode('Error', new TextEncoder().encode(resD.body)).code, 'GENERATION_RETIRED');
+      assert.equal(resD.status, 503);
+      assert.equal(c.decode('Error', new TextEncoder().encode(resD.body)).code, 'DEPENDENCY_UNCERTAIN');
       assert.equal(resD.drain_status?.drained, true);
       assert.equal(resD.drain_status?.active_work_before_drain, 1);
       assert.ok(resD.drain_status?.elapsed_ms >= 50);
