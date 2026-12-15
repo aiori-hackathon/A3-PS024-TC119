@@ -27,7 +27,10 @@ try{
  await ipPage.goto('http://127.0.0.1:4174/');
  const ipState=()=>ipPage.evaluate(async()=>await(await fetch('/api/status')).json());
  await ipPage.locator('#ip-limit').fill('5');await ipPage.locator('#request-count').fill('5');
- await ipPage.click('#start');await ipPage.waitForFunction(()=>!document.querySelector('#send-requests').disabled,{},{timeout:120000});
+ const [startResponse]=await Promise.all([ipPage.waitForResponse(async r=>r.url().includes('/api/operations/')&&(await r.json()).state!=='pending'),ipPage.click('#start')]);
+ const startResult=(await startResponse.json()).result;
+ assert.equal(startResult?.outcome,'started','IP offline startup must complete successfully');
+ await ipPage.waitForFunction(()=>!document.querySelector('#send-requests').disabled,{},{timeout:120000});
  await ipPage.click('#send-requests');await ipPage.waitForFunction(async()=>{const s=await(await fetch('/api/status')).json();return s.evidence?.resourcesServed===5;});
  await ipPage.waitForFunction(()=>!document.querySelector('#send-requests').disabled);
  await ipPage.selectOption('#client','B');await ipPage.fill('#request-count','1');

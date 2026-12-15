@@ -37,7 +37,7 @@ export async function verifyFinalDelivery(directory,{checkArchive=true}={}){
     assert.ok((await realpath(file)).toLowerCase().startsWith((root+sep).toLowerCase()));
     if(checkArchive||f.file!=='images.tar')assert.equal(await hashFile(file),f.sha256,'bundle mismatch: '+f.file);
   }
-  for(const name of ['images.tar','README.md','start-ip-baseline.mjs','runtime/regional-backend.mjs','product/deploy/five-runtime.json','product/control/client-bundle.mjs','product/scripts/serve-five-clients.mjs','product/scripts/import-final-delivery.mjs','product/scripts/verify-final-delivery.mjs','product/contracts/lifecycle-2g.json','product/deploy/nginx-separated.conf'])assert.ok(names.has(name),'missing '+name);
+  for(const name of ['images.tar','README.md','start-ip-baseline.mjs','runtime/regional-backend.mjs','infra/compose.yaml','infra/redis/redis.conf','infra/proxy/tinyproxy.conf','infra/proxy/filter','product/deploy/five-runtime.json','product/control/client-bundle.mjs','product/scripts/serve-five-clients.mjs','product/scripts/import-final-delivery.mjs','product/scripts/verify-final-delivery.mjs','product/contracts/lifecycle-2g.json','product/deploy/nginx-separated.conf'])assert.ok(names.has(name),'missing '+name);
   const config=JSON.parse(await readFile(join(root,'product/deploy/five-runtime.json'),'utf8'));
   assert.equal(config.schema,'tf-five-runtime-2');assert.equal(config.source_commit,m.source_commit);
   assert.deepEqual(config.images,m.images);assert.equal(config.default_issuer_storage,'redis');

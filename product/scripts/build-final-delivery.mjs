@@ -61,7 +61,7 @@ await put('product/control/client-bundle.mjs',await bundle('product/scripts/egre
 await put('runtime/regional-backend.mjs',await bundle('src/services/lab/src/controller/regional-runtime.ts'));
 await put('infra/scripts/provision-secrets.mjs',await bundle('infra/scripts/provision-secrets.ts'));
 await put('start-ip-baseline.mjs',await readFile(join(root,'product/scripts/start-ip-baseline-offline.mjs')));
-const regionalFiles=['infra/proxy/tinyproxy.conf','infra/proxy/filter','src/contracts/lib/regional-v1.json','src/services/portal/src/serve.mjs',...['index.html','app.js','style.css','benchmark.json'].map(n=>'src/services/portal/static/'+n),'docs/implementation/REGIONAL_FINAL_EVIDENCE.md'];
+const regionalFiles=['infra/proxy/tinyproxy.conf','infra/proxy/filter','infra/redis/redis.conf','src/contracts/lib/regional-v1.json','src/services/portal/src/serve.mjs',...['index.html','app.js','style.css','benchmark.json'].map(n=>'src/services/portal/static/'+n),'docs/implementation/REGIONAL_FINAL_EVIDENCE.md'];
 for(const name of regionalFiles)await put(name,await readFile(join(root,name)));
 await put('infra/compose.yaml',(await readFile(join(root,'infra/compose.yaml'),'utf8')).replace(oldRedis,regionalRedis).replace('  restart: \"no\"','  restart: \"no\"\n  pull_policy: never'));
 const tracked=(await command('git',['ls-files','product/docs','product/presentation/finals','product/evidence/two-gateways.json','product/evidence/two-gateways.sha256'])).stdout.trim().split(/\r?\n/);
