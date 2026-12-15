@@ -35,6 +35,8 @@ The manifest checks consistency with a trusted original copy; checksums are not 
 
 ## Scope
 
+The frozen kit at source `38026b49d5b8` passed the [delivery acceptance](FINAL_DELIVERY_ACCEPTANCE.md), including the real IP baseline, fifteen-role Redis flow, fourteen-role SQLite alternative and actual terminal launcher. The clean prepared-laptop copy is `D:\aior3\deliverables\TokenForge-Finals-38026b49d5b8`. Copy that clean distribution rather than a test directory containing generated runtime state.
+
 Automated copied-kit acceptance and the exact source/image identity belong in the delivery receipt produced during closeout. Old topology and benchmark receipts retain their original source. This is a trusted single-host deployment, not transparent Redis failover or multi-issuer HA. An automated no-pull launch is not a physical cable/Wi-Fi-disconnected certification.
 
 Still manual: official slot confirmation, two timed human rehearsals and one physical disconnected-network check. A refreshed fallback recording remains deferred by the user.
