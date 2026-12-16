@@ -1,16 +1,16 @@
 # Supported scope and evidence boundaries
 
 This is a single-host reference integration, not a highly available service or
-a claim of general production readiness. Use [RELEASE_ACCEPTANCE.md](RELEASE_ACCEPTANCE.md)
+a claim of general production readiness. Use [RELEASE_ACCEPTANCE.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/RELEASE_ACCEPTANCE.md)
 for the accepted executable freeze and its exact receipts. Later source changes
 do not update that accepted bundle automatically. For the local F02 token-theft
-and single-redemption judge harness, see [JUDGE_DEMO.md](JUDGE_DEMO.md). For
+and single-redemption judge harness, see [JUDGE_DEMO.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/JUDGE_DEMO.md). For
 the local F03 shared-egress proxy proof and read-only preflight, see
-[SHARED_EGRESS.md](SHARED_EGRESS.md). For F04 metadata retention, threat
+[SHARED_EGRESS.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/SHARED_EGRESS.md). For F04 metadata retention, threat
 boundaries, PS-024 coverage, and the runnable integration guide, see
 [PRIVACY_THREAT_MODEL.md](PRIVACY_THREAT_MODEL.md),
-[REQUIREMENTS_EVIDENCE.md](REQUIREMENTS_EVIDENCE.md), [INTEGRATION.md](INTEGRATION.md), [DEPLOYED_TIMING_PLAN.md](DEPLOYED_TIMING_PLAN.md),
-[DEPLOYED_TIMING_RESULTS.md](DEPLOYED_TIMING_RESULTS.md), and [FINALS_PRESENTER_RUNBOOK.md](FINALS_PRESENTER_RUNBOOK.md).
+[REQUIREMENTS_EVIDENCE.md](REQUIREMENTS_EVIDENCE.md), [INTEGRATION.md](INTEGRATION.md), [DEPLOYED_TIMING_PLAN.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/DEPLOYED_TIMING_PLAN.md),
+[DEPLOYED_TIMING_RESULTS.md](DEPLOYED_TIMING_RESULTS.md), and [FINALS_PRESENTER_RUNBOOK.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/FINALS_PRESENTER_RUNBOOK.md).
 
 | Area | Implemented scope | Boundary |
 | --- | --- | --- |
@@ -29,10 +29,10 @@ boundaries, PS-024 coverage, and the runnable integration guide, see
 
 ## Current versus historical checks
 
-- [Release acceptance](RELEASE_ACCEPTANCE.md): frozen bundle `9c8a6f3`, two
+- [Release acceptance](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/RELEASE_ACCEPTANCE.md): frozen bundle `9c8a6f3`, two
   native-browser rehearsals and their exact scope. This remains the accepted
   fallback until a replacement is built and verified.
-- [Deployment](DEPLOYMENT.md): packaged TLS/container and verified native
+- [Deployment](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/DEPLOYMENT.md): packaged TLS/container and verified native
   Chromium coverage; not mocked routing or universal browser support.
 - [Benchmark results](BENCHMARK_RESULTS.md): actual source identities,
   measurement paths, successful and incomplete campaigns.

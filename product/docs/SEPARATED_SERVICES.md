@@ -3,7 +3,7 @@
 This transitional fixture separates the existing Rust issuer and one gateway,
 the Rust application/admission edge and the protected resource into distinct
 containers. Redis and a TypeScript SDK actor are also separate containers.
-The approved two-gateway lifecycle in [TOPOLOGY_DESIGN.md](TOPOLOGY_DESIGN.md)
+The approved two-gateway lifecycle in [TOPOLOGY_DESIGN.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/TOPOLOGY_DESIGN.md)
 is T03, not a capability supplied by this fixture.
 
 ## Service extraction

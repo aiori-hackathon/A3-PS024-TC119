@@ -1,13 +1,13 @@
 # TokenForge regional handover
 
-The local three-profile comparison, separate holder scene, ARC quota/copy diagnostics and lifecycle checks are complete. [Aggregate evidence and retained partial trials](../../implementation/REGIONAL_FINAL_EVIDENCE.md) describe the measured scope. The application code checkpoint is `628c371`, and the ARC binary source identity is `05fbb2a`.
+The local three-profile comparison, separate holder scene, ARC quota/copy diagnostics and lifecycle checks are complete. [Aggregate evidence and retained partial trials](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/docs/implementation/REGIONAL_FINAL_EVIDENCE.md) describe the measured scope. The application code checkpoint is `628c371`, and the ARC binary source identity is `05fbb2a`.
 
 ## Presentation material
 
 - [Regional presentation](TokenForge-Regional-2026.pptx) has eight editable slides and speaker notes. It was rendered and structurally checked with Artifact Tool. Native PowerPoint review remains a human rehearsal task.
 - [Recorded ARC access and reset](RECORDED-ARC-access-reset.webm) is a 25-second silent fallback made from actual screen frames at one frame per second. It shows allowance acquisition, protected-resource delivery, independent evidence and reset. The complete comparison and holder evidence are documented separately. Label it recorded evidence when presenting.
-- [Seven-minute narration](../../demo/REGIONAL_NARRATION.md) covers the evaluator sequence and explicit trust/privacy limits.
-- [Laptop runbook](../../lab/REGIONAL_RUNBOOK.md) covers setup, preflight, launch, expiry, reset, shutdown, certificate rotation and retained uncertainty.
+- [Seven-minute narration](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/docs/demo/REGIONAL_NARRATION.md) covers the evaluator sequence and explicit trust/privacy limits.
+- [Laptop runbook](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/docs/lab/REGIONAL_RUNBOOK.md) covers setup, preflight, launch, expiry, reset, shutdown, certificate rotation and retained uncertainty.
 
 Original submission PDFs and original video links remain preserved.
 

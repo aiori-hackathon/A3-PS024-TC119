@@ -1,42 +1,34 @@
-# Current finals delivery
+# Final-only offline delivery
 
-The current `tokenforge-final-*` offline kit combines the IP-only baseline and the approved five-client holder demo. It defaults to separate issuer Redis (15 containers), with explicit SQLite support (14). It does not replace or mutate old `tokenforge-five-*` releases.
+New packages contain the final holder solution, five isolated clients, shared proxy, two gateways, issuer, separate resource, stores and coordinator. The package manifest is `tf-final-delivery-2`. The existing `tf-final-delivery-1` dual-demo format remains readable by the verifier/importer.
 
-## Build on the prepared laptop
+## Build
 
-Commit the source freeze first. With cached images, prepared isolated release binaries and Node build dependencies:
+From a clean committed checkout after the [first setup](../README.md#first-setup):
 
 ```powershell
 node product/scripts/build-demo-flow.mjs
 node product/scripts/build-final-delivery.mjs
 ```
 
-The builder creates a unique directory under `product/.runtime/releases/`, writes its location to `product/.runtime/final-delivery-latest.json`, and exports the current runtime plus baseline images. It uses the local Docker base by image ID, packages current release binaries and the actor/host bundles, and records SHA-256 identities. Existing releases are left untouched. Private runtime state, secrets, compiler caches, dependencies and `.git` are excluded. The historical fallback MP4 is deliberately excluded because it predates the current flow.
+The builder creates a fresh directory under ignored `product/.runtime/releases/`, freezes image/file identities and writes its manifest. It does not rewrite old kits. Archive export can take several minutes.
 
-## Copy, verify and start
+## Use the copied directory
 
-Copy the entire generated directory to the presentation laptop. Node 24, Docker Desktop Linux engine and a browser must already be installed. No Rust toolchain, npm install, registry download or cloud service is needed at startup.
+Copy the whole package, including `images.tar`, to a prepared laptop with Node 24, Docker's Linux engine and a browser.
 
 ```powershell
 node product/scripts/verify-final-delivery.mjs .
 node product/scripts/import-final-delivery.mjs .
-node start-ip-baseline.mjs
-```
-
-In another terminal in the same kit:
-
-```powershell
 node product/scripts/serve-five-clients.mjs
 ```
 
-Open `http://127.0.0.1:4174/` for IP, and the private 8787 link printed by finals. Use the [current presenter guide](FINALS_LIVE_DEMO.md). Keep controller fragments and generated runtime directories private. First baseline launch generates fresh seven-day TLS credentials locally; no such credentials are delivered in the archive.
+Open the private controller link. Start/operate/stop through the UI. Use `--issuer-storage sqlite` for the explicit alternative. The package uses prebuilt local images and bundled client code; it does not need a compiler, npm install or a cloud API at startup. Initial laptop preparation and image import are separate steps.
 
-The manifest checks consistency with a trusted original copy; checksums are not publisher signatures. Verify the full archive before import. Startup also checks the packaged files, and actual runtime image IDs are checked before use. Retain the original manifest checksum separately when transferring a trusted release.
+## Verify
 
-## Scope
+`node product/scripts/check-final-delivery.mjs` checks both manifest formats and their refusal rules. `check-final-delivery-cli.mjs <directory>` checks the idle launcher; `check-final-delivery-live.mjs <directory>` runs the actual browser/controller acceptance for the declared package format. Those checks create private local state and require their stated browser/Docker dependencies.
 
-The frozen kit at source `38026b49d5b8` passed the [delivery acceptance](FINAL_DELIVERY_ACCEPTANCE.md), including the real IP baseline, fifteen-role Redis flow, fourteen-role SQLite alternative and actual terminal launcher. The clean prepared-laptop copy is `D:\aior3\deliverables\TokenForge-Finals-38026b49d5b8`. Copy that clean distribution rather than a test directory containing generated runtime state.
+The older [acceptance record](FINAL_DELIVERY_ACCEPTANCE.md) describes the original frozen dual-demo kit, not a newly built final-only kit. This repository cleanup did not rerun or relabel its live acceptance. A new package needs its own acceptance before use.
 
-Automated copied-kit acceptance and the exact source/image identity belong in the delivery receipt produced during closeout. Old topology and benchmark receipts retain their original source. This is a trusted single-host deployment, not transparent Redis failover or multi-issuer HA. An automated no-pull launch is not a physical cable/Wi-Fi-disconnected certification.
-
-Still manual: official slot confirmation, two timed human rehearsals and one physical disconnected-network check. A refreshed fallback recording remains deferred by the user.
+Distribute only manifest-listed assets and the manifest/checksum, excluding generated `.runtime` material. Hashes establish consistency with a trusted manifest, not publisher identity. A physical network-disconnected rehearsal remains a separate manual check.

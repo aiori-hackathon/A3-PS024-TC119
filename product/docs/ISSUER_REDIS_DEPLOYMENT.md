@@ -6,7 +6,7 @@ current repository checkout presenter (`serve-five-clients.mjs`) now uses **Prof
 (`product/rust/target/step5-storage/release`), retaining explicit `--issuer-storage sqlite`
 (`14` roles); immutable T06 offline kits remain SQLite-only. See
 [ISSUER_STORAGE_FINAL_DECISION.md](ISSUER_STORAGE_FINAL_DECISION.md),
-[FINALS_CURRENT_DEMO.md](FINALS_CURRENT_DEMO.md),
+[FINALS_CURRENT_DEMO.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/FINALS_CURRENT_DEMO.md),
 [ISSUER_REDIS_CORRECTNESS_RESULTS.md](ISSUER_REDIS_CORRECTNESS_RESULTS.md) (`16/16 PASS`),
 [ISSUER_REDIS_BENCHMARK_RESULTS.md](ISSUER_REDIS_BENCHMARK_RESULTS.md) (`target_met: false`),
 and [ISSUER_REDIS_FINAL_ACCEPTANCE.md](ISSUER_REDIS_FINAL_ACCEPTANCE.md) (`PASS` at `b908846`).

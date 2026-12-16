@@ -1,8 +1,8 @@
 # Fixed two-gateway runtime (T03)
 
 This is the separate-service, single-host authority implementation described in
-[the topology design](TOPOLOGY_DESIGN.md). Acceptance results are recorded in
-[parts.md](../parts.md). The default compact release is unchanged; this component
+[the topology design](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/TOPOLOGY_DESIGN.md). Acceptance results are recorded in
+[parts.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/parts.md). The default compact release is unchanged; this component
 runtime is not the five-client/TLS presentation deployment, which follows in
 T04-T06. Do not present historical compact receipts as tests of this runtime.
 

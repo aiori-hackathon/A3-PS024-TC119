@@ -11,4 +11,4 @@ for(const image of [...Object.values(verified.images),...verified.regional_image
  const actual=JSON.parse((await exec('docker',[...ctx,'image','inspect',image.reference])).stdout)[0].Id;
  assert.equal(actual,image.id,'image identity mismatch: '+image.reference);
 }
-console.log('All finals and IP-baseline images imported and matched.');
+console.log('All declared images imported and matched.');

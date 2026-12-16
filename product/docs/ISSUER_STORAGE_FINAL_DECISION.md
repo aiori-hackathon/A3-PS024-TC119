@@ -4,7 +4,7 @@ Date: `14 December 2026`. Owner: Krish Sonpal. Branch: `krish/finals-holder-rust
 
 **Decision:** Make **Profile R (separate memory-only `issuer-redis`, `15` Compose roles)** the **primary default mode of the current repository checkout presenter (`node product/scripts/serve-five-clients.mjs`)**, while retaining **Profile S (embedded SQLite WAL / `synchronous=FULL (2)`, `14` Compose roles)** as a first-class explicit alternative (`--issuer-storage sqlite`) using identical same-source release binaries.
 
-Historical receipts (`T07` pilots/attribution, Step 3 `0140842`, Step 4 `271e9d3`, Step 5 `39ff4cd`), prior SQLite-retention documents ([T07_ISSUER_STORAGE_DECISION.md](T07_ISSUER_STORAGE_DECISION.md)), and immutable T06 offline release bundles (SQLite-only, `14` roles) are **preserved untouched** with their original source scopes. This document records a dated current-checkout engineering selection rather than retroactively modifying earlier records.
+Historical receipts (`T07` pilots/attribution, Step 3 `0140842`, Step 4 `271e9d3`, Step 5 `39ff4cd`), prior SQLite-retention documents ([T07_ISSUER_STORAGE_DECISION.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/T07_ISSUER_STORAGE_DECISION.md)), and immutable T06 offline release bundles (SQLite-only, `14` roles) are **preserved untouched** with their original source scopes. This document records a dated current-checkout engineering selection rather than retroactively modifying earlier records.
 
 ---
 

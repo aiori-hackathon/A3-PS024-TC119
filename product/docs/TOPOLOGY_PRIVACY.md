@@ -41,7 +41,7 @@ controller publishes no proxy/backend port. Native trust is scoped to a fresh,
 validated disposable Chrome profile and removed afterward; Windows/user trust
 and certificate-error checks are unchanged.
 
-Use [the runbook](FINALS_TOPOLOGY_RUNBOOK.md) for current commands and honest
+Use [the runbook](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/FINALS_TOPOLOGY_RUNBOOK.md) for current commands and honest
 result labels. The primary demonstration is a supervised synthetic lab with
 real protocol operations, not an assertion of production HA or anonymous
 unique-person enrollment.

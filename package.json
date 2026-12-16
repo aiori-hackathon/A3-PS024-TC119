@@ -2,8 +2,16 @@
   "name": "tokenforge-repository",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24 <25" },
+  "engines": {
+    "node": ">=24 <25"
+  },
   "scripts": {
-    "check:g0": "node scripts/check-g0.mjs"
+    "start": "node product/scripts/serve-five-clients.mjs",
+    "build:images": "node product/scripts/build-release.mjs",
+    "build:demo": "node product/scripts/build-demo-flow.mjs",
+    "typecheck": "npm --prefix product/web run typecheck",
+    "test:contracts": "npm --prefix product/web run test:contracts",
+    "test:control": "node product/scripts/check-five-control.mjs",
+    "test:package": "node product/scripts/check-final-delivery.mjs"
   }
 }

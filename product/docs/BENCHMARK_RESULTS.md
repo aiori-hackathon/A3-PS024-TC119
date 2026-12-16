@@ -217,5 +217,5 @@ F05 native-Chromium HTTPS + packaged Nginx/Rust + named-volume SQLite WAL/FULL
 timing slice against frozen bundle `9c8a6f3` (`n = 5` acquisitions, median
 `476.70 ms`; `n = 25` nested accesses, median `53.20 ms`; not pooled with the
 UDS or tmpfs Node-TLS measurements above), see
-[DEPLOYED_TIMING_PLAN.md](DEPLOYED_TIMING_PLAN.md) and
+[DEPLOYED_TIMING_PLAN.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/DEPLOYED_TIMING_PLAN.md) and
 [DEPLOYED_TIMING_RESULTS.md](DEPLOYED_TIMING_RESULTS.md).

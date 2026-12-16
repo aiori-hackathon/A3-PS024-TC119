@@ -31,5 +31,13 @@ await manifest(m);await writeFile(join(dir,'README.md'),'changed');await assert.
 await writeFile(join(dir,'README.md'),'fixture');await writeFile(join(dir,'final-delivery.sha256'),'0'.repeat(64));await assert.rejects(()=>verifyFinalDelivery(dir));checks++;
 await manifest(m);const wrong=JSON.stringify({...config,default_issuer_storage:'sqlite'});await writeFile(join(dir,'product/deploy/five-runtime.json'),wrong);
 const altered=structuredClone(m);altered.files.find(f=>f.file==='product/deploy/five-runtime.json').sha256=sha(wrong);await manifest(altered);await assert.rejects(()=>verifyFinalDelivery(dir));checks++;
+const finalsOnly=structuredClone(m);
+await writeFile(join(dir,'product/deploy/five-runtime.json'),JSON.stringify(config));
+finalsOnly.schema='tf-final-delivery-2';finalsOnly.regional_images=[];
+finalsOnly.files=finalsOnly.files.filter(f=>!required.slice(2,8).includes(f.file));
+await manifest(finalsOnly);assert.equal((await verifyFinalDelivery(dir)).schema,'tf-final-delivery-2');checks++;
+for(const edit of [x=>x.files=x.files.filter(f=>f.file!=='product/deploy/nginx-separated.conf'),x=>x.schema='unknown',x=>x.regional_images=[m.regional_images[0]],x=>x.files.push(m.files.find(f=>f.file==='infra/redis/redis.conf'))]){
+ const copy=structuredClone(finalsOnly);edit(copy);await manifest(copy);await assert.rejects(()=>verifyFinalDelivery(dir));checks++;
+}
 // Preserve fixtures under ignored .runtime for diagnosis; never recurse over an inferred delete target.
 console.log(JSON.stringify({state:'PASS',checks}));

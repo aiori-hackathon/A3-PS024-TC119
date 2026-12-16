@@ -13,5 +13,5 @@ All receipts below are checksum-verified (`<receipt>.sha256`), contain zero secr
 
 ## Pending Manual & Deferred Items
 
-- Human visual approval (`human_visual_approval: false`) and timed presenter rehearsal using [DEMO_FLOW_FINAL_DEMO.md](DEMO_FLOW_FINAL_DEMO.md).
+- Human visual approval (`human_visual_approval: false`) and timed presenter rehearsal using [DEMO_FLOW_FINAL_DEMO.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/DEMO_FLOW_FINAL_DEMO.md).
 - Final offline release bundle, fallback demo video, slide alignment, and `main` merge (explicitly deferred by user).

@@ -5,7 +5,7 @@
 **Explicit alternative mode:** **`sqlite` (`Profile S`, `14` Compose roles)** via `--issuer-storage sqlite` on the same `--release` binaries.
 
 - **Decision record:** [ISSUER_STORAGE_FINAL_DECISION.md](ISSUER_STORAGE_FINAL_DECISION.md)
-- **Six-minute demo guide:** [FINALS_CURRENT_DEMO.md](FINALS_CURRENT_DEMO.md)
+- **Six-minute demo guide:** [FINALS_CURRENT_DEMO.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/FINALS_CURRENT_DEMO.md)
 - **Tracked Step 6 receipt:** [step6-issuer-redis-acceptance-receipt.json](step6-issuer-redis-acceptance-receipt.json) · [SHA-256](step6-issuer-redis-acceptance-receipt.sha256) (`5cd720d00397326e44dfa8f9b48914c2489a8e2bd551213071a1798592778113`)
 - **Raw local artifacts & UI screenshots (ignored):** `product/evidence/issuer-redis-step6-1a273b0589f/report.json`, `panel-r.png`, `panel-s.png`
 - **Preserved prior receipts (unchanged):** Step 3 (`0140842`), Step 4 (`271e9d3`, `16/16 RED`), Step 5 (`39ff4cd`, `PASS`, `target_met: false`)

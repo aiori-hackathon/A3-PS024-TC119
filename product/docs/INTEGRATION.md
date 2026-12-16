@@ -143,7 +143,7 @@ node product/scripts/deploy.mjs rotate
 ```
 
 Restarting or rotating does **not** reset quota inside the active 15-minute UTC
-window (`quota: 5`). See [DEPLOYMENT.md](DEPLOYMENT.md) and [LIFECYCLE.md](LIFECYCLE.md)
+window (`quota: 5`). See [DEPLOYMENT.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/DEPLOYMENT.md) and [LIFECYCLE.md](LIFECYCLE.md)
 for recovery (`recover-retire`) and operational bounds.
 
 ## 4. Executable Integration & Sink Verification

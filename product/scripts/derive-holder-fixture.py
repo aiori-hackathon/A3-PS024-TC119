@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
-known = json.loads((root.parent / 'src/contracts/fixtures/rfc9578-public.json').read_text())
+known = json.loads((root / 'fixtures/rfc9578-public.json').read_text())
 profile = 'TF-HOLDER-2.0.0'
 suite = 'RSABSSA-SHA384-PSS-Deterministic'
 canon = lambda v: json.dumps(v, sort_keys=True, separators=(',', ':'), ensure_ascii=True).encode()

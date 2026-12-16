@@ -19,6 +19,7 @@ try{
  assert.equal(imported.parseServeArgs([]).issuerStorage,'redis');
  assert.equal(imported.parseServeArgs(['--issuer-storage','sqlite']).issuerStorage,'sqlite');
  assert.throws(()=>imported.parseServeArgs(['--binaries-dir','product/rust/target/debug']));
+ if(kit.schema==='tf-final-delivery-1'){
  ip=spawn(process.execPath,[join(directory,'start-ip-baseline.mjs')],{cwd:directory,windowsHide:true,stdio:['ignore','pipe','pipe']});
  let ipReady=false,ipFailure=false;ip.stdout.on('data',b=>{if(b.toString().includes('IP baseline:'))ipReady=true;});ip.stderr.on('data',()=>{ipFailure=true;});
  const started=Date.now();while(!ipReady&&Date.now()-started<120000&&ip.exitCode===null)await sleep(500);
@@ -41,6 +42,7 @@ try{
  await ipPage.click('#reset');await ipPage.waitForFunction(async()=>{const s=await(await fetch('/api/status')).json();return s.state==='idle';});
  receipt.baseline={state:'PASS',a_delivered:5,b_refused:1,origin_arrivals:5,shared_proxy:true,stopped:true};
  await ipPage.close();ip.kill('SIGTERM');await sleep(1500);
+ }else receipt.baseline={state:'NOT_APPLICABLE',reason:'finals-only delivery'};
  const {FiveClientController}=await import(pathToFileURL(join(directory,'product/scripts/five-client-controller.mjs')).href);
  const controller=new FiveClientController({issuerStorage:'redis'});
  server=await imported.createControlServer({controller,issuerStorage:'redis',port:0,observeMs:0});

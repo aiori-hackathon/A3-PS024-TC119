@@ -3,9 +3,9 @@
 The managed Rust mode adds explicit activation, bounded leases, worker fencing
 and durable retirement. It uses the same cryptography, HTTP routes and quota
 ledger as the component modes. Its permissioned Unix sockets are now packaged
-behind the Docker/TLS deployment described in [DEPLOYMENT.md](DEPLOYMENT.md).
+behind the Docker/TLS deployment described in [DEPLOYMENT.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/DEPLOYMENT.md).
 This guide retains the component/lifecycle evidence from its implementation
-stage; [RELEASE_ACCEPTANCE.md](RELEASE_ACCEPTANCE.md) identifies the accepted
+stage; [RELEASE_ACCEPTANCE.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/RELEASE_ACCEPTANCE.md) identifies the accepted
 bundle, and [SUPPORTED_SCOPE.md](SUPPORTED_SCOPE.md) states its boundaries.
 
 ## Trust and process boundary
@@ -85,7 +85,7 @@ directory; keep all socket directories private and separate. Existing socket
 paths are never unlinked by a service that guesses an old process is dead.
 After verified shutdown, the trusted operator may remove only the known stale
 socket paths before the next launch. For the packaged deployment, use the
-operator automation in [DEPLOYMENT.md](DEPLOYMENT.md), rather than removing
+operator automation in [DEPLOYMENT.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/DEPLOYMENT.md), rather than removing
 runtime socket paths manually.
 
 The raw private control socket is `admin.sock`: one canonical `AdminCommand`,

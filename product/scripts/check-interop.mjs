@@ -91,7 +91,7 @@ try {
   }
   const badSpki = Buffer.from(spki,'hex'); badSpki[66] = 0;
   check('reject PSS salt parameter mismatch', !(await call({op:'verify',spki:hex(badSpki),token:tokenHex,challenge_digest:digest})).ok);
-  const known = JSON.parse(readFileSync(new URL('../../src/contracts/fixtures/rfc9578-public.json',import.meta.url),'utf8'));
+  const known = JSON.parse(readFileSync(new URL('../fixtures/rfc9578-public.json',import.meta.url),'utf8'));
   check('independent RFC9578 public vector in Rust', (await command({op:'verify',spki:known.pkS,token:known.token,challenge_digest:sha(Buffer.from(known.token_challenge,'hex'))})).accepted);
   const knownPk = await crypto.subtle.importKey('spki',publicVerif.convertRSASSAPSSToEnc(unhex(known.pkS)),{name:'RSA-PSS',hash:'SHA-384'},false,['verify']);
   check('independent RFC9578 public vector in TS', await new publicVerif.Origin(publicVerif.BlindRSAMode.PSS).verify(Token.deserialize(TOKEN_TYPES.BLIND_RSA,unhex(known.token)),knownPk));

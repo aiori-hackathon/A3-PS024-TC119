@@ -1,6 +1,6 @@
 # TokenForge Step 2: Voucher-First Acquisition & Mixed-Mode Accounting
 
-This document covers the **Step 2 of 6** implementation (`14 December 2026`, `krish/finals-holder-rust`) of the three-stage holder journey (**`1. Get voucher -> 2. Get tokens -> 3. Access resource`**) on top of [DEMO_FLOW_DESIGN.md](DEMO_FLOW_DESIGN.md) and [demo-flow-1.json](../contracts/demo-flow-1.json) (`TF-DEMO-FLOW-1.1.0`).
+This document covers the **Step 2 of 6** implementation (`14 December 2026`, `krish/finals-holder-rust`) of the three-stage holder journey (**`1. Get voucher -> 2. Get tokens -> 3. Access resource`**) on top of [DEMO_FLOW_DESIGN.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/DEMO_FLOW_DESIGN.md) and [demo-flow-1.json](../contracts/demo-flow-1.json) (`TF-DEMO-FLOW-1.1.0`).
 
 > **Scope status:** Step 2 (voucher-first acquisition, mixed legacy/new accounting, error/`retry:none` preservation, `R` and `S` parity, Step 2 UI) is implemented and verified. Steps 3–6 (same-token cross-gateway double-spend race, issuer restart / replay-Redis-loss recovery UI controls, unified timeline filters/autoscroll, and final media/rehearsal) remain pending.
 

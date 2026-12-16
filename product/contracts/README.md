@@ -1,7 +1,7 @@
 # Holder product contract: TF-HOLDER-2.0.0
 
 This version freezes the standalone product's messages, encodings and binding
-rules. It does not change `src/contracts/`, the IP baseline, ARC, or regional-v1.
+rules. Earlier regional contracts and implementations are preserved on the development branch.
 The RFC 9578 Type 2 token stays 354 bytes, using RSA-2048, exponent 65537,
 SHA-384/MGF1-SHA384 and a 48-byte PSS salt. There is no extra token field or new
 signature primitive. Application messages and proofs are a separately versioned

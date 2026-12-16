@@ -1,4 +1,4 @@
-> Historical compact-deployment reference. For the separate five-client finals topology use [FINALS_TOPOLOGY_RUNBOOK.md](FINALS_TOPOLOGY_RUNBOOK.md) and [TOPOLOGY_PRIVACY.md](TOPOLOGY_PRIVACY.md). Original receipts below retain their original source/scope.
+> Historical compact-deployment reference. For the separate five-client finals topology use [FINALS_TOPOLOGY_RUNBOOK.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/FINALS_TOPOLOGY_RUNBOOK.md) and [TOPOLOGY_PRIVACY.md](TOPOLOGY_PRIVACY.md). Original receipts below retain their original source/scope.
 
 # TokenForge Privacy Model, Metadata Inventory, and Threat Boundaries
 

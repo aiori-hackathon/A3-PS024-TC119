@@ -4,7 +4,7 @@
 **Pre-scoring performance adoption gate:** **`target_met: false`** (`5/6` criteria met — failing the full gate; closed-loop `issue_b5_c1` client-paced throughput rose `+12.70%` vs the frozen `>= 20%` gate, and the descriptive `14`-container S vs `15`-container R rolling slices showed no end-to-end Redis speedup).
 **Working default unchanged:** SQLite WAL/FULL (`14` containers) remains the default deployment; Step 6 backend selection and final default decision have not started.
 
-- **Benchmark plan & frozen thresholds:** [ISSUER_REDIS_BENCHMARK_PLAN.md](ISSUER_REDIS_BENCHMARK_PLAN.md)
+- **Benchmark plan & frozen thresholds:** [ISSUER_REDIS_BENCHMARK_PLAN.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/ISSUER_REDIS_BENCHMARK_PLAN.md)
 - **Frozen manifest (locked pre-`R` in `39ff4cd`):** [issuer-redis-benchmark-1.json](../contracts/issuer-redis-benchmark-1.json)
 - **Tracked sanitized receipt:** [step5-issuer-redis-benchmark-receipt.json](step5-issuer-redis-benchmark-receipt.json) · [SHA-256](step5-issuer-redis-benchmark-receipt.sha256) (`be000d0e5cdd4c799aa7b6fe2d931912588864d444f59a61255d7f7343920134`)
 - **Unmodified raw campaign copy:** `product/evidence/issuer-redis-step5-1a273818d40/report.json`

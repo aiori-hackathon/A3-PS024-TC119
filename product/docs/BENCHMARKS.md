@@ -237,5 +237,5 @@ objects. Expiry and request authentication remain dynamic. The private driver
 and reference freeze their approved policy to match the real SDK path.
 
 Actual results and any incomplete gates are recorded in
-[parts.md](../parts.md). Use the evidence report for measured values; do not copy
+[parts.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/parts.md). Use the evidence report for measured values; do not copy
 an old run's numbers into a new release claim without its manifest and scope.

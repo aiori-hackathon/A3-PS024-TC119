@@ -4,7 +4,7 @@
 Chromium `158.0.8127.108` HTTPS path through packaged Nginx TLS 1.3 and Rust
 services (`app`, `managed` issuer/gateway, `redis`) with SQLite `WAL` /
 `synchronous=FULL` on its persistent Docker named volume `ledger`, following the
-pre-run frozen plan in [DEPLOYED_TIMING_PLAN.md](DEPLOYED_TIMING_PLAN.md).
+pre-run frozen plan in [DEPLOYED_TIMING_PLAN.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/DEPLOYED_TIMING_PLAN.md).
 
 ## 1. Grouped timing summary (`browser performance.now()`, UI + protocol)
 

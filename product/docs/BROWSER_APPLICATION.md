@@ -6,8 +6,8 @@ assets and performs admission on the server. Node is build/test tooling only.
 The IP/ARC/regional implementations remain unchanged.
 
 This guide includes historical Part 7 component evidence. Subsequent packaged
-TLS/native Chromium acceptance is in [DEPLOYMENT.md](DEPLOYMENT.md) and the
-frozen [release record](RELEASE_ACCEPTANCE.md); current boundaries are summarized
+TLS/native Chromium acceptance is in [DEPLOYMENT.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/DEPLOYMENT.md) and the
+frozen [release record](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/RELEASE_ACCEPTANCE.md); current boundaries are summarized
 in [SUPPORTED_SCOPE.md](SUPPORTED_SCOPE.md). Later source changes do not inherit
 earlier browser receipts automatically.
 
@@ -185,7 +185,7 @@ behavior. **It does not establish DNS, certificate trust, network TLS or deploye
 CORS acceptance.** Browser request fulfillment bypasses native preflight traffic;
 the Rust edge's exact preflight policy is tested directly through the bridge.
 No certificate-verification bypass flag is enabled. Subsequent verified
-TLS/native-browser/network checks are recorded in [DEPLOYMENT.md](DEPLOYMENT.md);
+TLS/native-browser/network checks are recorded in [DEPLOYMENT.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/DEPLOYMENT.md);
 they are separate evidence, not properties established by this routing bridge.
 
 The test bridge provisions only synthetic fresh identities, retains credentials
@@ -196,7 +196,7 @@ It also checks resource delivery/uncertainty, no automatic redemption retry,
 quota preservation after reload/alias sign-in, CSRF and public-origin isolation.
 The test harness/stager must not ship in runtime images. Subsequent crash,
 hostile-load, lifecycle and benchmark evidence is indexed in
-[RELEASE_ACCEPTANCE.md](RELEASE_ACCEPTANCE.md), with its actual source identities.
+[RELEASE_ACCEPTANCE.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/RELEASE_ACCEPTANCE.md), with its actual source identities.
 
 Verified on 7 December 2026: 28 Chrome 158.0.8127.108 journey assertions and six
 SDK clock-boundary checks passed. Two Rust auth tests and all existing gateway,

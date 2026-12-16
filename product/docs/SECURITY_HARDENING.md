@@ -4,7 +4,7 @@ This gate covers the holder product's local parsers, primitives, HTTP boundaries
 and bounded hostile workloads. It is not a security audit. These component-stage
 checks do not themselves establish deployed TLS acceptance. Subsequent packaged
 TLS/native-browser evidence and the accepted freeze are recorded separately in
-[DEPLOYMENT.md](DEPLOYMENT.md) and [RELEASE_ACCEPTANCE.md](RELEASE_ACCEPTANCE.md).
+[DEPLOYMENT.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/DEPLOYMENT.md) and [RELEASE_ACCEPTANCE.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/RELEASE_ACCEPTANCE.md).
 Legacy IP/ARC code is unchanged.
 
 ## Harness panic investigation
@@ -133,12 +133,12 @@ They carry actual results, source/time information and declared scope; they
 never embed tokens, vouchers, proofs, raw private admission data or secret keys.
 A missing report or an earlier PASS is not evidence a new run succeeded. Read
 the actual process exit status and source identity. The clean final freeze and
-its environment are recorded separately in [RELEASE_ACCEPTANCE.md](RELEASE_ACCEPTANCE.md).
+its environment are recorded separately in [RELEASE_ACCEPTANCE.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/RELEASE_ACCEPTANCE.md).
 
 Actual CA/SNI failures, trusted TLS and native browser CORS across the packaged
 deployment passed the separate deployment gate. Existing routed Chrome tests
 cannot prove those properties. Firefox/WebKit support is not claimed without
 execution. Matched performance/capacity results and release packaging are
 recorded in [BENCHMARK_RESULTS.md](BENCHMARK_RESULTS.md) and
-[RELEASE_ACCEPTANCE.md](RELEASE_ACCEPTANCE.md). Automatic operational
+[RELEASE_ACCEPTANCE.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/RELEASE_ACCEPTANCE.md). Automatic operational
 retention/pruning remains unimplemented; see [SUPPORTED_SCOPE.md](SUPPORTED_SCOPE.md).
