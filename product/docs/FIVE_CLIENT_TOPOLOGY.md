@@ -4,7 +4,7 @@ The network fixture connects the separate [T03 services](TWO_GATEWAY_RUNTIME.md)
 to five real SDK client containers. Each client has its own process, wallet,
 application session and private internal Docker network. All five must traverse
 one fixed-destination CONNECT proxy and verified TLS ingress. The single-window
-manual controller is described in [T05](FIVE_CLIENT_CONTROL.md); this guide
+manual controller is described in [T05](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/FIVE_CLIENT_CONTROL.md); this guide
 describes transport and acceptance tools.
 
 ```text
@@ -122,7 +122,7 @@ source and binary hashes; they are not signed audits or clean release receipts.
 The reusable `FiveClientRuntime` keeps actors/services warm until its owner
 explicitly fences and finishes it. The automated acceptance command finishes
 them after testing. Window expiry stops authorization, independently of container
-lifetime; [T05](FIVE_CLIENT_CONTROL.md) provides the warm single-window operator
+lifetime; [T05](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/FIVE_CLIENT_CONTROL.md) provides the warm single-window operator
 journey. Its Stop is terminal for that disposable lab service.
 
 Network resources and containers carry a per-run owner label. Cleanup targets

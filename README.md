@@ -56,10 +56,11 @@ Holder binding is an application profile around Privacy Pass Type 2. Token-only 
 ## Documentation and evidence
 
 - [Documentation index](product/docs/README.md)
+- [Combined test and benchmark report (PDF)](product/docs/TokenForge-Combined-Test-Report.pdf)
 - [Current live demo](product/docs/FINALS_LIVE_DEMO.md)
 - [Privacy and threat model](product/docs/PRIVACY_THREAT_MODEL.md)
-- [Requirements and evidence](product/docs/REQUIREMENTS_EVIDENCE.md)
-- [Recorded tests and benchmarks](product/docs/BENCHMARK_RESULTS.md)
+- [Requirements and evidence](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/REQUIREMENTS_EVIDENCE.md)
+- [Recorded tests and benchmarks](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/BENCHMARK_RESULTS.md)
 - [Issuer storage decision](product/docs/ISSUER_STORAGE_FINAL_DECISION.md)
 - [Offline packaging](product/docs/FINAL_DELIVERY.md)
 

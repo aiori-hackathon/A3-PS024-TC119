@@ -25,7 +25,7 @@ and SQLite ledger. A/B load the generation context/nonce secrets and public
 policy, connect to shared replay Redis and forward only the approved origin GET.
 
 The supporting application/admission and protected resource use separate
-[T02 service commands](SEPARATED_SERVICES.md). For this runtime, the resource
+[T02 service commands](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/SEPARATED_SERVICES.md). For this runtime, the resource
 also exposes its dedicated private observation/fence interface:
 
 ```text

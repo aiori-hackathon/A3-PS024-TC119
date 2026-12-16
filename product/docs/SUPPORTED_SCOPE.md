@@ -9,8 +9,8 @@ the local F03 shared-egress proxy proof and read-only preflight, see
 [SHARED_EGRESS.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/SHARED_EGRESS.md). For F04 metadata retention, threat
 boundaries, PS-024 coverage, and the runnable integration guide, see
 [PRIVACY_THREAT_MODEL.md](PRIVACY_THREAT_MODEL.md),
-[REQUIREMENTS_EVIDENCE.md](REQUIREMENTS_EVIDENCE.md), [INTEGRATION.md](INTEGRATION.md), [DEPLOYED_TIMING_PLAN.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/DEPLOYED_TIMING_PLAN.md),
-[DEPLOYED_TIMING_RESULTS.md](DEPLOYED_TIMING_RESULTS.md), and [FINALS_PRESENTER_RUNBOOK.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/FINALS_PRESENTER_RUNBOOK.md).
+[REQUIREMENTS_EVIDENCE.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/REQUIREMENTS_EVIDENCE.md), [INTEGRATION.md](INTEGRATION.md), [DEPLOYED_TIMING_PLAN.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/DEPLOYED_TIMING_PLAN.md),
+[DEPLOYED_TIMING_RESULTS.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/DEPLOYED_TIMING_RESULTS.md), and [FINALS_PRESENTER_RUNBOOK.md](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/FINALS_PRESENTER_RUNBOOK.md).
 
 | Area | Implemented scope | Boundary |
 | --- | --- | --- |
@@ -34,11 +34,11 @@ boundaries, PS-024 coverage, and the runnable integration guide, see
   fallback until a replacement is built and verified.
 - [Deployment](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/DEPLOYMENT.md): packaged TLS/container and verified native
   Chromium coverage; not mocked routing or universal browser support.
-- [Benchmark results](BENCHMARK_RESULTS.md): actual source identities,
+- [Benchmark results](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/BENCHMARK_RESULTS.md): actual source identities,
   measurement paths, successful and incomplete campaigns.
-- [Issuer recovery](ISSUER_RECOVERY.md) and [lifecycle](LIFECYCLE.md): distinct
+- [Issuer recovery](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/ISSUER_RECOVERY.md) and [lifecycle](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/LIFECYCLE.md): distinct
   component continuation and managed retirement guarantees.
-- [Browser application](BROWSER_APPLICATION.md) and [security hardening](SECURITY_HARDENING.md):
+- [Browser application](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/BROWSER_APPLICATION.md) and [security hardening](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/SECURITY_HARDENING.md):
   component-stage evidence remains historical; subsequent deployment checks
   do not change which transport those earlier tests used.
 

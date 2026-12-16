@@ -34,8 +34,8 @@ The last command uses real issuer/gateway containers and headless Chrome for bot
 
 ## Recorded validation
 
-- [Selective wallet acceptance](unit-voucher-wallet-receipt.json): both Redis and SQLite; tested source `0c4d751`.
-- [Restart and recovery compatibility](unit-voucher-recovery-receipt.json): both Redis and SQLite; tested source `8b1550c`. Run with `node product/scripts/check-unit-vouchers.mjs --recovery-only`.
+- [Selective wallet acceptance](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/unit-voucher-wallet-receipt.json): both Redis and SQLite; tested source `0c4d751`.
+- [Restart and recovery compatibility](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/unit-voucher-recovery-receipt.json): both Redis and SQLite; tested source `8b1550c`. Run with `node product/scripts/check-unit-vouchers.mjs --recovery-only`.
 - SDK regression suite: 33 checks including partial admission/issuance response loss and unchanged exact pending envelopes.
 
 One earlier recovery diagnostic failed with `stop incomplete` during cleanup, obscuring its preceding error. That failed local report is preserved; its underlying cause was not established. The subsequent run with improved original-error diagnostics passed both modes. These are scoped current observations, not new throughput benchmarks or human approval.
@@ -46,4 +46,4 @@ New rolling demo contexts use a 24-hour horizon (86400000 ms), independent of th
 
 After recovery, usable wallet tokens reset to zero and a grey Retired count shows previously unspent tokens invalidated by recovery. This is bounded history (the last four retained generation probes), not usable allowance. The retired-credential test leaves that count visible and never restores old tokens or refunds quota. A representative old token is retained privately for refusal checks; the displayed count is metadata for the old wallet, not a promise that every archived token is retained. Historical receipts remain scoped to their original lifetimes and source.
 
-Current policy/recovery evidence: [24-hour context and retired-wallet acceptance](context-24h-retired-wallet-receipt.json) (adjacent SHA256), tested source `ee2ba0c`, both Redis and SQLite. `node product/scripts/check-control-submission.mjs` is a separate real-browser deferred-POST/SSE fixture verifying local submission gating; it is not container/protocol evidence. Two earlier unsuccessful diagnostics remain under local evidence and were not promoted to PASS.
+Current policy/recovery evidence: [24-hour context and retired-wallet acceptance](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/context-24h-retired-wallet-receipt.json) (adjacent SHA256), tested source `ee2ba0c`, both Redis and SQLite. `node product/scripts/check-control-submission.mjs` is a separate real-browser deferred-POST/SSE fixture verifying local submission gating; it is not container/protocol evidence. Two earlier unsuccessful diagnostics remain under local evidence and were not promoted to PASS.

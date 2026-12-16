@@ -24,7 +24,7 @@ Quota period is 60 seconds; voucher exchange deadline is 45 seconds; token valid
 
 Retain unused tokens and at least one unexchanged voucher. **Kill & restart issuer** preserves its separate store. **Lose replay Redis** closes old authorization after history loss. **Recover generation** stages and synchronizes a successor while preserving intact issuer accounting. **Test retired credentials** checks retained old material remains refused. Missing material is not a PASS.
 
-Use [recovery controls](DEMO_CONTROLS.md), [voucher rules](INDIVIDUAL_VOUCHERS.md), [privacy model](PRIVACY_THREAT_MODEL.md) and [recorded evidence](DEMO_FLOW_EVIDENCE_INDEX.md) for details.
+Use [recovery controls](DEMO_CONTROLS.md), [voucher rules](INDIVIDUAL_VOUCHERS.md), [privacy model](PRIVACY_THREAT_MODEL.md) and [recorded evidence](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/DEMO_FLOW_EVIDENCE_INDEX.md) for details.
 
 ## Stop
 

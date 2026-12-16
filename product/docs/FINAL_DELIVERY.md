@@ -29,6 +29,6 @@ Open the private controller link. Start/operate/stop through the UI. Use `--issu
 
 `node product/scripts/check-final-delivery.mjs` checks both manifest formats and their refusal rules. `check-final-delivery-cli.mjs <directory>` checks the idle launcher; `check-final-delivery-live.mjs <directory>` runs the actual browser/controller acceptance for the declared package format. Those checks create private local state and require their stated browser/Docker dependencies.
 
-The older [acceptance record](FINAL_DELIVERY_ACCEPTANCE.md) describes the original frozen dual-demo kit, not a newly built final-only kit. This repository cleanup did not rerun or relabel its live acceptance. A new package needs its own acceptance before use.
+The older [acceptance record](https://github.com/aiori-hackathon/A3-PS024-TC119/blob/da7363ae8608be754929460ed0bb691f434d32f8/product/docs/FINAL_DELIVERY_ACCEPTANCE.md) describes the original frozen dual-demo kit, not a newly built final-only kit. This repository cleanup did not rerun or relabel its live acceptance. A new package needs its own acceptance before use.
 
 Distribute only manifest-listed assets and the manifest/checksum, excluding generated `.runtime` material. Hashes establish consistency with a trusted manifest, not publisher identity. A physical network-disconnected rehearsal remains a separate manual check.
