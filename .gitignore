@@ -68,3 +68,15 @@ sanitized-reports/
 /product/scripts/benchmark-reference.mjs
 /product/scripts/benchmark-tls.mjs
 /product/scripts/start-ip-baseline-offline.mjs
+
+# Superseded standalone packaging / pilot runners: local and development branch only.
+/product/scripts/build-five-release.mjs
+/product/scripts/check-five-release.mjs
+/product/scripts/check-five-stability.mjs
+/product/scripts/check-five-presentation.mjs
+/product/scripts/build-issuer-storage-attribution.mjs
+/product/scripts/check-issuer-storage-attribution.mjs
+/product/scripts/check-issuer-storage-pilot.mjs
+/product/scripts/measure-issuer-storage-pilot.mjs
+/product/scripts/package-release.mjs
+/product/scripts/verify-native-deployment.mjs
